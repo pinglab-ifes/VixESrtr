@@ -139,15 +139,18 @@ jobs:
         ./cj.sh
         ./cp.sh
 
-    - name: Run PoT header codec tests
+    - name: Run PoT unit tests
       working-directory: src
       run: |
-        # keep stdin open: the router console closes its output on EOF
-        java -Xmx1024m -jar rtr.jar test pot header < <(sleep 120) 2>&1 | tr -d '\r' | tee pot-header.log
-        line=$(grep -E 'pot header: [0-9]+ checks, [0-9]+ failed' pot-header.log | tail -n 1)
-        echo "$line"
-        echo "PoT header: ${line#*pot header: }" >> "$GITHUB_STEP_SUMMARY"
-        echo "$line" | grep -qE 'pot header: [1-9][0-9]* checks, 0 failed'
+        rc=0
+        for t in header capability; do
+          # keep stdin open: the router console closes its output on EOF
+          java -Xmx1024m -jar rtr.jar test pot $t < <(sleep 120) 2>&1 | tr -d '\r' | tee pot-$t.log
+          line=$(grep -E "pot $t: [0-9]+ checks, [0-9]+ failed" pot-$t.log | tail -n 1)
+          echo "PoT $t: ${line#*pot $t: }" >> "$GITHUB_STEP_SUMMARY"
+          echo "$line" | grep -qE "pot $t: [1-9][0-9]* checks, 0 failed" || rc=1
+        done
+        exit $rc
 
   native-build:
     name: Native dataplane build

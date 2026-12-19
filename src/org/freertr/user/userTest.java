@@ -668,6 +668,13 @@ public class userTest {
                 }
                 return null;
             }
+            if (a.equals("capability")) {
+                List<String> res = potTest.testCapability();
+                for (int i = 0; i < res.size(); i++) {
+                    cmd.error(res.get(i));
+                }
+                return null;
+            }
             cmd.badCmd();
             return null;
         }

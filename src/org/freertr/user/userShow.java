@@ -2440,6 +2440,19 @@ public class userShow {
                 rdr.putStrTab(ifcPolka.getShow(ntry.polkaPack.coeffs));
                 return null;
             }
+            if (a.equals("pot")) {
+                a = cmd.word();
+                if (a.equals("capabilities")) {
+                    userFormat lst = new userFormat("|", "server|platform|pot|profiles|enforce|verify|replay|limits");
+                    for (int i = 0; i < cfgAll.dmnP4lang.size(); i++) {
+                        lst.add(cfgAll.dmnP4lang.get(i).getPotCapabilities());
+                    }
+                    rdr.putStrTab(lst);
+                    return null;
+                }
+                cmd.badCmd();
+                return null;
+            }
             return null;
         }
         if (a.equals("sgt")) {

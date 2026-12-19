@@ -156,6 +156,63 @@ public class potTest {
     }
 
     /**
+     * capabilities line of p4emu as of this version, without pot
+     */
+    private final static String legacyCaps = "packout punting copp acl nat vlan bundle bridge pppoe hairpin gre l2tp l3tp tmux route mpls vpls evpn eompls gretap pppoetap l2tptap l3tptap tmuxtap ipiptap ipsectap vxlan etherip eoip sreth ipip pckoudp srv6 pbr qos flwspc mroute duplab bier amt nsh racl inspect sgt vrfysrc gtp loconn tcpmss ttlset pmtud mpolka polka pwhe mgre pppwhe macsec ipsec openvpn wireguard";
+
+    private void decide(String name, String caps, int alg, int pol, boolean ver, int want) {
+        int got = potCapability.exportDecision(potCapability.parseTokens(caps), alg, pol, ver);
+        check(name + ": " + potCapability.decision2string(got), got == want);
+    }
+
+    private void capability() {
+        check("parse null line: no tokens", potCapability.parseTokens(null).isEmpty());
+        java.util.TreeSet<String> ts = potCapability.parseTokens("  route   polka\r\n");
+        check("parse spaces and line end: 2 tokens", (ts.size() == 2) && ts.contains("route") && ts.contains("polka"));
+        ts = potCapability.parseTokens(legacyCaps);
+        check("legacy p4emu line: polka present, no pot token", ts.contains("polka") && potCapability.potTokens(ts).isEmpty());
+        java.util.TreeSet<String> toks = new java.util.TreeSet<String>();
+        boolean named = true;
+        for (int alg : allAlgs) {
+            String t = potCapability.algToken(alg);
+            named &= (t != null) && t.startsWith(potCapability.tokFramework + "-");
+            if (t != null) {
+                toks.add(t);
+            }
+        }
+        check("algorithm tokens: 7 distinct pot-* names", named && (toks.size() == allAlgs.length));
+        check("unknown algorithm 0x03: no token", potCapability.algToken(0x03) == null);
+        String full = "route polka pot pot-crc4ever-crc32c pot-enforce pot-verify";
+        int crc = potHeader.algCrc4ever;
+        decide("off, legacy dataplane", legacyCaps, crc, potCapability.polOff, true, potCapability.decPlain);
+        decide("off, pot dataplane", full, crc, potCapability.polOff, true, potCapability.decPlain);
+        decide("monitor, legacy dataplane", legacyCaps, crc, potCapability.polMonitor, true, potCapability.decSoftware);
+        decide("TC-CAP-gate rule: enforce, legacy dataplane", legacyCaps, crc, potCapability.polEnforce, true, potCapability.decDrop);
+        decide("enforce, all tokens, verifier", full, crc, potCapability.polEnforce, true, potCapability.decExport);
+        decide("monitor, profile token missing (shamir)", full, potHeader.algShamirM31, potCapability.polMonitor, true, potCapability.decSoftware);
+        decide("enforce, profile token missing (shamir)", full, potHeader.algShamirM31, potCapability.polEnforce, true, potCapability.decDrop);
+        decide("enforce, pot-enforce missing", "pot pot-crc4ever-crc32c pot-verify", crc, potCapability.polEnforce, true, potCapability.decDrop);
+        decide("monitor, pot-enforce missing", "pot pot-crc4ever-crc32c pot-verify", crc, potCapability.polMonitor, true, potCapability.decExport);
+        decide("enforce, pot-verify missing, verifier", "pot pot-crc4ever-crc32c pot-enforce", crc, potCapability.polEnforce, true, potCapability.decDrop);
+        decide("enforce, pot-verify missing, transit", "pot pot-crc4ever-crc32c pot-enforce", crc, potCapability.polEnforce, false, potCapability.decExport);
+        decide("enforce, framework token missing", "pot-crc4ever-crc32c pot-enforce pot-verify", crc, potCapability.polEnforce, true, potCapability.decDrop);
+        decide("enforce, unknown algorithm 0x03", full, 0x03, potCapability.polEnforce, true, potCapability.decDrop);
+        decide("monitor, unknown algorithm 0x03", full, 0x03, potCapability.polMonitor, true, potCapability.decSoftware);
+    }
+
+    /**
+     * test the capability rule
+     *
+     * @return result lines, the last one is the summary
+     */
+    public static List<String> testCapability() {
+        potTest t = new potTest();
+        t.capability();
+        t.out.add("pot capability: " + t.checks + " checks, " + t.fails + " failed");
+        return t.out;
+    }
+
+    /**
      * test the header codec
      *
      * @return result lines, the last one is the summary
