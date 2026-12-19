@@ -774,6 +774,50 @@ public class ipMpls implements ifcUp {
     }
 
     /**
+     * find where a polka unicast packet goes for a next node index, shared by
+     * polka and proof of transit forwarding
+     *
+     * @param fwd4 ipv4 forwarder
+     * @param fwd6 ipv6 forwarder
+     * @param id next node index decoded from the routeid
+     * @param pck packet, counted on the index entry
+     * @return route entry with a next hop and an interface, null if there is
+     * none (already logged)
+     */
+    public static tabRouteEntry<addrIP> findPolkaNexthop(ipFwd fwd4, ipFwd fwd6, int id, packHolder pck) {
+        tabIndex<addrIP> idx = new tabIndex<addrIP>(id, null);
+        tabIndex<addrIP> res = null;
+        ipFwd fwd = null;
+        if (fwd4 != null) {
+            res = fwd4.actualIU.find(idx);
+            fwd = fwd4;
+        }
+        if ((res == null) && (fwd6 != null)) {
+            res = fwd6.actualIU.find(idx);
+            fwd = fwd6;
+        }
+        if (res == null) {
+            logger.info("received invalid index " + id);
+            return null;
+        }
+        res.cntr.rx(pck);
+        tabRouteEntry<addrIP> ntry = fwd.actualU.find(res.prefix);
+        if (ntry == null) {
+            logger.info("no route for index " + id);
+            return null;
+        }
+        if (ntry.best.nextHop == null) {
+            logger.info("no nexthop for index " + id);
+            return null;
+        }
+        if (ntry.best.iface == null) {
+            logger.info("no iface for index " + id);
+            return null;
+        }
+        return ntry;
+    }
+
+    /**
      * do one polka packet
      *
      * @param fwdP polka forwarder
@@ -816,36 +860,11 @@ public class ipMpls implements ifcUp {
                 fwd.mplsRxPack(fwd4, fwd6, fwdE, fwdM, fwd.commonLabel, pck);
                 return;
             }
-            tabIndex<addrIP> idx = new tabIndex<addrIP>(id, null);
-            tabIndex<addrIP> res = null;
-            ipFwd fwd = null;
-            if (fwd4 != null) {
-                res = fwd4.actualIU.find(idx);
-                fwd = fwd4;
-            }
-            if ((res == null) && (fwd6 != null)) {
-                res = fwd6.actualIU.find(idx);
-                fwd = fwd6;
-            }
-            if (res == null) {
-                logger.info("received invalid index " + id);
-                return;
-            }
-            res.cntr.rx(pck);
-            tabRouteEntry<addrIP> ntry = fwd.actualU.find(res.prefix);
+            tabRouteEntry<addrIP> ntry = findPolkaNexthop(fwd4, fwd6, id, pck);
             if (ntry == null) {
-                logger.info("no route for index " + id);
-                return;
-            }
-            if (ntry.best.nextHop == null) {
-                logger.info("no nexthop for index " + id);
                 return;
             }
             ipFwdIface ifc = (ipFwdIface) ntry.best.iface;
-            if (ifc == null) {
-                logger.info("no iface for index " + id);
-                return;
-            }
             ifc.lower.sendPolka(pck, ntry.best.nextHop);
             return;
         }
