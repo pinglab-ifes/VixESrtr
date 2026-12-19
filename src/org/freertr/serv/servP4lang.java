@@ -3,6 +3,7 @@ package org.freertr.serv;
 import java.util.ArrayList;
 import org.freertr.util.keyword;
 import java.util.List;
+import java.util.TreeSet;
 import org.freertr.addr.addrIP;
 import org.freertr.addr.addrMac;
 import org.freertr.cfg.cfgAceslst;
@@ -30,6 +31,7 @@ import org.freertr.ip.ipMpls;
 import org.freertr.pack.packHolder;
 import org.freertr.pipe.pipeLine;
 import org.freertr.pipe.pipeSide;
+import org.freertr.pot.potCapability;
 import org.freertr.prt.prtGenConn;
 import org.freertr.prt.prtServS;
 import org.freertr.tab.tabGen;
@@ -167,6 +169,16 @@ public class servP4lang extends servGeneric implements prtServS, servGenFwdr, if
      * last capability
      */
     protected String capability = null;
+
+    /**
+     * last capability, split into tokens
+     */
+    protected TreeSet<String> capTokens = new TreeSet<String>();
+
+    /**
+     * last pot limits: profiles, shares, keys; null if not announced
+     */
+    protected int[] potLimits = null;
 
     /**
      * last platform
@@ -1159,6 +1171,46 @@ public class servP4lang extends servGeneric implements prtServS, servGenFwdr, if
             res.add("" + ntry.macs.get(i));
         }
         return res;
+    }
+
+    /**
+     * check a capability token of the dataplane
+     *
+     * @param tok token
+     * @return true if announced
+     */
+    public boolean hasCapability(String tok) {
+        return capTokens.contains(tok);
+    }
+
+    /**
+     * get the proof of transit capabilities
+     *
+     * @return one row: server, platform, framework, profiles, enforce,
+     * verify, replay, limits
+     */
+    public String getPotCapabilities() {
+        String prof = "";
+        for (String s : capTokens) {
+            if (!s.startsWith(potCapability.tokFramework + "-")) {
+                continue;
+            }
+            if (s.equals(potCapability.tokEnforce) || s.equals(potCapability.tokVerify) || s.equals(potCapability.tokReplay)) {
+                continue;
+            }
+            prof += " " + s.substring(potCapability.tokFramework.length() + 1);
+        }
+        prof = prof.trim();
+        if (prof.length() < 1) {
+            prof = "-";
+        }
+        String lim = "-";
+        if (potLimits != null) {
+            lim = potLimits[0] + "/" + potLimits[1] + "/" + potLimits[2];
+        }
+        return srvName + "|" + platform + "|" + hasCapability(potCapability.tokFramework) + "|" + prof + "|"
+                + hasCapability(potCapability.tokEnforce) + "|" + hasCapability(potCapability.tokVerify) + "|"
+                + hasCapability(potCapability.tokReplay) + "|" + lim;
     }
 
     /**

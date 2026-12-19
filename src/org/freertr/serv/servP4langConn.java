@@ -34,6 +34,7 @@ import org.freertr.ip.ipFwdMpmp;
 import org.freertr.ip.ipIfc;
 import org.freertr.ip.ipMpls;
 import org.freertr.pipe.pipeSide;
+import org.freertr.pot.potCapability;
 import org.freertr.prt.prtGenServ;
 import org.freertr.prt.prtGre;
 import org.freertr.prt.prtIpIp;
@@ -172,6 +173,8 @@ public class servP4langConn implements Runnable {
             lower.expBr.get(i).doClear();
         }
         lower.capability = null;
+        lower.capTokens = potCapability.parseTokens(null);
+        lower.potLimits = null;
         lower.platform = null;
         lower.ifcRngBeg = -1;
         lower.ifcRngEnd = -2;
@@ -262,6 +265,15 @@ public class servP4langConn implements Runnable {
             }
             if (s.equals("capabilities")) {
                 lower.capability = cmd.getRemaining();
+                lower.capTokens = potCapability.parseTokens(lower.capability);
+                continue;
+            }
+            if (s.equals("potlimits")) {
+                int[] lim = new int[3];
+                for (int i = 0; i < lim.length; i++) {
+                    lim[i] = bits.str2num(cmd.word());
+                }
+                lower.potLimits = lim;
                 continue;
             }
             if (s.equals("dataplane-say")) {

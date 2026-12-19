@@ -2066,6 +2066,8 @@ public class userExec {
         hl.add(null, false, 4, new int[]{-1}, "<name:ifc>", "interface to see");
         hl.add(null, false, 3, new int[]{4, -1}, "interfaces", "polka interface table");
         hl.add(null, false, 4, new int[]{-1}, "[name:ifc]", "interface to see");
+        hl.add(null, false, 3, new int[]{4}, "pot", "proof of transit");
+        hl.add(null, false, 4, new int[]{-1}, "capabilities", "dataplane pot capabilities");
         hl.add(null, false, 2, new int[]{3}, "ipx", "ipx information");
         hl.add(null, false, 3, new int[]{4}, "route", "routing table entries");
         hl.add(null, false, 4, new int[]{5, -1}, "<name:vrf>", "name of routing table");
@@ -3184,6 +3186,7 @@ public class userExec {
         hl.add(null, false, 3, new int[]{3, -1}, "[str]", "parameters");
         hl.add(null, false, 2, new int[]{3}, "pot", "test proof of transit");
         hl.add(null, false, 3, new int[]{-1}, "header", "test the pot header codec");
+        hl.add(null, false, 3, new int[]{-1}, "capability", "test the pot capability rule");
         hl.add(null, false, 2, new int[]{-1}, "pipeline", "test pipeline throughput");
         hl.add(null, false, 2, new int[]{-1}, "ssh", "test ssh throughput");
         hl.add(null, false, 2, new int[]{3, -1}, "tls", "test tls throughput");
