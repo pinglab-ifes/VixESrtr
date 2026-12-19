@@ -3182,6 +3182,8 @@ public class userExec {
         hl.add(null, false, 3, new int[]{3, -1}, "<str>", "parameter");
         hl.add(null, false, 2, new int[]{3, -1}, "routing", "test routing lookup performance");
         hl.add(null, false, 3, new int[]{3, -1}, "[str]", "parameters");
+        hl.add(null, false, 2, new int[]{3}, "pot", "test proof of transit");
+        hl.add(null, false, 3, new int[]{-1}, "header", "test the pot header codec");
         hl.add(null, false, 2, new int[]{-1}, "pipeline", "test pipeline throughput");
         hl.add(null, false, 2, new int[]{-1}, "ssh", "test ssh throughput");
         hl.add(null, false, 2, new int[]{3, -1}, "tls", "test tls throughput");

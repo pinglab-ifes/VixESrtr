@@ -117,6 +117,38 @@ jobs:
         java -Xmx1024m -jar rtr.jar test tester mpls-polka retry 3 < <(sleep 86400) 2>&1 | tee tester.log
         ../.github/scripts/tester-result.sh tester.log
 
+  pot-unit:
+    name: PoT unit tests (Java)
+    needs: [ changes ]
+    if: needs.changes.outputs.java == 'true'
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v6
+
+    - name: Setup java
+      uses: actions/setup-java@v5
+      with:
+        distribution: 'temurin'
+        java-version: '25'
+
+    - name: Build router
+      working-directory: src
+      run: |
+        ./d.sh
+        ./cj.sh
+        ./cp.sh
+
+    - name: Run PoT header codec tests
+      working-directory: src
+      run: |
+        # keep stdin open: the router console closes its output on EOF
+        java -Xmx1024m -jar rtr.jar test pot header < <(sleep 120) 2>&1 | tr -d '\r' | tee pot-header.log
+        line=$(grep -E 'pot header: [0-9]+ checks, [0-9]+ failed' pot-header.log | tail -n 1)
+        echo "$line"
+        echo "PoT header: ${line#*pot header: }" >> "$GITHUB_STEP_SUMMARY"
+        echo "$line" | grep -qE 'pot header: [1-9][0-9]* checks, 0 failed'
+
   native-build:
     name: Native dataplane build
     needs: [ changes ]
