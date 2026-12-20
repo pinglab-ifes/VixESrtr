@@ -249,10 +249,29 @@ pot-profile corr
  exit
 !
 
-r1 tping 100 30 2.2.2.4 vrf v1 sou lo0
-r4 tping 100 30 2.2.2.1 vrf v1 sou lo0
-r4 tping 100 30 2.2.2.2 vrf v1 sou lo0
-r4 tping 100 30 2.2.2.3 vrf v1 sou lo0
+r1 tping 100 60 2.2.2.2 vrf v1 sou lo0
+r1 tping 100 60 2.2.2.3 vrf v1 sou lo0
+r1 tping 100 60 2.2.2.4 vrf v1 sou lo0
+r2 tping 100 60 2.2.2.1 vrf v1 sou lo0
+r2 tping 100 60 2.2.2.3 vrf v1 sou lo0
+r2 tping 100 60 2.2.2.4 vrf v1 sou lo0
+r3 tping 100 60 2.2.2.1 vrf v1 sou lo0
+r3 tping 100 60 2.2.2.2 vrf v1 sou lo0
+r3 tping 100 60 2.2.2.4 vrf v1 sou lo0
+r4 tping 100 60 2.2.2.1 vrf v1 sou lo0
+r4 tping 100 60 2.2.2.2 vrf v1 sou lo0
+r4 tping 100 60 2.2.2.3 vrf v1 sou lo0
+r1 tping 100 60 2.2.2.2 vrf v1 sou lo0 ttl 1
+r2 tping 100 60 2.2.2.1 vrf v1 sou lo0 ttl 1
+r2 tping 100 60 2.2.2.3 vrf v1 sou lo0 ttl 1
+r3 tping 100 60 2.2.2.2 vrf v1 sou lo0 ttl 1
+r3 tping 100 60 2.2.2.4 vrf v1 sou lo0 ttl 1
+r4 tping 100 60 2.2.2.3 vrf v1 sou lo0 ttl 1
+r2 tping 100 60 2.2.2.4 vrf v1 sou lo0 ttl 1
+r4 tping 100 60 2.2.2.2 vrf v1 sou lo0 ttl 1
+r1 tping 100 60 2.2.2.3 vrf v1 sou lo0 ttl 1
+r3 tping 100 60 2.2.2.1 vrf v1 sou lo0 ttl 1
+sleep 7000
 r4 send clear polka pot counters
 r4 sync
 r4 pcap eth1 ../binTmp/mpls-polkapot05-r4-eth1.pcap

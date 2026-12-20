@@ -6,7 +6,6 @@ import org.freertr.cfg.cfgIfc;
 import org.freertr.cfg.cfgPotProf;
 import org.freertr.ifc.ifcPolkaPot;
 import org.freertr.pack.packHolder;
-import org.freertr.util.bits;
 import org.freertr.util.counter;
 
 /**
@@ -60,34 +59,39 @@ public class potVerify {
             ifc.cntr.drop(pck, counter.reasons.notInTab);
             return false;
         }
-        if (prf.policy == potCapability.polOff) {
-            prf.cntDisabled++;
-            ifc.cntr.drop(pck, counter.reasons.notUp);
-            return false;
+        int res = checkProfile(pck, prf.algorithm, prf.epoch, prf.policy);
+        if (res == vrdPass) {
+            if (prf.refresh()) {
+                res = checkPath(pck, prf.algorithm, prf.expRouteId, prf.expBody);
+            } else {
+                res = vrdUnresolved;
+            }
         }
-        boolean deliver = prf.policy == potCapability.polMonitor;
-        if (pck.POTalg != prf.algorithm) {
-            prf.cntMalformed++;
-            return fail(pck, ifc, deliver);
+        switch (res) {
+            case vrdPass:
+                prf.cntPass++;
+                return true;
+            case vrdDisabled:
+                prf.cntDisabled++;
+                ifc.cntr.drop(pck, counter.reasons.notUp);
+                return false;
+            case vrdAlg:
+                prf.cntMalformed++;
+                break;
+            case vrdEpoch:
+                prf.cntEpoch++;
+                break;
+            case vrdUnresolved:
+                prf.cntUnresolved++;
+                break;
+            case vrdRoute:
+                prf.cntRoute++;
+                break;
+            default:
+                prf.cntFail++;
+                break;
         }
-        if (pck.POTepoch != prf.epoch) {
-            prf.cntEpoch++;
-            return fail(pck, ifc, deliver);
-        }
-        if (!prf.refresh()) {
-            prf.cntUnresolved++;
-            return fail(pck, ifc, deliver);
-        }
-        if (!Arrays.equals(pck.NSHmdv, prf.expRouteId)) {
-            prf.cntRoute++;
-            return fail(pck, ifc, deliver);
-        }
-        if (bits.msbGetD(pck.POTbody, 0) != prf.expProof) {
-            prf.cntFail++;
-            return fail(pck, ifc, deliver);
-        }
-        prf.cntPass++;
-        return true;
+        return fail(pck, ifc, prf.policy == potCapability.polMonitor);
     }
 
     private static boolean fail(packHolder pck, ifcPolkaPot ifc, boolean deliver) {
@@ -141,13 +145,157 @@ public class potVerify {
             if (!prf.refresh()) {
                 continue;
             }
-            if (!Arrays.equals(pck.NSHmdv, prf.expRouteId)) {
+            if (!isProtected(pck, prf.policy, prf.expRouteId)) {
                 continue;
             }
             prf.cntMissing++;
             return prf.policy == potCapability.polEnforce;
         }
         return false;
+    }
+
+    /**
+     * the result of verifying a packet that ends here
+     */
+    public final static int vrdPass = 0;
+
+    /**
+     * the proof does not match the path
+     */
+    public final static int vrdFail = 1;
+
+    /**
+     * the routeid is not the one of the profile path
+     */
+    public final static int vrdRoute = 2;
+
+    /**
+     * the epoch is not the one of the profile
+     */
+    public final static int vrdEpoch = 3;
+
+    /**
+     * the algorithm is not the one of the profile
+     */
+    public final static int vrdAlg = 4;
+
+    /**
+     * the profile path does not resolve
+     */
+    public final static int vrdUnresolved = 5;
+
+    /**
+     * the profile policy is off
+     */
+    public final static int vrdDisabled = 6;
+
+    /**
+     * convert a verdict to the counter name used by show
+     *
+     * @param res verdict
+     * @return name
+     */
+    public static String verdict2string(int res) {
+        switch (res) {
+            case vrdPass:
+                return "pass";
+            case vrdFail:
+                return "fail";
+            case vrdRoute:
+                return "route-mismatch";
+            case vrdEpoch:
+                return "stale-epoch";
+            case vrdAlg:
+                return "alg-mismatch";
+            case vrdUnresolved:
+                return "unresolved";
+            case vrdDisabled:
+                return "disabled";
+            default:
+                return "unknown";
+        }
+    }
+
+    /**
+     * first stage of the egress check: the profile itself
+     *
+     * @param pck packet, headers parsed
+     * @param alg algorithm of the profile
+     * @param epoch epoch of the profile
+     * @param policy policy of the profile
+     * @return vrdPass, vrdDisabled, vrdAlg or vrdEpoch
+     */
+    public static int checkProfile(packHolder pck, int alg, int epoch, int policy) {
+        if (policy == potCapability.polOff) {
+            return vrdDisabled;
+        }
+        if (pck.POTalg != alg) {
+            return vrdAlg;
+        }
+        if (pck.POTepoch != epoch) {
+            return vrdEpoch;
+        }
+        return vrdPass;
+    }
+
+    /**
+     * second stage of the egress check: routeid and proof against the
+     * expected values of the profile path
+     *
+     * @param pck packet, headers parsed
+     * @param alg algorithm of the profile
+     * @param expRoute expected routeid, null if the path does not resolve
+     * @param expBody verifier material from potAlgorithm.egressExpected
+     * @return vrdPass, vrdUnresolved, vrdRoute or vrdFail
+     */
+    public static int checkPath(packHolder pck, int alg, byte[] expRoute, byte[] expBody) {
+        if ((expRoute == null) || (expBody == null)) {
+            return vrdUnresolved;
+        }
+        if (!Arrays.equals(pck.NSHmdv, expRoute)) {
+            return vrdRoute;
+        }
+        if (!potAlgorithm.egressCheck(alg, pck.POTbody, expBody)) {
+            return vrdFail;
+        }
+        return vrdPass;
+    }
+
+    /**
+     * both stages of the egress check
+     *
+     * @param pck packet, headers parsed
+     * @param alg algorithm of the profile
+     * @param epoch epoch of the profile
+     * @param policy policy of the profile
+     * @param expRoute expected routeid, null if the path does not resolve
+     * @param expBody verifier material
+     * @return verdict
+     */
+    public static int verdict(packHolder pck, int alg, int epoch, int policy, byte[] expRoute, byte[] expBody) {
+        int res = checkProfile(pck, alg, epoch, policy);
+        if (res != vrdPass) {
+            return res;
+        }
+        return checkPath(pck, alg, expRoute, expBody);
+    }
+
+    /**
+     * check if a plain polka packet that ends here uses a protected route
+     *
+     * @param pck packet, polka header parsed
+     * @param policy policy of the profile
+     * @param expRoute expected routeid of the profile, null if unresolved
+     * @return true if the profile protects the route of the packet
+     */
+    public static boolean isProtected(packHolder pck, int policy, byte[] expRoute) {
+        if (policy == potCapability.polOff) {
+            return false;
+        }
+        if (expRoute == null) {
+            return false;
+        }
+        return Arrays.equals(pck.NSHmdv, expRoute);
     }
 
 }

@@ -3,8 +3,8 @@ package org.freertr.ifc;
 import org.freertr.ip.ipFwd;
 import org.freertr.ip.ipMpls;
 import org.freertr.pack.packHolder;
+import org.freertr.pot.potAlgorithm;
 import org.freertr.pot.potCapability;
-import org.freertr.pot.potCrc4ever;
 import org.freertr.pot.potHeader;
 import org.freertr.util.bits;
 import org.freertr.util.counter;
@@ -136,18 +136,66 @@ public class ifcPolkaPot implements ifcUp {
      * @return false on success, true if the packet was dropped
      */
     public boolean update(packHolder pck, int next) {
-        switch (pck.POTalg) {
-            case potHeader.algCrc4ever:
-            case potHeader.algCrc4everRb:
-                int prev = bits.msbGetD(pck.POTbody, 0);
-                int node = polka.coeffs[polka.localId].intCoeff();
-                bits.msbPutD(pck.POTbody, 0, potCrc4ever.hop(prev, node, next));
-                return false;
-            default:
-                cntUnsupported++;
-                cntr.drop(pck, counter.reasons.badProto);
-                return true;
+        int node = polka.coeffs[polka.localId].intCoeff();
+        if (!potAlgorithm.transitUpdate(pck.POTalg, pck.POTbody, node, next)) {
+            return false;
         }
+        cntUnsupported++;
+        cntr.drop(pck, counter.reasons.badProto);
+        return true;
+    }
+
+    /**
+     * parse the headers of a received packet and check the algorithm
+     *
+     * @param pck packet, starting after the ethertype
+     * @return potHeader.resOk to go on, the parse result otherwise; the
+     * packet was dropped and counted
+     */
+    public int parse(packHolder pck) {
+        int res = potHeader.parseHeader(pck);
+        if (res == potHeader.resUnsupported) {
+            cntUnsupported++;
+            cntr.drop(pck, counter.reasons.badProto);
+            return res;
+        }
+        if (res != potHeader.resOk) {
+            cntMalformed++;
+            cntr.drop(pck, counter.reasons.badHdr);
+            return res;
+        }
+        if (!accepts(pck.POTalg)) {
+            cntUnsupported++;
+            cntr.drop(pck, counter.reasons.badProto);
+            return potHeader.resUnsupported;
+        }
+        return potHeader.resOk;
+    }
+
+    /**
+     * one polka step of a parsed packet: decode, ttl, and the transit update
+     *
+     * @param pck packet, headers parsed
+     * @return next node index, 0 if the packet ends here, -1 if it was
+     * dropped and counted
+     */
+    public int step(packHolder pck) {
+        int id = polka.decodeRouteId(pck);
+        if (debugger.ifcPolkaEvnt) {
+            logger.debug("pot fwd to=" + id + " at=" + polka.localId + " profile=" + Integer.toUnsignedString(pck.POTprof) + " route=" + bits.byteDump(pck.NSHmdv, 0, -1));
+        }
+        pck.NSHttl--;
+        if (pck.NSHttl < 1) {
+            cntTtl++;
+            return -1;
+        }
+        if (id == 0) {
+            return 0;
+        }
+        if (update(pck, id)) {
+            return -1;
+        }
+        return id;
     }
 
     public void setParent(ifcDn parent) {
@@ -174,20 +222,7 @@ public class ifcPolkaPot implements ifcUp {
             return;
         }
         pck.getSkip(2);
-        int res = potHeader.parseHeader(pck);
-        if (res == potHeader.resUnsupported) {
-            cntUnsupported++;
-            cntr.drop(pck, counter.reasons.badProto);
-            return;
-        }
-        if (res != potHeader.resOk) {
-            cntMalformed++;
-            cntr.drop(pck, counter.reasons.badHdr);
-            return;
-        }
-        if (!accepts(pck.POTalg)) {
-            cntUnsupported++;
-            cntr.drop(pck, counter.reasons.badProto);
+        if (parse(pck) != potHeader.resOk) {
             return;
         }
         if (debugger.ifcPolkaEvnt) {
