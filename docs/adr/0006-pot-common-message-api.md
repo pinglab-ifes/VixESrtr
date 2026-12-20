@@ -1,6 +1,6 @@
 # ADR-0006: Proof of transit in the Common Message API
 
-- Status: proposed. Decisions A, B and C were approved by the maintainer on 2026-12-20 and are written into sections 4, 5 and 6; the maintainer's mandatory requirements of the same day are sections 8 to 11. The record becomes accepted when its pull request is merged; the open issues at the end stay open until decided.
+- Status: accepted (2026-12-20). Decisions A, B and C, approved by the maintainer, are sections 4, 5 and 6; the maintainer's mandatory requirements are sections 8 to 11. The open issues at the end stay open until the maintainer decides them.
 - Date: 2026-12-20
 - Issues: #14 (Java messages and shared engine), #15 (DPDK), #16 (XDP), #17 (Tofino). Review gate: no native code before this record is integrated.
 
