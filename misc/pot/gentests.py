@@ -135,6 +135,38 @@ class Test:
     def blank(self):
         self.cmds.append("")
 
+    def converge(self, routers, v6=False, links=None, detour=()):
+        """wait for the igp before measuring
+
+        reachability is not enough: a polka headend recomputes its first hop
+        every 5 seconds, and a route that went through another router while
+        an adjacency was still coming up gives a real detour; under monitor
+        a ping through the tunnel succeeds anyway, so it is no gate
+
+        1. every router reaches every other loopback;
+        2. every pair of neighbours reaches each other's loopback with ttl 1,
+           so the shortest (direct) route is installed; for a pair in detour
+           the direct route must not be used, so that ping must fail;
+        3. wait longer than one headend recompute interval
+        """
+        links = links if links is not None else LINKS
+        for a in routers:
+            for b in routers:
+                if a == b:
+                    continue
+                self.cmds.append("r%d tping 100 60 2.2.2.%d vrf v1 sou lo0" % (a, b))
+                if v6:
+                    self.cmds.append("r%d tping 100 60 4321::%d vrf v1 sou lo0" % (a, b))
+        for (a, b, l) in links:
+            if (a not in routers) or (b not in routers):
+                continue
+            for (x, y) in ((a, b), (b, a)):
+                exp = 0 if ((x, y) in detour) or ((y, x) in detour) else 100
+                self.cmds.append("r%d tping %d 60 2.2.2.%d vrf v1 sou lo0 ttl 1" % (x, exp, y))
+                if v6:
+                    self.cmds.append("r%d tping %d 60 4321::%d vrf v1 sou lo0 ttl 1" % (x, exp, y))
+        self.cmds.append("sleep 7000")
+
     def clear(self, routers):
         """start counting from here: convergence noise stays out of the expectations"""
         for r in routers:
@@ -195,6 +227,7 @@ def t01():
     pings = [("r1", "3.3.1.2"), ("r4", "3.3.1.1"), ("r1", "3301::2"), ("r4", "3301::1"),
              ("r1", "3.3.2.2"), ("r4", "3.3.2.1"), ("r1", "3302::2"), ("r4", "3302::1"),
              ("r1", "3.3.3.2"), ("r4", "3.3.3.1")]
+    t.converge((1, 2, 3, 4), v6=True)
     for (src, dst) in pings:
         t.cmd("%s tping 100 30 %s vrf v1" % (src, dst))
     t.clear(("r1", "r2", "r3", "r4"))
@@ -239,6 +272,7 @@ def t_route(name, policy):
         tun1 += a
         tun4 += b
     t.routers = router(1, extra=p1 + tun1) + router(2) + router(3) + router(4, extra=p4 + tun4)
+    t.converge((1, 2, 3, 4))
     t.cmd("r1 tping 100 30 3.3.1.2 vrf v1")
     t.clear(("r2", "r3", "r4"))
     t.pcap("r4", ifname(4, 3))
@@ -271,6 +305,7 @@ def t04():
     a1, b1 = pair(1, "2.2.2.2 2.2.2.3", "2.2.2.3", "corr", None)
     a2, b2 = pair(2, "2.2.2.3", "2.2.2.3", "ctl", None)
     t.routers = router(1, metric={2: 1000}, extra=p1 + a1 + a2) + router(2, metric={1: 1000}) + router(3) + router(4, extra=p4 + b1 + b2)
+    t.converge((1, 2, 3, 4), detour=((1, 2),))
     t.cmd("r1 tping 100 30 3.3.2.2 vrf v1")
     t.clear(("r2", "r3", "r4"))
     t.pcap("r3", ifname(3, 1))
@@ -371,11 +406,8 @@ def t05():
     ]
     p4 = profile("corr", 101, "2.2.2.2 2.2.2.3 2.2.2.4")
     t.routers = router(1) + router(2) + router(3) + router(4, algs="crc4ever-crc32c crc4ever-crc32c-rb", extra=p4)
-    t.cmd("r1 tping 100 30 2.2.2.4 vrf v1 sou lo0")
-    t.cmd("r4 tping 100 30 2.2.2.1 vrf v1 sou lo0")
     # the profile path must resolve before the first frame arrives: r4 needs routes to r2 and r3
-    t.cmd("r4 tping 100 30 2.2.2.2 vrf v1 sou lo0")
-    t.cmd("r4 tping 100 30 2.2.2.3 vrf v1 sou lo0")
+    t.converge((1, 2, 3, 4))
     t.clear(("r4",))
     t.pcap("r4", ifname(4, 3))
     for (n, f) in frames:
@@ -419,6 +451,7 @@ def t_policy(name, policy):
         tun4 += b
     algs = "crc4ever-crc32c crc4ever-crc32c-rb"
     t.routers = router(1, algs=algs, extra=p1 + tun1) + router(2, algs=algs) + router(3, algs=algs) + router(4, algs=algs, extra=p4 + tun4)
+    t.converge((1, 2, 3, 4))
     t.cmd("r1 tping 100 30 3.3.7.2 vrf v1")
     t.clear(("r4",))
     t.pcap("r4", ifname(4, 3))
@@ -461,6 +494,7 @@ def t08():
     tun1 += tunnel(6, "2.2.2.3", "2.2.2.2", "r3", "3.3.6.1")
     tun3 = tunnel(5, "2.2.2.1", "2.2.2.2", None, "3.3.5.2") + tunnel(6, "2.2.2.1", "2.2.2.2", None, "3.3.6.2")
     t.routers = router(1, extra=p1 + tun1) + router(2) + router(3, pot=False, extra=tun3) + router(4, extra=p4 + tun4)
+    t.converge((1, 2, 3, 4))
     t.cmd("r1 tping 100 30 3.3.2.2 vrf v1")
     t.clear(("r2", "r3", "r4"))
     t.pcap("r3", ifname(3, 2))
@@ -503,6 +537,7 @@ def t09():
     r5 += "bridge 1\n exit\nint eth1\n bridge-gr 1\n exit\nint eth2\n bridge-gr 1\n exit\n!\n\n"
     t.routers = router(1, extra=profile("corr", 101) + a) + router(2) + r5 + r3
     LINKS = old
+    t.converge((1, 2, 3), links=[(1, 2, 1), (2, 3, 2)])
     t.cmd("r1 tping 100 30 3.3.1.2 vrf v1")
     t.clear(("r2", "r3"))
     t.pcap("r3", 1)

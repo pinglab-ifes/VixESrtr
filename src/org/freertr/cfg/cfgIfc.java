@@ -133,6 +133,7 @@ import org.freertr.pack.packEapOL;
 import org.freertr.pack.packLdpPwe;
 import org.freertr.pack.packPppOE;
 import org.freertr.pack.packPtp;
+import org.freertr.pot.potAlgorithm;
 import org.freertr.pot.potCapability;
 import org.freertr.pot.potHeader;
 import org.freertr.prt.prt4to6;
@@ -11169,7 +11170,7 @@ public class cfgIfc implements Comparable<cfgIfc>, cfgGeneric {
                     cmd.error("unknown algorithm " + s);
                     return;
                 }
-                if (!cfgPotProf.isImplemented(alg)) {
+                if (!potAlgorithm.isImplemented(alg)) {
                     cmd.error("algorithm " + s + " not implemented yet");
                     return;
                 }

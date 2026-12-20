@@ -317,6 +317,121 @@ public class potTest {
         }
     }
 
+    private static String field(String line, String key) {
+        int i = line.indexOf(" " + key + "=");
+        if (i < 0) {
+            return null;
+        }
+        String r = line.substring(i + key.length() + 2);
+        i = r.indexOf(" ");
+        if (i < 0) {
+            return r;
+        }
+        return r.substring(0, i);
+    }
+
+    private static String vector(List<String> lst, String name) {
+        for (int i = 0; i < lst.size(); i++) {
+            String s = lst.get(i);
+            if (s.startsWith("vector " + name + " ")) {
+                return s;
+            }
+        }
+        return null;
+    }
+
+    private void expect(List<String> lst, String name, String result, String reason) {
+        String v = vector(lst, name);
+        String got = v == null ? "missing" : field(v, "result") + "/" + field(v, "reason");
+        check("vector " + name + ": " + result + "/" + reason + " (got " + got + ")", got.equals(result + "/" + reason));
+    }
+
+    private void golden() {
+        List<String> a = potVectors.generate("crc4ever");
+        List<String> b = potVectors.generate("crc4ever");
+        check("crc4ever vectors generated", a != null);
+        if (a == null) {
+            return;
+        }
+        check("generation is deterministic", a.equals(b));
+        check("unknown family refused", potVectors.generate("nonsense") == null);
+        check("not implemented algorithm refused: shamir-m31", potVectors.generate("shamir-m31") == null);
+        check("single variant: crc4ever-crc32c-rb", potVectors.generate("crc4ever-crc32c-rb") != null);
+        int cnt = 0;
+        int bad = 0;
+        for (int i = 0; i < a.size(); i++) {
+            String s = a.get(i);
+            if (!s.startsWith("vector ")) {
+                continue;
+            }
+            cnt++;
+            if (s.indexOf(" out=null") >= 0) {
+                bad++;
+            }
+            if (s.startsWith("vector parse-") || s.startsWith("vector plain-") || (s.indexOf(" role=receive ") < 0)) {
+                continue;
+            }
+            if (field(s, "result") == null) {
+                bad++;
+            }
+        }
+        check(cnt + " vectors, every one complete", (cnt > 50) && (bad == 0));
+        String eg = vector(a, "v01-p1-egress-n4");
+        check("v01 path 2 3 4: verifier 9944875d as in test pot crc4ever", (eg != null) && "9944875d".equals(field(eg, "verifier")));
+        String f0 = "88b5003e0800000000000000000000004003fff0401c10010400000000659944875d" + potVectors.inner4;
+        check("v01 path 2 3 4: egress input equals frame f0 of mpls-polkapot05", (eg != null) && f0.equals(field(eg, "in")));
+        String eg2 = vector(a, "v01-p2-egress-n3");
+        check("v01 path 2 3: verifier e7d5e38f as in mpls-polka01 with pot", (eg2 != null) && "e7d5e38f".equals(field(eg2, "verifier")));
+        String h1 = vector(a, "v01-p1-headend");
+        String h2 = vector(a, "v02-p1-headend");
+        check("crc4ever-crc32c starts from 0", (h1 != null) && "00000000".equals(field(h1, "init")));
+        check("crc4ever-crc32c-rb starts from crc-32c(profile || routeid)", (h2 != null) && !"00000000".equals(field(h2, "init")));
+        String[] algs = {"01", "02"};
+        String[] pths = {"p1-egress-n4", "p2-egress-n3", "p3-egress-n3"};
+        for (int i = 0; i < algs.length; i++) {
+            for (int o = 0; o < pths.length; o++) {
+                expect(a, "v" + algs[i] + "-" + pths[o], "deliver", "pass");
+            }
+            String v = "v" + algs[i] + "-p1-";
+            expect(a, v + "transit-n2", "forward", "transit");
+            expect(a, v + "fail", "drop", "fail");
+            expect(a, v + "fail-monitor", "deliver", "fail");
+            expect(a, v + "route-mismatch", "drop", "route-mismatch");
+            expect(a, v + "route-mismatch-monitor", "deliver", "route-mismatch");
+            expect(a, v + "stale-epoch", "drop", "stale-epoch");
+            expect(a, v + "alg-mismatch", "drop", "alg-mismatch");
+            expect(a, v + "unresolved", "drop", "unresolved");
+            expect(a, v + "disabled", "drop", "disabled");
+            expect(a, v + "unknown-profile", "drop", "unknown-profile");
+            expect(a, v + "ttl-expired-egress", "drop", "ttl-expired");
+            expect(a, v + "not-accepted", "drop", "unsupported");
+        }
+        String[] mal = {"polka-version", "pot-version", "pot-flags", "body-length", "profile-zero", "truncated-common", "truncated-body", "truncated-polka"};
+        for (int i = 0; i < mal.length; i++) {
+            expect(a, "parse-" + mal[i], "drop", "malformed");
+        }
+        expect(a, "parse-algorithm-unknown", "drop", "unsupported");
+        expect(a, "parse-ttl-expired-transit", "drop", "ttl-expired");
+        expect(a, "plain-transit-n2", "forward", "transit");
+        expect(a, "plain-protected-enforce", "drop", "missing");
+        expect(a, "plain-protected-monitor", "deliver", "missing");
+        expect(a, "plain-protected-off", "deliver", "plain");
+        expect(a, "plain-unprotected", "deliver", "plain");
+        expect(a, "plain-no-profile", "deliver", "plain");
+    }
+
+    /**
+     * test the golden vectors
+     *
+     * @return result lines
+     */
+    public static List<String> testGolden() {
+        potTest t = new potTest();
+        t.golden();
+        t.out.add("pot golden: " + t.checks + " checks, " + t.fails + " failed");
+        return t.out;
+    }
+
     /**
      * test the crc4ever arithmetic
      *
