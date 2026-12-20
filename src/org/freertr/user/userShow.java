@@ -2450,6 +2450,14 @@ public class userShow {
                     rdr.putStrTab(lst);
                     return null;
                 }
+                if (a.equals("profiles")) {
+                    userFormat lst = new userFormat("|", "profile|id|algorithm|policy|epoch|vrf|path|indexes|routeid|reference");
+                    for (int i = 0; i < cfgAll.potProfs.size(); i++) {
+                        lst.add(cfgAll.potProfs.get(i).getShow());
+                    }
+                    rdr.putStrTab(lst);
+                    return null;
+                }
                 cmd.badCmd();
                 return null;
             }

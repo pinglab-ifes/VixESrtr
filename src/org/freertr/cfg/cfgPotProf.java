@@ -1,0 +1,367 @@
+package org.freertr.cfg;
+
+import java.util.ArrayList;
+import java.util.List;
+import org.freertr.addr.addrIP;
+import org.freertr.cry.cryHashCrcPoly;
+import org.freertr.ifc.ifcPolka;
+import org.freertr.ip.ipFwd;
+import org.freertr.pot.potCapability;
+import org.freertr.pot.potCrc4ever;
+import org.freertr.pot.potHeader;
+import org.freertr.tab.tabRouteEntry;
+import org.freertr.user.userFilter;
+import org.freertr.user.userHelp;
+import org.freertr.util.bits;
+import org.freertr.util.cmds;
+
+/**
+ * proof of transit profile (ADR-0005)
+ *
+ * one named object holds what the headend, the transit nodes and the egress
+ * verifier must agree on: profile id, algorithm, path, policy and epoch
+ *
+ * @author Everson
+ */
+public class cfgPotProf implements Comparable<cfgPotProf>, cfgGeneric {
+
+    /**
+     * name of profile
+     */
+    public String name;
+
+    /**
+     * description
+     */
+    public String description;
+
+    /**
+     * profile id carried in the packet, 0 if not set
+     */
+    public int id;
+
+    /**
+     * algorithm id
+     */
+    public int algorithm = potHeader.algCrc4ever;
+
+    /**
+     * vrf to resolve the path in
+     */
+    public cfgVrf vrf;
+
+    /**
+     * hops of the path, the last one is the egress
+     */
+    public List<addrIP> path = new ArrayList<addrIP>();
+
+    /**
+     * policy
+     */
+    public int policy = potCapability.polEnforce;
+
+    /**
+     * epoch
+     */
+    public int epoch;
+
+    /**
+     * defaults text
+     */
+    public final static userFilter[] defaultF = {
+        new userFilter("pot-profile .*", cmds.tabulator + cmds.negated + cmds.tabulator + "description", null),
+        new userFilter("pot-profile .*", cmds.tabulator + "algorithm crc4ever-crc32c", null),
+        new userFilter("pot-profile .*", cmds.tabulator + "policy enforce", null),
+        new userFilter("pot-profile .*", cmds.tabulator + "epoch 0", null)
+    };
+
+    /**
+     * create new profile
+     *
+     * @param nam name of profile
+     */
+    public cfgPotProf(String nam) {
+        name = nam;
+    }
+
+    public int compareTo(cfgPotProf o) {
+        return name.toLowerCase().compareTo(o.name.toLowerCase());
+    }
+
+    public String toString() {
+        return "pot profile " + name;
+    }
+
+    /**
+     * check if an algorithm is implemented yet
+     *
+     * @param alg algorithm id
+     * @return true if usable in a profile
+     */
+    public static boolean isImplemented(int alg) {
+        return (alg == potHeader.algCrc4ever) || (alg == potHeader.algCrc4everRb);
+    }
+
+    public void getHelp(userHelp l) {
+        l.add(null, false, 1, new int[]{2, -1}, "description", "specify description");
+        l.add(null, false, 2, new int[]{2, -1}, "<str>", "text");
+        l.add(null, false, 1, new int[]{2}, "id", "profile id carried in the packet");
+        l.add(null, false, 2, new int[]{-1}, "<num>", "id, 1 to 4294967295");
+        l.add(null, false, 1, new int[]{2}, "algorithm", "proof of transit algorithm");
+        l.add(null, false, 2, new int[]{-1}, "crc4ever-crc32c", "crc4ever, initial proof 0");
+        l.add(null, false, 2, new int[]{-1}, "crc4ever-crc32c-rb", "crc4ever, initial proof bound to the route");
+        l.add(null, false, 1, new int[]{2}, "vrf", "vrf to resolve the path in");
+        l.add(null, false, 2, new int[]{-1}, "<name:vrf>", "vrf name");
+        l.add(null, false, 1, new int[]{2}, "path", "hops of the path, the last one is the egress");
+        l.add(null, false, 2, new int[]{2, -1}, "<addr>", "hop address");
+        l.add(null, false, 1, new int[]{2}, "policy", "verification policy");
+        l.add(null, false, 2, new int[]{-1}, "off", "no proof of transit");
+        l.add(null, false, 2, new int[]{-1}, "monitor", "verify and count, forward anyway");
+        l.add(null, false, 2, new int[]{-1}, "enforce", "drop on any failure");
+        l.add(null, false, 1, new int[]{2}, "epoch", "parameter generation");
+        l.add(null, false, 2, new int[]{-1}, "<num>", "epoch, 0 to 255");
+    }
+
+    public String getPrompt() {
+        return "potprof";
+    }
+
+    private String getPathText() {
+        String s = "";
+        for (int i = 0; i < path.size(); i++) {
+            s += " " + path.get(i);
+        }
+        return s.trim();
+    }
+
+    public List<String> getShRun(int filter) {
+        List<String> l = new ArrayList<String>();
+        l.add("pot-profile " + name);
+        cmds.cfgLine(l, description == null, cmds.tabulator, "description", "" + description);
+        cmds.cfgLine(l, id == 0, cmds.tabulator, "id", Integer.toUnsignedString(id));
+        l.add(cmds.tabulator + "algorithm " + potCapability.algName(algorithm));
+        if (vrf == null) {
+            l.add(cmds.tabulator + "no vrf");
+        } else {
+            l.add(cmds.tabulator + "vrf " + vrf.name);
+        }
+        cmds.cfgLine(l, path.size() < 1, cmds.tabulator, "path", getPathText());
+        l.add(cmds.tabulator + "policy " + potCapability.policy2string(policy));
+        l.add(cmds.tabulator + "epoch " + epoch);
+        l.add(cmds.tabulator + cmds.finish);
+        l.add(cmds.comment);
+        if ((filter & 1) == 0) {
+            return l;
+        }
+        return userFilter.filterText(l, defaultF);
+    }
+
+    public void doCfgStr(cmds cmd) {
+        String s = cmd.word();
+        if (s.equals("description")) {
+            description = cmd.getRemaining();
+            return;
+        }
+        if (s.equals("id")) {
+            long i = bits.str2long(cmd.word());
+            if ((i < 1) || (i > 0xffffffffL)) {
+                cmd.error("id must be 1 to 4294967295");
+                return;
+            }
+            id = (int) i;
+            return;
+        }
+        if (s.equals("algorithm")) {
+            s = cmd.word();
+            int alg = potCapability.algByName(s);
+            if (alg < 0) {
+                cmd.error("unknown algorithm " + s);
+                return;
+            }
+            if (!isImplemented(alg)) {
+                cmd.error("algorithm " + s + " not implemented yet");
+                return;
+            }
+            algorithm = alg;
+            return;
+        }
+        if (s.equals("vrf")) {
+            cfgVrf v = cfgAll.vrfFind(cmd.word(), false);
+            if (v == null) {
+                cmd.error("no such vrf");
+                return;
+            }
+            vrf = v;
+            return;
+        }
+        if (s.equals("path")) {
+            List<addrIP> lst = new ArrayList<addrIP>();
+            for (;;) {
+                s = cmd.word();
+                if (s.length() < 1) {
+                    break;
+                }
+                addrIP a = new addrIP();
+                if (a.fromString(s)) {
+                    cmd.error("bad address " + s);
+                    return;
+                }
+                lst.add(a);
+            }
+            if (lst.size() < 1) {
+                cmd.error("no hops given");
+                return;
+            }
+            path = lst;
+            return;
+        }
+        if (s.equals("policy")) {
+            int pol = potCapability.string2policy(cmd.word());
+            if (pol < 0) {
+                cmd.error("policy must be off, monitor or enforce");
+                return;
+            }
+            policy = pol;
+            return;
+        }
+        if (s.equals("epoch")) {
+            s = cmd.word();
+            int i = bits.str2num(s);
+            if ((i < 0) || (i > 255) || !s.equals("" + i)) {
+                cmd.error("epoch must be 0 to 255");
+                return;
+            }
+            epoch = i;
+            return;
+        }
+        if (!s.equals(cmds.negated)) {
+            cmd.badCmd();
+            return;
+        }
+        s = cmd.word();
+        if (s.equals("description")) {
+            description = null;
+            return;
+        }
+        if (s.equals("id")) {
+            id = 0;
+            return;
+        }
+        if (s.equals("algorithm")) {
+            algorithm = potHeader.algCrc4ever;
+            return;
+        }
+        if (s.equals("vrf")) {
+            vrf = null;
+            return;
+        }
+        if (s.equals("path")) {
+            path = new ArrayList<addrIP>();
+            return;
+        }
+        if (s.equals("policy")) {
+            policy = potCapability.polEnforce;
+            return;
+        }
+        if (s.equals("epoch")) {
+            epoch = 0;
+            return;
+        }
+        cmd.badCmd();
+    }
+
+    /**
+     * find the node polynomials, from a polka interface of the vrf
+     *
+     * @return polynomials, null if none
+     */
+    public cryHashCrcPoly[] findCoeffs() {
+        if (vrf == null) {
+            return null;
+        }
+        for (int i = 0; i < cfgAll.ifaces.size(); i++) {
+            cfgIfc ifc = cfgAll.ifaces.get(i);
+            if (ifc == null) {
+                continue;
+            }
+            if ((ifc.polkaPack == null) || (ifc.vrfFor != vrf)) {
+                continue;
+            }
+            return ifc.polkaPack.coeffs;
+        }
+        return null;
+    }
+
+    /**
+     * resolve the path to node indexes, as clntPolka does
+     *
+     * @param ids where to put the indexes
+     * @return null on success, the reason otherwise
+     */
+    public String resolve(List<Integer> ids) {
+        if (vrf == null) {
+            return "no vrf";
+        }
+        if (path.size() < 1) {
+            return "no path";
+        }
+        for (int i = 0; i < path.size(); i++) {
+            addrIP adr = path.get(i);
+            ipFwd fwd = adr.isIPv4() ? vrf.fwd4 : vrf.fwd6;
+            tabRouteEntry<addrIP> ntry = fwd.actualU.route(adr);
+            if (ntry == null) {
+                return "no route for " + adr;
+            }
+            if (ntry.best.segrouIdx < 1) {
+                return "no index for " + adr;
+            }
+            ids.add(ntry.best.segrouIdx);
+        }
+        return null;
+    }
+
+    /**
+     * get the show line
+     *
+     * @return name, id, algorithm, policy, epoch, vrf, path, indexes, routeid,
+     * reference
+     */
+    public String getShow() {
+        String beg = name + "|" + Integer.toUnsignedString(id) + "|" + potCapability.algName(algorithm) + "|"
+                + potCapability.policy2string(policy) + "|" + epoch + "|" + (vrf == null ? "-" : vrf.name) + "|"
+                + (path.size() < 1 ? "-" : getPathText()) + "|";
+        List<Integer> lst = new ArrayList<Integer>();
+        String err = resolve(lst);
+        if (err != null) {
+            return beg + "-|-|" + err;
+        }
+        int[] ids = new int[lst.size()];
+        String idt = "";
+        for (int i = 0; i < ids.length; i++) {
+            ids[i] = lst.get(i);
+            idt += " " + ids[i];
+        }
+        beg += idt.trim() + "|";
+        cryHashCrcPoly[] coeffs = findCoeffs();
+        if (coeffs == null) {
+            return beg + "-|no polka interface in vrf";
+        }
+        for (int i = 0; i < ids.length; i++) {
+            if (ids[i] >= coeffs.length) {
+                return beg + "-|index " + ids[i] + " has no polynomial";
+            }
+        }
+        byte[] rid;
+        try {
+            rid = ifcPolka.encodeRouteIdUni(coeffs, ids);
+        } catch (Exception e) {
+            return beg + "-|routeid does not fit 128 bits";
+        }
+        if (id == 0) {
+            return beg + bits.toHex(rid) + "|no id";
+        }
+        int ref = potCrc4ever.reference(coeffs, potCrc4ever.seed(algorithm, id, rid), ids);
+        return beg + bits.toHex(rid) + "|" + String.format("%08x", ref);
+    }
+
+}

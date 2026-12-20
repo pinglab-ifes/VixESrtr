@@ -102,6 +102,70 @@ public class potCapability {
     }
 
     /**
+     * get the configuration name of an algorithm
+     *
+     * @param alg algorithm id
+     * @return name, null if unknown
+     */
+    public static String algName(int alg) {
+        String tok = algToken(alg);
+        if (tok == null) {
+            return null;
+        }
+        return tok.substring(tokFramework.length() + 1);
+    }
+
+    /**
+     * get an algorithm by its configuration name
+     *
+     * @param name name
+     * @return algorithm id, -1 if unknown
+     */
+    public static int algByName(String name) {
+        for (int alg = 0; alg < 256; alg++) {
+            String nam = algName(alg);
+            if ((nam != null) && nam.equals(name)) {
+                return alg;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * get policy name
+     *
+     * @param pol policy
+     * @return name
+     */
+    public static String policy2string(int pol) {
+        switch (pol) {
+            case polOff:
+                return "off";
+            case polMonitor:
+                return "monitor";
+            case polEnforce:
+                return "enforce";
+            default:
+                return "unknown=" + pol;
+        }
+    }
+
+    /**
+     * get policy by name
+     *
+     * @param name name
+     * @return policy, -1 if unknown
+     */
+    public static int string2policy(String name) {
+        for (int pol = polOff; pol <= polEnforce; pol++) {
+            if (policy2string(pol).equals(name)) {
+                return pol;
+            }
+        }
+        return -1;
+    }
+
+    /**
      * split a capabilities line into tokens
      *
      * @param line text after "capabilities", null if none was received

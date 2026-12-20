@@ -288,6 +288,68 @@ public class potTest {
         return t.out;
     }
 
+    private static String shRun(org.freertr.cfg.cfgPotProf prf, int filter) {
+        return String.join("/", prf.getShRun(filter));
+    }
+
+    private int apply(org.freertr.cfg.cfgPotProf prf, String line) {
+        org.freertr.util.cmds cmd = new org.freertr.util.cmds("potprof", line);
+        prf.doCfgStr(cmd);
+        return cmd.barked;
+    }
+
+    private void profile() {
+        String t = org.freertr.util.cmds.tabulator;
+        org.freertr.cfg.cfgPotProf prf = new org.freertr.cfg.cfgPotProf("t");
+        String def = "pot-profile t/" + t + "no description/" + t + "no id/" + t + "algorithm crc4ever-crc32c/"
+                + t + "no vrf/" + t + "no path/" + t + "policy enforce/" + t + "epoch 0/" + t + "exit/!";
+        check("defaults: " + shRun(prf, 0), shRun(prf, 0).equals(def));
+        String[] good = {"description lab profile", "id 100", "algorithm crc4ever-crc32c-rb", "path 2.2.2.2 4321::3",
+            "policy monitor", "epoch 7"};
+        int bark = 0;
+        for (String g : good) {
+            bark += apply(prf, g);
+        }
+        String set = "pot-profile t/" + t + "description lab profile/" + t + "id 100/" + t + "algorithm crc4ever-crc32c-rb/"
+                + t + "no vrf/" + t + "path 2.2.2.2 4321::3/" + t + "policy monitor/" + t + "epoch 7/" + t + "exit/!";
+        check("set values: " + shRun(prf, 0), (bark == 0) && shRun(prf, 0).equals(set));
+        check("state: id 100, algorithm 0x02, 2 hops, monitor, epoch 7", (prf.id == 100)
+                && (prf.algorithm == potHeader.algCrc4everRb) && (prf.path.size() == 2)
+                && (prf.policy == potCapability.polMonitor) && (prf.epoch == 7));
+        String before = shRun(prf, 0);
+        String[] bad = {"id 0", "id 4294967296", "id x", "algorithm shamir-m31", "algorithm nonsense", "policy strict",
+            "epoch 256", "epoch x", "path 2.2.2.2 nonsense", "path", "vrf no-such-vrf-for-test", "unknown"};
+        for (String b : bad) {
+            int n = apply(prf, b);
+            check("refused, unchanged: " + b, (n > 0) && shRun(prf, 0).equals(before));
+        }
+        check("id 4294967295 accepted, shown unsigned", (apply(prf, "id 4294967295") == 0)
+                && prf.getShRun(0).contains(t + "id 4294967295"));
+        String[] neg = {"no description", "no id", "no algorithm", "no path", "no policy", "no epoch", "no vrf"};
+        bark = 0;
+        for (String n : neg) {
+            bark += apply(prf, n);
+        }
+        check("negations restore defaults", (bark == 0) && shRun(prf, 0).equals(def));
+        check("filtered show hides defaults: " + shRun(prf, 1), shRun(prf, 1).equals("pot-profile t/" + t + "no id/"
+                + t + "no vrf/" + t + "no path/" + t + "exit/!"));
+        java.util.List<Integer> ids = new java.util.ArrayList<Integer>();
+        check("resolve without vrf: no vrf", "no vrf".equals(prf.resolve(ids)) && ids.isEmpty());
+        check("show line without vrf reports it", prf.getShow().endsWith("|no vrf"));
+    }
+
+    /**
+     * test the profile configuration
+     *
+     * @return result lines, the last one is the summary
+     */
+    public static List<String> testProfile() {
+        potTest t = new potTest();
+        t.profile();
+        t.out.add("pot profile: " + t.checks + " checks, " + t.fails + " failed");
+        return t.out;
+    }
+
     /**
      * test the header codec
      *
