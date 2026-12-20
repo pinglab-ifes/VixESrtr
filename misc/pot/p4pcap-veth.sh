@@ -20,10 +20,15 @@ laddr=$4
 raddr=$5
 shift 5
 tag=$$
+self=$$
 pids=""
 links=""
 cleanup() {
-  for p in $pids; do kill "$p" 2>/dev/null || true; done
+  # a supervisor first, then its pcapInt: the supervisor dies when its child exits
+  for p in $pids; do
+    kill "$p" 2>/dev/null || true
+    pkill -P "$p" 2>/dev/null || true
+  done
   for l in $links; do ip link del "$l" 2>/dev/null || true; done
 }
 trap cleanup EXIT INT TERM
@@ -36,13 +41,32 @@ while [ $# -ge 2 ]; do
   links="$links $a"
   ip link set "$a" up
   ip link set "$b" up
-  # the tester side: frames between the veth and the udp link of the tester
-  "$dir/pcapInt.bin" "$a" "$1" "$raddr" "$2" "$laddr" > /dev/null 2>&1 &
+  # the tester side: frames between the veth and the udp link of the tester; pcapInt has a
+  # console on stdin, which must not take the commands the tester sends to the dataplane;
+  # it exits after 1024 failed receives, which a peer router that is not up yet causes
+  # (connection refused on its udp port), so it is restarted while this shell lives
+  (
+    while kill -0 "$self" 2>/dev/null; do
+      "$dir/pcapInt.bin" "$a" "$1" "$raddr" "$2" "$laddr" < /dev/null > /dev/null 2>&1 || true
+      sleep 1
+    done
+  ) < /dev/null > /dev/null 2>&1 &
   pids="$pids $!"
   ports="$ports $b"
   i=$((i + 1))
   shift 2
 done
+# the tester stops the dataplane by signalling this shell only: run p4pcap in the background
+# and wait, so the trap runs at once (a shell defers traps while a foreground child runs);
+# a watchdog cleans up too if this shell is killed without a trap
 # word splitting of the port list is intended
 # shellcheck disable=SC2086
-"$dir/p4emu.bin" "$addr" "$port" "$cpu" $ports
+"$dir/p4emu.bin" "$addr" "$port" "$cpu" $ports <&0 &
+dp=$!
+pids="$dp $pids"
+(
+  trap '' TERM INT
+  while kill -0 "$self" 2>/dev/null && kill -0 "$dp" 2>/dev/null; do sleep 1; done
+  cleanup
+) < /dev/null > /dev/null 2>&1 &
+wait "$dp"
