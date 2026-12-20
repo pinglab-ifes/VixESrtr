@@ -7,6 +7,8 @@ description polka proof of transit: legacy polka compatibility and a node withou
 ! tun3: legacy r1-r3-r2-r4, through pot-enabled r2 -> delivered
 ! tun4: legacy r1-r2-r4, the route that profile prot protects in enforce
 !       -> refused as missing (downgrade protection)
+!       profile aprot protects the same route in monitor and sorts first: the strictest
+!       policy wins whatever the order, both count missing (ADR-0006 section 9)
 ! tun5: legacy to r3, an egress without polka pot -> delivered
 ! tun6: pot to r3, an egress without polka pot    -> dropped
 
@@ -323,6 +325,12 @@ pot-profile prot
  vrf v1
  path 2.2.2.2 2.2.2.4
  exit
+pot-profile aprot
+ id 111
+ vrf v1
+ path 2.2.2.2 2.2.2.4
+ policy monitor
+ exit
 interface tun1
  tunnel vrf v1
  tunnel source loopback0
@@ -413,6 +421,7 @@ output ../binTmp/mpls-polkapot08.pot
 pot-test mpls-polkapot08
 pot-expect r4 corr pass=0 fail=0 route-mismatch=0 stale-epoch=0 alg-mismatch=0 unresolved=0 disabled=0 missing=0
 pot-expect r4 prot pass=0 missing>0 fail=0 route-mismatch=0 stale-epoch=0 alg-mismatch=0 unresolved=0 disabled=0
+pot-expect r4 aprot pass=0 missing>0 fail=0 route-mismatch=0 stale-epoch=0 alg-mismatch=0 unresolved=0 disabled=0
 pot-expect r2 ethernet1 transit>0
 pot-expect r4 ethernet1 transit=0 ttl-expired=0 malformed=0 unsupported=0 unknown-profile=0
 pot-expect r4 ethernet2 transit=0 ttl-expired=0 malformed=0 unsupported=0 unknown-profile=0
