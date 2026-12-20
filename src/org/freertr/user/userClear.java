@@ -36,6 +36,7 @@ import org.freertr.ip.ipFwd;
 import org.freertr.ip.ipFwdIface;
 import org.freertr.ip.ipFwdTab;
 import org.freertr.pack.packHolder;
+import org.freertr.pot.potVerify;
 import org.freertr.prt.prtGen;
 import org.freertr.rtr.rtrBabelNeigh;
 import org.freertr.rtr.rtrBfdNeigh;
@@ -622,6 +623,15 @@ public class userClear {
             logger.warn("counters cleared on " + ifc.name);
             ifc.ethtyp.clearSwCounter();
             ifc.ethtyp.clearHwCounter();
+            return null;
+        }
+        if (a.equals("polka")) {
+            if (!cmd.word().equals("pot") || !cmd.word().equals("counters")) {
+                cmd.badCmd();
+                return null;
+            }
+            logger.warn("proof of transit counters cleared");
+            potVerify.clearCounters();
             return null;
         }
         if (a.equals("swcounters")) {

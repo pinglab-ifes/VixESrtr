@@ -1,0 +1,86 @@
+# Proof of transit self-tests (Java, CRC4EVER)
+
+Status: slice 4 of #12. These tests are permanent: CI runs them on every change to `src/` or `cfg/` (job *PolKA self-tests (Java)*, and *PolKA dataplane self-tests (p4emu)* for the offload test).
+
+## How they work
+
+Each test is a freeRtr tester file. The routers are emulated, connected by UDP links, and use the Java dataplane unless the test says otherwise. A test passes in two stages:
+
+1. **Behaviour**: `tping` checks that each tunnel delivers (100) or drops (0) as the scenario expects.
+2. **Counters**: the test ends with `rN output show polka pot counters` and an `output ../binTmp/<test>.pot` block. That block holds the captured tables and `pot-expect` lines, for example `pot-expect r4 skip pass=0 route-mismatch>0`. `.github/scripts/pot-expect.py` checks every expectation; a missing `.pot` file is a failure.
+
+The second stage matters: a ping can succeed for the wrong reason. During development, a tunnel subnet leaked into the IGP, so pings reached the far end over plain IP. The tester reported success; the counter check failed. The topology now advertises only loopbacks and links (`justadvert`), so a tunnel address is reachable through its tunnel alone.
+
+Each test first waits for the network to converge with a ping that must succeed. It then runs `clear polka pot counters` and repeats the scenario, so the `.pot` file shows only the measured phase. Without the reset, `mpls-polkapot01` sometimes counted a few `fail` packets on the correct tunnel: while lsrp was converging, r1 briefly reached its first hop r2 through r3. That is a real detour with an intact routeID, and PoT reports it correctly (see "Convergence" in `crc4ever-limitations.md`). Where pings decide the packet count, expectations use `>0` or `=0`. In `mpls-polkapot05` every frame is injected exactly once, so the expectations are exact.
+
+## Topology
+
+`mpls-polkapot01` to `08` share one topology, generated so that every test describes the network the same way:
+
+```
+r1 ------ r2
+|       /  |        links: r1-r2, r1-r3, r2-r3, r2-r4, r3-r4
+|     /    |        PolKA node index = router number
+|   /      |        lsrp4/lsrp6 with segment routing, polka on every link
+r3 ------ r4
+```
+
+r1 is the headend, r4 the egress. Reverse tunnels from r4 to r1 are legacy PolKA unless the test says otherwise. Each scenario uses its own profile ID, so its counters are separate from the others'.
+
+## Tests
+
+| Test | Scenarios | Expected |
+| --- | --- | --- |
+| mpls-polkapot01 | correct path r1-r2-r3-r4 and r4-r2-r1, PoT in both directions; inner IPv4, IPv6 and MPLS (pseudowire over the PoT tunnel); IPv4 and IPv6 underlay | all pings 100; egress profiles pass; transit counted on r2 and r3 only |
+| mpls-polkapot02 | skip (r3 left out), add (r3 added), reorder (r3 before r2); policy enforce | pings 0; route-mismatch>0, pass=0 per scenario; correct tunnel passes |
+| mpls-polkapot03 | same as 02, policy monitor | pings 100; same counters as 02 |
+| mpls-polkapot04 | detour: IGP metric makes r1 reach r2 through r3, routeID intact | ping 0; fail>0 with route-mismatch=0; r2 transit 0; control tunnel passes |
+| mpls-polkapot05 | 13 crafted frames injected by r3 towards r4: genuine, flipped proof, modified routeID, wrong epoch, unknown profile, other algorithm, unknown algorithm, algorithm not enabled, wrong body length, PoT version 2, flags set, profile 0, PolKA version 1; packet capture on r4 | exact counters: pass 1, fail 1, route-mismatch 1, stale-epoch 1, alg-mismatch 1, unknown-profile 1, unsupported 2, malformed 5 |
+| mpls-polkapot06 | removed PoT header (legacy on a protected route), unknown profile, epoch mismatch, unresolved path, algorithm mismatch, profile off; policy enforce | pings 0; one counter per scenario |
+| mpls-polkapot07 | same as 06, policy monitor | missing, epoch, unresolved and algorithm deliver and count; unknown profile and off still drop |
+| mpls-polkapot08 | legacy compatibility: r3 without `polka pot`; PoT through r3; legacy through r3, through PoT-enabled r2, to an egress without `polka pot`; legacy on a protected route | PoT through or to r3 dropped and never seen at r4 as plain PolKA; legacy delivered; legacy on a protected route refused as missing |
+| mpls-polkapot09 | non-participating node: an Ethernet bridge between r2 and r3 | ping 100 and pass: CRC4EVER cannot see the bridge |
+| p4lang-polkapot01 | offload prevention: p4lang-rout180 with PoT on the tunnels from the controlled router r1 to r3; the p4emu dataplane has no PoT support | pings from r4, r5, r6 through r1 succeed; r3 profiles pass with missing=0; the legacy tunnels stay offloaded (`dping`) |
+
+Unit checks (`test pot header|capability|crc4ever|profile`) cover the codec, the export rule, the arithmetic, and the collision search used in `crc4ever-limitations.md`.
+
+## Running them
+
+On a Linux host with JDK 21 or later, from `src/` after `./d.sh && ./cj.sh && ./cp.sh`:
+
+```
+java -Xmx1024m -jar rtr.jar test tester mpls-polkapot retry 1 < <(sleep 3000)
+python3 ../.github/scripts/pot-expect.py --base . ../cfg/mpls-polkapot*.tst
+```
+
+The offload test needs the p4emu binaries (`misc/forward/c.sh`):
+
+```
+java -Xmx1024m -jar rtr.jar test tester p4lang-polkapot other p4lang5.ini retry 1 < <(sleep 3000)
+python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-polkapot*.tst
+```
+
+Keep stdin open as shown: the router console closes its output when stdin reaches EOF.
+
+Evidence is written to `binTmp/`:
+
+- `<test>.pot`: counters and expectations;
+- `<test>-<router>-eth<n>.pcap`: captures of the measured phase, started after the counter reset (egress ingress links, the r1-r3 link in the detour, the node without `polka pot`, the bridged link);
+- `0rN-log.con`: the router consoles.
+
+CI keeps the `.pot` and `.pcap` files as the `pot-selftest-evidence` artifact for 30 days. tcpdump and Wireshark do not decode 0x88B5; `misc/pot/potdump.py` does, and can extract the PolKA and PoT frames into a smaller file:
+
+```
+python3 misc/pot/potdump.py binTmp/mpls-polkapot05-r4-eth1.pcap
+python3 misc/pot/potdump.py --write pot-only.pcap binTmp/mpls-polkapot02-r4-eth2.pcap
+```
+
+## Changing the tests
+
+`mpls-polkapot01` to `09` are generated by `misc/pot/gentests.py`; edit the generator and regenerate rather than editing the files by hand:
+
+```
+python3 misc/pot/gentests.py cfg
+```
+
+The routeID and proof in the `mpls-polkapot05` frames come from the freeRtr code (`test pot crc4ever` checks the proof value `9944875d`). If the polynomial setup or the hop input changes, recompute them.

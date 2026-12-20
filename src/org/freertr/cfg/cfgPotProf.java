@@ -487,6 +487,20 @@ public class cfgPotProf implements Comparable<cfgPotProf>, cfgGeneric {
     }
 
     /**
+     * clear the counters
+     */
+    public void clearCounters() {
+        cntPass = 0;
+        cntFail = 0;
+        cntRoute = 0;
+        cntEpoch = 0;
+        cntMalformed = 0;
+        cntUnresolved = 0;
+        cntDisabled = 0;
+        cntMissing = 0;
+    }
+
+    /**
      * get the counters as one show row
      *
      * @return name, pass, fail, route mismatch, stale epoch, algorithm

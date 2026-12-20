@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+"""Check the proof of transit counters recorded by the mpls-polkapot self-tests.
+
+Each cfg/mpls-polkapot*.tst ends with an output block that the freeRtr tester
+writes to ../binTmp/<test>.pot (relative to src/).  The block holds the
+expectations and the captured "show polka pot counters" tables:
+
+    pot-test mpls-polkapot02
+    pot-expect r4 skip pass=0 route-mismatch>0
+    pot-router r4
+    <table rows>
+
+An expectation names a router, a row (profile name or interface name) and
+conditions column<op>value with op one of = > >= < <=.
+
+usage: pot-expect.py [--base DIR] TEST.tst ...
+    For every test file, find the .pot it declares (path relative to DIR,
+    default src), and check it.  A test that declares a .pot file that does
+    not exist fails, so a test that stopped early is not silently skipped.
+
+usage: pot-expect.py --pot FILE.pot ...
+    Check .pot files directly.
+"""
+import os
+import re
+import sys
+
+COND = re.compile(r"^([a-z-]+)(>=|<=|=|>|<)(\d+)$")
+
+
+def parse_tables(lines):
+    """rows of one router: {row name: {column: value}}"""
+    rows = {}
+    cols = None
+    for ln in lines:
+        if "|" not in ln:
+            continue
+        cells = [c.strip() for c in ln.strip().strip("|").split("|")]
+        if not cells or not cells[0]:
+            continue
+        if set(cells[0]) <= set("~-_"):
+            continue
+        if cells[0] in ("profile", "interface"):
+            cols = cells
+            continue
+        if cols is None or len(cells) != len(cols):
+            continue
+        rows[cells[0]] = dict(zip(cols, cells))
+    return rows
+
+
+def check_pot(path):
+    """returns (test name, list of (ok, text))"""
+    with open(path) as f:
+        lines = f.read().splitlines()
+    name = os.path.basename(path)
+    expects = []
+    routers = {}
+    cur = None
+    for ln in lines:
+        if ln.startswith("pot-test "):
+            name = ln.split()[1]
+            continue
+        if ln.startswith("pot-expect "):
+            expects.append(ln.split()[1:])
+            continue
+        if ln.startswith("pot-router "):
+            cur = ln.split()[1]
+            routers.setdefault(cur, [])
+            continue
+        if cur is not None:
+            routers[cur].append(ln)
+    tables = {r: parse_tables(v) for r, v in routers.items()}
+    res = []
+    if not expects:
+        res.append((False, "no expectations"))
+    for e in expects:
+        rtr, row, conds = e[0], e[1], e[2:]
+        if rtr not in tables:
+            res.append((False, "%s: no counters captured" % rtr))
+            continue
+        if row not in tables[rtr]:
+            res.append((False, "%s %s: no such row" % (rtr, row)))
+            continue
+        vals = tables[rtr][row]
+        for c in conds:
+            m = COND.match(c)
+            if not m:
+                res.append((False, "%s %s: bad condition %s" % (rtr, row, c)))
+                continue
+            col, op, want = m.group(1), m.group(2), int(m.group(3))
+            if col not in vals:
+                res.append((False, "%s %s: no column %s" % (rtr, row, col)))
+                continue
+            try:
+                got = int(vals[col])
+            except ValueError:
+                res.append((False, "%s %s: %s is not a number: %s" % (rtr, row, col, vals[col])))
+                continue
+            ok = {"=": got == want, ">": got > want, ">=": got >= want, "<": got < want, "<=": got <= want}[op]
+            res.append((ok, "%s %s %s%s%d (got %d)" % (rtr, row, col, op, want, got)))
+    return name, res
+
+
+def pot_of_test(tst, base):
+    with open(tst) as f:
+        for ln in f:
+            if ln.startswith("output ") and ln.strip().endswith(".pot"):
+                return os.path.normpath(os.path.join(base, ln.split(None, 1)[1].strip()))
+    return None
+
+
+def main(argv):
+    base = "src"
+    pots = []
+    tests = []
+    direct = False
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "--base":
+            base = argv[i + 1]
+            i += 2
+            continue
+        if a == "--pot":
+            direct = True
+            i += 1
+            continue
+        if direct:
+            pots.append(a)
+        else:
+            tests.append(a)
+        i += 1
+    failed = 0
+    total = 0
+    for t in tests:
+        p = pot_of_test(t, base)
+        if p is None:
+            continue
+        if not os.path.exists(p):
+            print("FAIL %s: counters file %s missing" % (os.path.basename(t), p))
+            failed += 1
+            total += 1
+            continue
+        pots.append(p)
+    for p in pots:
+        name, res = check_pot(p)
+        bad = [r for r in res if not r[0]]
+        total += 1
+        if bad:
+            failed += 1
+        print("%s %s: %d checks, %d failed" % ("FAIL" if bad else "ok  ", name, len(res), len(bad)))
+        for ok, txt in res:
+            print("    %s %s" % ("ok  " if ok else "FAIL", txt))
+    print("pot counters: %d tests, %d failed" % (total, failed))
+    return 1 if failed or total == 0 else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

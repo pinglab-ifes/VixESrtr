@@ -55,7 +55,7 @@ jobs:
         echo "$files"
         java=false
         native=false
-        if echo "$files" | grep -qE '^(src/|cfg/|\.github/workflows/vixesrtr-ci\.yml$)'; then java=true; fi
+        if echo "$files" | grep -qE '^(src/|cfg/|misc/pot/|\.github/scripts/pot-expect\.py$|\.github/workflows/vixesrtr-ci\.yml$)'; then java=true; fi
         if echo "$files" | grep -qE '^(misc/(forward|iface|native|utils|serial)/|cfg/p4lang|\.github/workflows/vixesrtr-ci\.yml$)'; then native=true; fi
         bmv2=false
         if echo "$files" | grep -qE '^(misc/p4bmv2/|cfg/p4lang1\.ini$|\.github/workflows/vixesrtr-ci\.yml$)'; then bmv2=true; fi
@@ -112,10 +112,33 @@ jobs:
     - name: Run mpls-polka self-tests
       working-directory: src
       run: |
+        # mpls-polka* also selects the proof of transit tests mpls-polkapot*.
         # The router console closes its output when stdin reaches EOF, so keep stdin open
         # with a process substitution (bash does not wait for it once java exits).
         java -Xmx1024m -jar rtr.jar test tester mpls-polka retry 3 < <(sleep 86400) 2>&1 | tee tester.log
         ../.github/scripts/tester-result.sh tester.log
+
+    - name: Check proof of transit counters
+      working-directory: src
+      run: |
+        # every mpls-polkapot test writes its counters and expectations to ../binTmp/<test>.pot
+        python3 ../.github/scripts/pot-expect.py --base . ../cfg/mpls-polkapot*.tst | tee pot-expect.log
+        echo '```' >> "$GITHUB_STEP_SUMMARY"
+        grep -E '^(ok|FAIL)|^pot counters' pot-expect.log >> "$GITHUB_STEP_SUMMARY"
+        echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Keep proof of transit evidence
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: pot-selftest-evidence
+        path: |
+          binTmp/*.pot
+          binTmp/*.pcap
+          src/tester.log
+          src/pot-expect.log
+        if-no-files-found: ignore
+        retention-days: 30
 
   pot-unit:
     name: PoT unit tests (Java)
@@ -151,6 +174,14 @@ jobs:
           echo "$line" | grep -qE "pot $t: [1-9][0-9]* checks, 0 failed" || rc=1
         done
         exit $rc
+
+    - name: Check generated self-tests are up to date
+      run: |
+        mkdir -p "$RUNNER_TEMP/polkapot"
+        python3 misc/pot/gentests.py "$RUNNER_TEMP/polkapot"
+        for f in "$RUNNER_TEMP"/polkapot/*.tst; do
+          diff -u "cfg/$(basename "$f")" "$f"
+        done
 
   native-build:
     name: Native dataplane build
@@ -224,6 +255,14 @@ jobs:
         # with a process substitution (bash does not wait for it once java exits).
         java -Xmx1024m -jar rtr.jar test tester p4lang-rout18 other p4lang5.ini discard 'p4lang-rout18[6-9]\.tst' retry 3 < <(sleep 86400) 2>&1 | tee tester.log
         ../.github/scripts/tester-result.sh tester.log
+
+    - name: Run proof of transit offload test over p4emu (UDP)
+      working-directory: src
+      run: |
+        # PoT tunnels must stay in software: the p4emu dataplane has no PoT support.
+        java -Xmx1024m -jar rtr.jar test tester p4lang-polkapot other p4lang5.ini retry 3 < <(sleep 86400) 2>&1 | tee tester-pot.log
+        ../.github/scripts/tester-result.sh tester-pot.log
+        python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-polkapot*.tst
 
   bmv2-compile:
     name: BMv2 P4 compile

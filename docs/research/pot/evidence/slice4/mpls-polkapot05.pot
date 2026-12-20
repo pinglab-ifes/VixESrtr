@@ -1,0 +1,23 @@
+pot-test mpls-polkapot05
+pot-expect r4 corr pass=1 fail=1 route-mismatch=1 stale-epoch=1 alg-mismatch=1 unresolved=0 disabled=0 missing=0
+pot-expect r4 ethernet1 transit=0 ttl-expired=0 malformed=5 unsupported=2 unknown-profile=1
+pot-expect r4 ethernet2 transit=0 ttl-expired=0 malformed=0 unsupported=0 unknown-profile=0
+pot-router r4
+r4#
+r4#
+r4#show polka pot counters
+r4#show polka pot counters
+2026-12-20 05:51:31.551
+ |~~~~~~~~~|~~~~~~|~~~~~~|~~~~~~~~~~~~~~~~|~~~~~~~~~~~~~|~~~~~~~~~~~~~~|~~~~~~~~~~~~|~~~~~~~~~~|~~~~~~~~~|
+ | profile | pass | fail | route-mismatch | stale-epoch | alg-mismatch | unresolved | disabled | missing |
+ |---------|------|------|----------------|-------------|--------------|------------|----------|---------|
+ | corr    | 1    | 1    | 1              | 1           | 1            | 0          | 0        | 0       |
+ |_________|______|______|________________|_____________|______________|____________|__________|_________|
+ |~~~~~~~~~~~|~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~|~~~~~~~~~|~~~~~~~~~~~~~|~~~~~~~~~~~|~~~~~~~~~~~~~|~~~~~~~~~~~~~~~~~|
+ | interface | algorithms                         | transit | ttl-expired | malformed | unsupported | unknown-profile |
+ |-----------|------------------------------------|---------|-------------|-----------|-------------|-----------------|
+ | ethernet1 | crc4ever-crc32c crc4ever-crc32c-rb | 0       | 0           | 5         | 2           | 1               |
+ | ethernet2 | crc4ever-crc32c crc4ever-crc32c-rb | 0       | 0           | 0         | 0           | 0               |
+ |___________|____________________________________|_________|_____________|___________|_____________|_________________|
+r4#
+r4#
