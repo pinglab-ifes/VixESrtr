@@ -3752,6 +3752,7 @@ void doConsoleCommand_policer(void* buffer, int fixed) {
 // results, so sharing this engine does not validate a shell
 const char *potValidated[][2] = {
     {"udp", "crc4ever-crc32c crc4ever-crc32c-rb"},
+    {"pcap", "crc4ever-crc32c crc4ever-crc32c-rb"},
 };
 
 void potTokens(char *name, char *buf, int max) {
