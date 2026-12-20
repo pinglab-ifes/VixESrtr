@@ -179,7 +179,10 @@ jobs:
       working-directory: src
       run: |
         # the java dataplane is the reference: any change in its behaviour changes the vectors
-        java -Xmx1024m -jar rtr.jar test pot vectors crc4ever "$RUNNER_TEMP/pot_vectors_crc4ever.txt" < <(sleep 120)
+        # rtr.jar ends a test command with its own exit code (18, finished), so judge by the file
+        rm -f "$RUNNER_TEMP/pot_vectors_crc4ever.txt"
+        java -Xmx1024m -jar rtr.jar test pot vectors crc4ever "$RUNNER_TEMP/pot_vectors_crc4ever.txt" < <(sleep 120) || true
+        test -s "$RUNNER_TEMP/pot_vectors_crc4ever.txt"
         diff -u ../misc/forward/pot_vectors_crc4ever.txt "$RUNNER_TEMP/pot_vectors_crc4ever.txt"
 
     - name: Check generated self-tests are up to date
