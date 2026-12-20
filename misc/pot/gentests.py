@@ -45,9 +45,11 @@ def net(a, b):
     return "%d%d" % (a, b)
 
 
-def router(k, pot=True, algs="crc4ever-crc32c", metric=None, extra=""):
-    """one router: loopbacks, lsrp4/6 with segment routing, polka on every link"""
+def router(k, pot=True, algs="crc4ever-crc32c", metric=None, extra="", idx=None, maxi=10):
+    """one router: loopbacks, lsrp4/6 with segment routing, polka on every link;
+    idx is the polka node index (default: the router number), maxi the polka domain size"""
     metric = metric or {}
+    idx = k if idx is None else idx
     mac = ("%d" % k) * 4
     s = "addrouter r%d\n" % k
     for (n, l, p, f) in ifaces(k):
@@ -58,13 +60,13 @@ def router(k, pot=True, algs="crc4ever-crc32c", metric=None, extra=""):
     adv = " justadvert lo0\n" + "".join(" justadvert eth%d\n" % n for (n, l, p, f) in ifaces(k))
     # lo0 first: justadvert needs the interface to exist
     s += "int lo0\n vrf for v1\n ipv4 addr 2.2.2.%d 255.255.255.255\n ipv6 addr 4321::%d ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff\n exit\n" % (k, k)
-    s += "router lsrp4 1\n vrf v1\n router 4.4.4.%d\n segrout 10 %d\n%s exit\n" % (k, k, adv)
-    s += "router lsrp6 1\n vrf v1\n router 6.6.6.%d\n segrout 10 %d\n%s exit\n" % (k, k, adv)
+    s += "router lsrp4 1\n vrf v1\n router 4.4.4.%d\n segrout %d %d\n%s exit\n" % (k, maxi, idx, adv)
+    s += "router lsrp6 1\n vrf v1\n router 6.6.6.%d\n segrout %d %d\n%s exit\n" % (k, maxi, idx, adv)
     for (n, l, p, f) in ifaces(k):
         s += "int eth%d\n vrf for v1\n" % n
         s += " ipv4 addr 1.1.%s.%d 255.255.255.0\n" % (net(k, p), k)
         s += " ipv6 addr 1234:%s::%d ffff:ffff::\n" % (net(k, p), k)
-        s += " mpls enable\n polka enable %d 65536 10\n" % k
+        s += " mpls enable\n polka enable %d 65536 %d\n" % (idx, maxi)
         if pot:
             s += " polka pot %s\n" % algs
         s += " router lsrp4 1 ena\n router lsrp6 1 ena\n"
@@ -556,10 +558,54 @@ def t09():
     return t
 
 
+def t10():
+    global LINKS
+    t = Test("mpls-polkapot10", "polka proof of transit: two different paths with the same routeid fail closed", [
+        "a polka domain of 512 polynomials, so that two real paths share a routeid:",
+        "nodes 2 14 1 and nodes 158 2 14 1 both give routeid 000000000000000000009337266ab55d",
+        "(found with misc/pot/potref.py, confirmed by the java encoder)",
+        "routers and polka indexes: r1=5 (headend), r2=2, r3=14, r4=1 (egress), r5=158",
+        "r4 has profile pa (path r2 r3 r4) and profile pb (path r5 r2 r3 r4), both enforce;",
+        "both are routeid-conflict: neither verifies, both still protect the routeid",
+        "tun1: legacy on that route        -> dropped as missing, counted by pa and pb",
+        "tun2: pot with profile pa         -> dropped as unresolved, never forwarded plain",
+        "tun3: legacy r1-r2-r4, unrelated  -> delivered",
+        "expected before the fix: tun1 delivered, because a conflicting profile did not protect",
+    ])
+    old = LINKS
+    LINKS = [(1, 2, 1), (2, 3, 2), (3, 4, 3), (2, 5, 4), (2, 4, 5)]
+    ix = {1: 5, 2: 2, 3: 14, 4: 1, 5: 158}
+    p4 = profile("pa", 101, "2.2.2.2 2.2.2.3 2.2.2.4") + profile("pb", 102, "2.2.2.5 2.2.2.2 2.2.2.3 2.2.2.4")
+    p1 = profile("pa", 101)
+    tun1, tun4 = "", ""
+    for (n, dom, prf) in [(1, "2.2.2.2 2.2.2.3", None), (2, "2.2.2.2 2.2.2.3", "pa"), (3, "2.2.2.2", None)]:
+        a, b = pair(n, dom, "2.2.2.2", prf, None)
+        tun1 += a
+        tun4 += b
+    t.routers = router(1, idx=ix[1], maxi=512, extra=p1 + tun1) + router(2, idx=ix[2], maxi=512) + router(3, idx=ix[3], maxi=512)
+    t.routers += router(4, idx=ix[4], maxi=512, extra=p4 + tun4) + router(5, idx=ix[5], maxi=512)
+    t.converge((1, 2, 3, 4, 5))
+    LINKS = old
+    t.cmd("r1 tping 100 30 3.3.3.2 vrf v1")
+    t.clear(("r4",))
+    t.pcap("r4", 1)
+    t.cmd("r1 tping 100 10 3.3.3.2 vrf v1")
+    t.cmd("r1 tping 0 10 3.3.1.2 vrf v1")
+    t.cmd("r1 tping 0 10 3.3.2.2 vrf v1")
+    t.cmd("r1 tping 100 10 3.3.3.2 vrf v1")
+    t.cmd("r4 send show polka pot profiles")
+    t.cmd("r4 sync")
+    t.blank()
+    t.show("r4")
+    t.expect("r4 pa pass=0 missing>0 unresolved>0 fail=0 route-mismatch=0 stale-epoch=0 alg-mismatch=0 disabled=0")
+    t.expect("r4 pb pass=0 missing>0 unresolved=0 fail=0 route-mismatch=0 stale-epoch=0 alg-mismatch=0 disabled=0")
+    return t
+
+
 def main():
     out = sys.argv[1]
     tests = [t01(), t_route("mpls-polkapot02", "enforce"), t_route("mpls-polkapot03", "monitor"), t04(), t05(),
-             t_policy("mpls-polkapot06", "enforce"), t_policy("mpls-polkapot07", "monitor"), t08(), t09()]
+             t_policy("mpls-polkapot06", "enforce"), t_policy("mpls-polkapot07", "monitor"), t08(), t09(), t10()]
     for t in tests:
         with open(os.path.join(out, t.name + ".tst"), "w") as f:
             f.write(t.text())

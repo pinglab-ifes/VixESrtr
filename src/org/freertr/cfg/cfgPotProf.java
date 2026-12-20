@@ -123,6 +123,12 @@ public class cfgPotProf implements Comparable<cfgPotProf>, cfgGeneric {
     public int[] expIds;
 
     /**
+     * the resolved path shares its routeid with another path: the profile
+     * never verifies, but still protects its routeid (fails closed)
+     */
+    public boolean expConflict;
+
+    /**
      * reason the expected values are not valid, null if they are
      */
     public String expError = "not computed";
@@ -483,9 +489,11 @@ public class cfgPotProf implements Comparable<cfgPotProf>, cfgGeneric {
         List<Integer> lst = new ArrayList<Integer>();
         String err = compute(lst, rid, ref);
         int[] ids = toArray(lst);
-        if ((err == null) && conflicting(rid[0], ids)) {
+        boolean cnf = (err == null) && conflicting(rid[0], ids);
+        if (cnf) {
             err = "routeid-conflict";
         }
+        expConflict = cnf;
         expRouteId = rid[0];
         expBody = ref[0];
         expIds = ids;

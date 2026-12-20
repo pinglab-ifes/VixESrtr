@@ -130,7 +130,8 @@ public class potVerify {
      * check a plain polka packet that ends here: if its routeid belongs to an
      * active profile, the proof of transit header was stripped; every
      * matching profile counts it, and the strictest policy decides, whatever
-     * the order of the profiles (ADR-0006 section 9)
+     * the order of the profiles; a profile in routeid-conflict never
+     * verifies but still protects its routeid (ADR-0006 section 9)
      *
      * @param pck packet, polka header parsed
      * @return true if dropped, false to deliver
@@ -145,7 +146,7 @@ public class potVerify {
             if (prf.policy == potCapability.polOff) {
                 continue;
             }
-            if (!prf.refresh()) {
+            if (!prf.refresh() && !prf.expConflict) {
                 continue;
             }
             if (!isProtected(pck, prf.policy, prf.expRouteId)) {
