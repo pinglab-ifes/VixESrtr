@@ -326,6 +326,11 @@ public class cfgAll {
     public final static tabGen<cfgProxy> proxys = new tabGen<cfgProxy>();
 
     /**
+     * list of proof of transit profiles
+     */
+    public final static tabGen<cfgPotProf> potProfs = new tabGen<cfgPotProf>();
+
+    /**
      * list of chat scripts
      */
     public final static tabGen<cfgChat> chats = new tabGen<cfgChat>();
@@ -1975,6 +1980,40 @@ public class cfgAll {
     public static cfgProxy proxyDel(String nam) {
         cfgProxy ntry = new cfgProxy(nam);
         return proxys.del(ntry);
+    }
+
+    /**
+     * find one proof of transit profile
+     *
+     * @param nam name of entry
+     * @param create create new on this number if not found
+     * @return descriptor, null if not found
+     */
+    public static cfgPotProf potProfFind(String nam, boolean create) {
+        nam = nam.trim();
+        if (nam.length() < 1) {
+            return null;
+        }
+        cfgPotProf ntry = new cfgPotProf(nam);
+        if (!create) {
+            return potProfs.find(ntry);
+        }
+        cfgPotProf old = potProfs.add(ntry);
+        if (old != null) {
+            return old;
+        }
+        return ntry;
+    }
+
+    /**
+     * delete one proof of transit profile
+     *
+     * @param nam name of entry
+     * @return descriptor, null if not found
+     */
+    public static cfgPotProf potProfDel(String nam) {
+        cfgPotProf ntry = new cfgPotProf(nam);
+        return potProfs.del(ntry);
     }
 
     /**
@@ -4115,6 +4154,7 @@ public class cfgAll {
         l.addAll(con0.getShRun(filter));
         servGenList.listGetRun(l, lines, filter);
         servGenList.listGetRun(l, proxys, filter);
+        servGenList.listGetRun(l, potProfs, filter);
         servGenList.listGetRun(l, vpdns, filter);
         servGenList.listGetRun(l, trackers, filter);
         servGenList.listGetRun(l, mtrackers, filter);

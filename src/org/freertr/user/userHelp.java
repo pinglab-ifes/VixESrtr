@@ -24,6 +24,7 @@ import org.freertr.cfg.cfgObjnet;
 import org.freertr.cfg.cfgObjprt;
 import org.freertr.cfg.cfgPlymp;
 import org.freertr.cfg.cfgPool;
+import org.freertr.cfg.cfgPotProf;
 import org.freertr.cfg.cfgPrcss;
 import org.freertr.cfg.cfgPrfxlst;
 import org.freertr.cfg.cfgProxy;
@@ -442,6 +443,18 @@ public class userHelp {
         if (a.equals("eem")) {
             for (i = 0; i < cfgAll.eventmgrs.size(); i++) {
                 cfgEvntmgr ntry = cfgAll.eventmgrs.get(i);
+                if (ntry == null) {
+                    continue;
+                }
+                userHelpData res = d.copyBytes();
+                res.command = ntry.name;
+                lines.add(res);
+            }
+            return;
+        }
+        if (a.equals("ptp")) {
+            for (i = 0; i < cfgAll.potProfs.size(); i++) {
+                cfgPotProf ntry = cfgAll.potProfs.get(i);
                 if (ntry == null) {
                     continue;
                 }
