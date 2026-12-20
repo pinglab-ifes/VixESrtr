@@ -54,6 +54,7 @@ interface tunnel1
 - `tunnel pot-profile <name>` (tunnel): attaches the profile to the headend. Rejected for `tunnel mode mpolka`.
 - The prompt’s `tunnel pot enable` / `tunnel pot algorithm` form is possible too. The profile form is proposed because algorithm, path, keys and policy must match on headend, transit and egress; one named object avoids per-tunnel drift.
 - Show: `show polka pot algorithms`, `show polka pot profiles`, `show polka pot counters [profile]`, `show polka pot capabilities` (per p4lang server), `show polka pot routeid <tunnel>` (path, expected per-hop proofs for CRC4EVER, never secrets).
+- Common Message API (ADR-0006): `potMsg` encodes and strictly validates the PoT messages, payloads and `potstate` answers (section 6); `potInstall` tracks installation per dataplane connection from `potstate` (section 5: operation numbers, stale, unknown and mismatched answers, timeouts, reconnection, deletion, atomic epoch change). Unit tests: `test pot message`. Not yet connected to `servP4langConn`: no dataplane announces `pot-v1`, so nothing is sent.
 - Clear: `clear polka pot counters` resets the profile counters and the per-interface PoT counters (slice 4 of #12). The self-tests use it to start counting after the IGP has converged.
 - Test: `test pot vectors <algorithm>` prints the canonical golden vectors.
 - Debug: `debug polka pot` logs verdicts and reasons, never keys, shares, S or full tags.

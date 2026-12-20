@@ -166,7 +166,7 @@ jobs:
       working-directory: src
       run: |
         rc=0
-        for t in header capability crc4ever profile golden; do
+        for t in header capability crc4ever profile golden message; do
           # keep stdin open: the router console closes its output on EOF
           java -Xmx1024m -jar rtr.jar test pot $t < <(sleep 120) 2>&1 | tr -d '\r' | tee pot-$t.log
           line=$(grep -E "pot $t: [0-9]+ checks, [0-9]+ failed" pot-$t.log | tail -n 1)
