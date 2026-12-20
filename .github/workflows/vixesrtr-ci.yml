@@ -118,6 +118,14 @@ jobs:
         java -Xmx1024m -jar rtr.jar test tester mpls-polka retry 3 < <(sleep 86400) 2>&1 | tee tester.log
         ../.github/scripts/tester-result.sh tester.log
 
+    - name: Run proof of transit message tests with the test dataplane
+      working-directory: src
+      run: |
+        # misc/pot/potmockdp.py announces pot-v1 and answers potstate by profile id (ADR-0006)
+        java -Xmx1024m -jar rtr.jar test tester p4lang-potmock other p4lang-potmock.ini retry 3 < <(sleep 86400) 2>&1 | tee tester-mock.log
+        ../.github/scripts/tester-result.sh tester-mock.log
+        python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-potmock*.tst
+
     - name: Check proof of transit counters
       working-directory: src
       run: |

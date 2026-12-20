@@ -10,8 +10,10 @@ expectations and the captured "show polka pot counters" tables:
     pot-router r4
     <table rows>
 
-An expectation names a router, a row (profile name or interface name) and
-conditions column<op>value with op one of = > >= < <=.
+An expectation names a router, a row (the first cell: profile, interface,
+install entry, egress profile or answers server) and conditions
+column<op>value with op one of = > >= < <=; a value that is not a number is
+compared as text, with = only.
 
 usage: pot-expect.py [--base DIR] TEST.tst ...
     For every test file, find the .pot it declares (path relative to DIR,
@@ -25,7 +27,7 @@ import os
 import re
 import sys
 
-COND = re.compile(r"^([a-z-]+)(>=|<=|=|>|<)(\d+)$")
+COND = re.compile(r"^([a-z-]+)(>=|<=|=|>|<)(\S+)$")
 
 
 def parse_tables(lines):
@@ -40,7 +42,7 @@ def parse_tables(lines):
             continue
         if set(cells[0]) <= set("~-_"):
             continue
-        if cells[0] in ("profile", "interface"):
+        if cells[0] in ("profile", "interface", "entry", "egress", "answers"):
             cols = cells
             continue
         if cols is None or len(cells) != len(cols):
@@ -88,10 +90,18 @@ def check_pot(path):
             if not m:
                 res.append((False, "%s %s: bad condition %s" % (rtr, row, c)))
                 continue
-            col, op, want = m.group(1), m.group(2), int(m.group(3))
+            col, op, want = m.group(1), m.group(2), m.group(3)
             if col not in vals:
                 res.append((False, "%s %s: no column %s" % (rtr, row, col)))
                 continue
+            if not want.isdigit():
+                if op != "=":
+                    res.append((False, "%s %s: bad condition %s" % (rtr, row, c)))
+                    continue
+                ok = vals[col] == want
+                res.append((ok, "%s %s %s=%s (got %s)" % (rtr, row, col, want, vals[col])))
+                continue
+            want = int(want)
             try:
                 got = int(vals[col])
             except ValueError:

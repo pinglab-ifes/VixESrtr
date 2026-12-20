@@ -579,7 +579,8 @@ public class potTest {
         long o1 = t.send(potMsg.tabProf, k1, false, 0);
         check("pending is not installed", !t.installed(potMsg.tabProf, k1));
         check("ok installs", (t.ack(potMsg.parseState("potprof " + o1 + " " + k1 + " ok")) == potInstall.ackApplied) && t.installed(potMsg.tabProf, k1));
-        check("a duplicate answer is stale", t.ack(potMsg.parseState("potprof " + o1 + " " + k1 + " ok")) != potInstall.ackApplied);
+        check("a duplicate answer is stale and changes nothing", (t.ack(potMsg.parseState("potprof " + o1 + " " + k1 + " ok")) == potInstall.ackStale)
+                && t.installed(potMsg.tabProf, k1));
         long o2 = t.send(potMsg.tabProf, k2, false, 10);
         check("epoch change: neither epoch installed until the answer", !t.installed(potMsg.tabProf, k1) && !t.installed(potMsg.tabProf, k2));
         check("epoch change: answer echoing the old epoch is a mismatch", t.ack(potMsg.parseState("potprof " + o2 + " " + k1 + " ok")) == potInstall.ackMismatch);
