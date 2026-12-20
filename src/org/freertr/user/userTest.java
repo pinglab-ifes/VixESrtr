@@ -690,6 +690,13 @@ public class userTest {
                 }
                 return null;
             }
+            if (a.equals("kat")) {
+                List<String> res = potTest.testKat(cmd.word());
+                for (int i = 0; i < res.size(); i++) {
+                    cmd.error(res.get(i));
+                }
+                return null;
+            }
             if (a.equals("vectors")) {
                 a = cmd.word();
                 List<String> res = potVectors.generate(a);

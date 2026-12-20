@@ -420,6 +420,102 @@ public class potTest {
         expect(a, "plain-no-profile", "deliver", "plain");
     }
 
+    private static int[] kats(String s) {
+        String[] a = s.split(",");
+        int[] r = new int[a.length];
+        for (int i = 0; i < a.length; i++) {
+            r[i] = Integer.parseInt(a[i]);
+        }
+        return r;
+    }
+
+    private static byte[] katBytes(String s) {
+        if (s.equals("-")) {
+            return new byte[0];
+        }
+        byte[] r = new byte[s.length() / 2];
+        for (int i = 0; i < r.length; i++) {
+            r[i] = (byte) Integer.parseInt(s.substring(i * 2, i * 2 + 2), 16);
+        }
+        return r;
+    }
+
+    private static String katHex(int v) {
+        return String.format("%08x", v);
+    }
+
+    private void kat(List<String> lines) {
+        org.freertr.cry.cryHashCrcPoly[] co = org.freertr.ifc.ifcPolka.generatePolynomial(65536, 10);
+        int cnt = 0;
+        for (int i = 0; i < lines.size(); i++) {
+            String s = lines.get(i).trim();
+            if ((s.length() < 1) || s.startsWith("#")) {
+                continue;
+            }
+            String[] f = s.split(" ");
+            String got;
+            String exp = f[f.length - 1];
+            cnt++;
+            try {
+                switch (f[0]) {
+                    case "crc32c":
+                        byte[] b = katBytes(f[1]);
+                        got = katHex(potCrc4ever.crc32c(b, 0, b.length));
+                        break;
+                    case "poly":
+                        got = Integer.toHexString(co[Integer.parseInt(f[1])].intCoeff());
+                        break;
+                    case "routeid":
+                        got = bits.toHex(org.freertr.ifc.ifcPolka.encodeRouteIdUni(co, kats(f[1]))).toLowerCase();
+                        break;
+                    case "decode":
+                        org.freertr.ifc.ifcPolka plk = new org.freertr.ifc.ifcPolka(null, Integer.parseInt(f[2]), 65536, 10);
+                        packHolder pck = new packHolder(true, true);
+                        pck.NSHmdv = katBytes(f[1]);
+                        got = "" + plk.decodeRouteId(pck);
+                        break;
+                    case "hop":
+                        got = katHex(potCrc4ever.hop((int) Long.parseLong(f[1], 16), Integer.parseInt(f[2], 16), Integer.parseInt(f[3])));
+                        break;
+                    case "proof":
+                        int alg = Integer.parseInt(f[1], 16);
+                        int prf = (int) Long.parseLong(f[2]);
+                        int[] ids = kats(f[3]);
+                        byte[] rid = org.freertr.ifc.ifcPolka.encodeRouteIdUni(co, ids);
+                        String sd = katHex(potCrc4ever.seed(alg, prf, rid));
+                        check("kat seed " + s, sd.equals(f[4]));
+                        got = bits.toHex(potAlgorithm.egressExpected(alg, co, prf, rid, ids)).toLowerCase();
+                        break;
+                    default:
+                        got = "unknown record";
+                        break;
+                }
+            } catch (Exception e) {
+                got = "exception " + e;
+            }
+            check("kat " + s + (got.equals(exp) ? "" : " (java " + got + ")"), got.equals(exp));
+        }
+        check("kat file has records: " + cnt, cnt > 0);
+    }
+
+    /**
+     * check the independent mathematical vectors against the java code
+     *
+     * @param file name of the vector file
+     * @return result lines
+     */
+    public static List<String> testKat(String file) {
+        potTest t = new potTest();
+        List<String> lines = bits.txt2buf(file);
+        if (lines == null) {
+            t.check("kat file readable: " + file, false);
+        } else {
+            t.kat(lines);
+        }
+        t.out.add("pot kat: " + t.checks + " checks, " + t.fails + " failed");
+        return t.out;
+    }
+
     /**
      * test the golden vectors
      *

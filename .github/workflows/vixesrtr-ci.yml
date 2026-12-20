@@ -55,7 +55,7 @@ jobs:
         echo "$files"
         java=false
         native=false
-        if echo "$files" | grep -qE '^(src/|cfg/|misc/pot/|misc/forward/pot_vectors|\.github/scripts/pot-expect\.py$|\.github/workflows/vixesrtr-ci\.yml$)'; then java=true; fi
+        if echo "$files" | grep -qE '^(src/|cfg/|misc/pot/|misc/forward/pot_|\.github/scripts/pot-expect\.py$|\.github/workflows/vixesrtr-ci\.yml$)'; then java=true; fi
         if echo "$files" | grep -qE '^(misc/(forward|iface|native|utils|serial)/|cfg/p4lang|\.github/workflows/vixesrtr-ci\.yml$)'; then native=true; fi
         bmv2=false
         if echo "$files" | grep -qE '^(misc/p4bmv2/|cfg/p4lang1\.ini$|\.github/workflows/vixesrtr-ci\.yml$)'; then bmv2=true; fi
@@ -178,12 +178,31 @@ jobs:
     - name: Check golden vectors are up to date
       working-directory: src
       run: |
-        # the java dataplane is the reference: any change in its behaviour changes the vectors
-        # rtr.jar ends a test command with its own exit code (18, finished), so judge by the file
-        rm -f "$RUNNER_TEMP/pot_vectors_crc4ever.txt"
-        java -Xmx1024m -jar rtr.jar test pot vectors crc4ever "$RUNNER_TEMP/pot_vectors_crc4ever.txt" < <(sleep 120) || true
-        test -s "$RUNNER_TEMP/pot_vectors_crc4ever.txt"
-        diff -u ../misc/forward/pot_vectors_crc4ever.txt "$RUNNER_TEMP/pot_vectors_crc4ever.txt"
+        # the java dataplane is the reference: any change in its behaviour changes the vectors.
+        # rtr.jar ends a test command with exit code 18 (finished); accept only 0 or 18, start
+        # from no file so a stale one cannot pass, and require the confirmation line.
+        out="$RUNNER_TEMP/pot_vectors_crc4ever.txt"
+        rm -f "$out"
+        rc=0
+        java -Xmx1024m -jar rtr.jar test pot vectors crc4ever "$out" < <(sleep 120) > vectors.log 2>&1 || rc=$?
+        cat vectors.log
+        if [ "$rc" != "0" ] && [ "$rc" != "18" ]; then echo "rtr.jar exited with $rc"; exit 1; fi
+        grep -qE "[0-9]+ lines written to $out" vectors.log
+        test -s "$out"
+        diff -u ../misc/forward/pot_vectors_crc4ever.txt "$out"
+
+    - name: Check vectors against the independent reference
+      run: |
+        # misc/pot/potref.py shares no code with java: it recomputes every java vector,
+        # and java checks the vectors it computes independently (both directions)
+        python3 -I misc/pot/potref.py selftest
+        python3 -I misc/pot/potref.py check misc/forward/pot_vectors_crc4ever.txt
+        python3 -I misc/pot/potref.py kat > "$RUNNER_TEMP/pot_kat_crc4ever.txt"
+        diff -u misc/forward/pot_kat_crc4ever.txt "$RUNNER_TEMP/pot_kat_crc4ever.txt"
+        cd src
+        java -Xmx1024m -jar rtr.jar test pot kat ../misc/forward/pot_kat_crc4ever.txt < <(sleep 120) 2>&1 | tr -d '\r' | tee kat.log
+        grep -qE "pot kat: [1-9][0-9]* checks, 0 failed" kat.log
+        echo "PoT kat: $(grep -oE '[0-9]+ checks, [0-9]+ failed' kat.log | tail -n 1)" >> "$GITHUB_STEP_SUMMARY"
 
     - name: Check generated self-tests are up to date
       run: |

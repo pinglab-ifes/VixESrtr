@@ -251,7 +251,7 @@ public class potVectors {
             return "result=forward reason=transit next=" + id + " out=" + toHex(potHeader.type, pck);
         }
         if (prf == null) {
-            return "result=drop reason=unknown-profile next=- out=-";
+            return "result=drop reason=unknown-profile next=0 out=-";
         }
         int vrd = potVerify.verdict(pck, prf.alg, prf.epoch, prf.policy, prf.expRoute(), prf.expBody());
         String rsn = " reason=" + potVerify.verdict2string(vrd) + " next=0 out=";
