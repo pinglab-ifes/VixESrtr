@@ -212,6 +212,82 @@ public class potTest {
         return t.out;
     }
 
+    private static int crc32cBitwise(byte[] buf, int ofs, int len) {
+        int crc = 0xffffffff;
+        for (int i = ofs; i < ofs + len; i++) {
+            crc ^= buf[i] & 0xff;
+            for (int o = 0; o < 8; o++) {
+                crc = (crc >>> 1) ^ (0x82f63b78 & -(crc & 1));
+            }
+        }
+        return ~crc;
+    }
+
+    private void crc4ever() {
+        byte[] chk = "123456789".getBytes();
+        check("crc-32c check value of 123456789 = e3069283",
+                potCrc4ever.crc32c(chk, 0, chk.length) == 0xe3069283);
+        java.util.Random rnd = new java.util.Random(20261219L);
+        boolean same = true;
+        for (int i = 0; i < 64; i++) {
+            byte[] buf = new byte[i];
+            rnd.nextBytes(buf);
+            same &= potCrc4ever.crc32c(buf, 0, buf.length) == crc32cBitwise(buf, 0, buf.length);
+        }
+        check("java.util.zip.CRC32C equals the bitwise reference, 64 random buffers", same);
+        String lay = bits.toHex(potCrc4ever.hopInput(0x11223344, 0x10003, 0x0102));
+        check("hop input layout nodeID(4) next(2) prev(4): " + lay, lay.equals("00010003010211223344"));
+        byte[] hin = potCrc4ever.hopInput(0, 0x10003, 3);
+        check("hop equals bitwise crc-32c of its input",
+                potCrc4ever.hop(0, 0x10003, 3) == crc32cBitwise(hin, 0, hin.length));
+        byte[] rid = new byte[16];
+        for (int i = 0; i < rid.length; i++) {
+            rid[i] = (byte) (0x80 + i);
+        }
+        check("seed crc4ever (0x01) is 0", potCrc4ever.seed(potHeader.algCrc4ever, 100, rid) == 0);
+        byte[] sin = new byte[20];
+        bits.msbPutD(sin, 0, 100);
+        bits.byteCopy(rid, 0, sin, 4, rid.length);
+        int rb = potCrc4ever.seed(potHeader.algCrc4everRb, 100, rid);
+        check("seed crc4ever-rb (0x02) = crc-32c(profile || routeid): " + String.format("%08x", rb),
+                rb == crc32cBitwise(sin, 0, sin.length));
+        check("seed crc4ever-rb changes with the profile", rb != potCrc4ever.seed(potHeader.algCrc4everRb, 101, rid));
+        boolean refused = false;
+        try {
+            potCrc4ever.seed(potHeader.algShamirM31, 100, rid);
+        } catch (IllegalArgumentException e) {
+            refused = true;
+        }
+        check("seed refuses a non crc4ever algorithm", refused);
+        org.freertr.cry.cryHashCrcPoly[] co = org.freertr.ifc.ifcPolka.generatePolynomial(65536, 10);
+        int r23 = potCrc4ever.reference(co, 0, new int[]{2, 3});
+        check("reference path [2,3] (mpls-polka01) = hop(0, node 2, 3): " + String.format("%08x", r23),
+                r23 == potCrc4ever.hop(0, co[2].intCoeff(), 3));
+        int[] p = {1, 2, 3, 4};
+        int fold = 0;
+        for (int i = 0; i < p.length - 1; i++) {
+            fold = potCrc4ever.hop(fold, co[p[i]].intCoeff(), p[i + 1]);
+        }
+        int r1234 = potCrc4ever.reference(co, 0, p);
+        check("reference path [1,2,3,4] = hop by hop fold: " + String.format("%08x", r1234), r1234 == fold);
+        check("egress only path [3] = seed", potCrc4ever.reference(co, rb, new int[]{3}) == rb);
+        check("reordered path [2,1,3,4] gives another proof", potCrc4ever.reference(co, 0, new int[]{2, 1, 3, 4}) != r1234);
+        check("skipped node [1,3,4] gives another proof", potCrc4ever.reference(co, 0, new int[]{1, 3, 4}) != r1234);
+        check("added node [1,2,5,3,4] gives another proof", potCrc4ever.reference(co, 0, new int[]{1, 2, 5, 3, 4}) != r1234);
+    }
+
+    /**
+     * test the crc4ever arithmetic
+     *
+     * @return result lines, the last one is the summary
+     */
+    public static List<String> testCrc4ever() {
+        potTest t = new potTest();
+        t.crc4ever();
+        t.out.add("pot crc4ever: " + t.checks + " checks, " + t.fails + " failed");
+        return t.out;
+    }
+
     /**
      * test the header codec
      *
