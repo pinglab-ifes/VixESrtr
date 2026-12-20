@@ -197,6 +197,31 @@ public class potHeader {
     }
 
     /**
+     * fill in the proof of transit fields of a packet leaving the headend
+     *
+     * @param pck packet, routeid and ttl already set
+     * @param alg algorithm id
+     * @param epoch epoch of the profile
+     * @param profile profile id, not 0
+     * @param routeId routeid of the packet
+     * @return false on success, true if the packet must be dropped
+     */
+    public static boolean prepareHeadend(packHolder pck, int alg, int epoch, int profile, byte[] routeId) {
+        if (profile == 0) {
+            return true;
+        }
+        byte[] body = potAlgorithm.headendBody(alg, profile, routeId);
+        if (body == null) {
+            return true;
+        }
+        pck.POTalg = alg;
+        pck.POTepoch = epoch;
+        pck.POTprof = profile;
+        pck.POTbody = body;
+        return false;
+    }
+
+    /**
      * create the polka and pot headers from the packet fields
      *
      * @param pck packet

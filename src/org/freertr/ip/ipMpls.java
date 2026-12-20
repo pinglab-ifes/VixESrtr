@@ -863,13 +863,8 @@ public class ipMpls implements ifcUp {
      * @param pck packet, headers already parsed
      */
     public static void gotPolkaPotPack(ifcPolkaPot fwdT, ipFwd fwd4, ipFwd fwd6, ifcEthTyp fwdE, ipMpls fwdM, packHolder pck) {
-        int id = fwdT.polka.decodeRouteId(pck);
-        if (debugger.ifcPolkaEvnt) {
-            logger.debug("pot fwd to=" + id + " at=" + fwdT.polka.localId + " profile=" + Integer.toUnsignedString(pck.POTprof) + " route=" + bits.byteDump(pck.NSHmdv, 0, -1));
-        }
-        pck.NSHttl--;
-        if (pck.NSHttl < 1) {
-            fwdT.cntTtl++;
+        int id = fwdT.step(pck);
+        if (id < 0) {
             return;
         }
         if (id == 0) {
@@ -877,9 +872,6 @@ public class ipMpls implements ifcUp {
                 return;
             }
             deliverPolkaLocal(fwd4, fwd6, fwdE, fwdM, pck);
-            return;
-        }
-        if (fwdT.update(pck, id)) {
             return;
         }
         tabRouteEntry<addrIP> ntry = findPolkaNexthop(fwd4, fwd6, id, pck);

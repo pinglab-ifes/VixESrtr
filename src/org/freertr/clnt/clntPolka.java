@@ -18,7 +18,6 @@ import org.freertr.ip.ipFwdTab;
 import org.freertr.ip.ipMpls;
 import org.freertr.pack.packHolder;
 import org.freertr.pot.potCapability;
-import org.freertr.pot.potCrc4ever;
 import org.freertr.pot.potHeader;
 import org.freertr.tab.tabLabel;
 import org.freertr.tab.tabRouteEntry;
@@ -206,15 +205,10 @@ public class clntPolka implements Runnable, ifcDn {
             nextIfc.lower.sendPolka(pck, nextHop);
             return;
         }
-        if ((prf.id == 0) || !cfgPotProf.isImplemented(prf.algorithm)) {
+        if (potHeader.prepareHeadend(pck, prf.algorithm, prf.epoch, prf.id, routeid)) {
             cntr.drop(pck, counter.reasons.notUp);
             return;
         }
-        pck.POTalg = prf.algorithm;
-        pck.POTepoch = prf.epoch;
-        pck.POTprof = prf.id;
-        pck.POTbody = new byte[potHeader.bodySize(prf.algorithm)];
-        bits.msbPutD(pck.POTbody, 0, potCrc4ever.seed(prf.algorithm, prf.id, routeid));
         nextIfc.lower.sendPolkaPot(pck, nextHop);
     }
 

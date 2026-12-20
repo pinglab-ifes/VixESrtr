@@ -6,8 +6,8 @@ import org.freertr.addr.addrIP;
 import org.freertr.cry.cryHashCrcPoly;
 import org.freertr.ifc.ifcPolka;
 import org.freertr.ip.ipFwd;
+import org.freertr.pot.potAlgorithm;
 import org.freertr.pot.potCapability;
-import org.freertr.pot.potCrc4ever;
 import org.freertr.pot.potHeader;
 import org.freertr.tab.tabRouteEntry;
 import org.freertr.user.userFilter;
@@ -111,9 +111,10 @@ public class cfgPotProf implements Comparable<cfgPotProf>, cfgGeneric {
     public byte[] expRouteId;
 
     /**
-     * expected proof, valid after a successful refresh
+     * verifier material the egress checks the body against, valid after a
+     * successful refresh
      */
-    public int expProof;
+    public byte[] expBody;
 
     /**
      * reason the expected values are not valid, null if they are
@@ -147,16 +148,6 @@ public class cfgPotProf implements Comparable<cfgPotProf>, cfgGeneric {
 
     public String toString() {
         return "pot profile " + name;
-    }
-
-    /**
-     * check if an algorithm is implemented yet
-     *
-     * @param alg algorithm id
-     * @return true if usable in a profile
-     */
-    public static boolean isImplemented(int alg) {
-        return (alg == potHeader.algCrc4ever) || (alg == potHeader.algCrc4everRb);
     }
 
     public void getHelp(userHelp l) {
@@ -234,7 +225,7 @@ public class cfgPotProf implements Comparable<cfgPotProf>, cfgGeneric {
                 cmd.error("unknown algorithm " + s);
                 return;
             }
-            if (!isImplemented(alg)) {
+            if (!potAlgorithm.isImplemented(alg)) {
                 cmd.error("algorithm " + s + " not implemented yet");
                 return;
             }
@@ -439,7 +430,7 @@ public class cfgPotProf implements Comparable<cfgPotProf>, cfgGeneric {
      * @param ref where to put the expected proof, at index 0
      * @return null on success, the reason otherwise
      */
-    private String compute(List<Integer> ids, byte[][] rid, int[] ref) {
+    private String compute(List<Integer> ids, byte[][] rid, byte[][] ref) {
         String err = resolve(ids);
         if (err != null) {
             return err;
@@ -463,7 +454,10 @@ public class cfgPotProf implements Comparable<cfgPotProf>, cfgGeneric {
         if (id == 0) {
             return "no id";
         }
-        ref[0] = potCrc4ever.reference(coeffs, potCrc4ever.seed(algorithm, id, rid[0]), idl);
+        ref[0] = potAlgorithm.egressExpected(algorithm, coeffs, id, rid[0], idl);
+        if (ref[0] == null) {
+            return "algorithm not implemented";
+        }
         return null;
     }
 
@@ -479,10 +473,10 @@ public class cfgPotProf implements Comparable<cfgPotProf>, cfgGeneric {
         }
         expTime = tim;
         byte[][] rid = new byte[1][];
-        int[] ref = new int[1];
+        byte[][] ref = new byte[1][];
         expError = compute(new ArrayList<Integer>(), rid, ref);
         expRouteId = rid[0];
-        expProof = ref[0];
+        expBody = ref[0];
         return expError == null;
     }
 
@@ -523,7 +517,7 @@ public class cfgPotProf implements Comparable<cfgPotProf>, cfgGeneric {
                 + (path.size() < 1 ? "-" : getPathText()) + "|";
         List<Integer> lst = new ArrayList<Integer>();
         byte[][] rid = new byte[1][];
-        int[] ref = new int[1];
+        byte[][] ref = new byte[1][];
         String err = compute(lst, rid, ref);
         String idt = "";
         for (int i = 0; i < lst.size(); i++) {
@@ -533,7 +527,7 @@ public class cfgPotProf implements Comparable<cfgPotProf>, cfgGeneric {
         if (err != null) {
             return beg + err;
         }
-        return beg + String.format("%08x", ref[0]);
+        return beg + bits.toHex(ref[0]);
     }
 
 }
