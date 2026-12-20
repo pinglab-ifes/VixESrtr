@@ -2,6 +2,7 @@ package org.freertr.pot;
 
 import java.util.Arrays;
 import org.freertr.cfg.cfgAll;
+import org.freertr.cfg.cfgIfc;
 import org.freertr.cfg.cfgPotProf;
 import org.freertr.ifc.ifcPolkaPot;
 import org.freertr.pack.packHolder;
@@ -95,6 +96,30 @@ public class potVerify {
         }
         ifc.cntr.drop(pck, counter.reasons.badSum);
         return false;
+    }
+
+    /**
+     * clear the counters of every profile and every proof of transit interface
+     */
+    public static void clearCounters() {
+        for (int i = 0; i < cfgAll.potProfs.size(); i++) {
+            cfgPotProf prf = cfgAll.potProfs.get(i);
+            if (prf == null) {
+                continue;
+            }
+            prf.clearCounters();
+        }
+        for (int i = 0; i < cfgAll.ifaces.size(); i++) {
+            cfgIfc ifc = cfgAll.ifaces.get(i);
+            if (ifc == null) {
+                continue;
+            }
+            ifcPolkaPot pot = ifc.polkaPotPack;
+            if (pot == null) {
+                continue;
+            }
+            pot.clearCounters();
+        }
     }
 
     /**

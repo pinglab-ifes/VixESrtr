@@ -274,6 +274,47 @@ public class potTest {
         check("reordered path [2,1,3,4] gives another proof", potCrc4ever.reference(co, 0, new int[]{2, 1, 3, 4}) != r1234);
         check("skipped node [1,3,4] gives another proof", potCrc4ever.reference(co, 0, new int[]{1, 3, 4}) != r1234);
         check("added node [1,2,5,3,4] gives another proof", potCrc4ever.reference(co, 0, new int[]{1, 2, 5, 3, 4}) != r1234);
+        int r234 = potCrc4ever.reference(co, 0, new int[]{2, 3, 4});
+        check("reference path [2,3,4] (mpls-polkapot05 frames) = 9944875d: " + String.format("%08x", r234), r234 == 0x9944875d);
+        int a = potCrc4ever.hop(0x01020304, co[2].intCoeff(), 3);
+        int b = potCrc4ever.hop(0x0a0b0c0d, co[5].intCoeff(), 7);
+        int c = potCrc4ever.hop(0x55aa55aa, co[8].intCoeff(), 1);
+        int x = potCrc4ever.hop(0x01020304 ^ 0x0a0b0c0d ^ 0x55aa55aa, co[2].intCoeff() ^ co[5].intCoeff() ^ co[8].intCoeff(), 3 ^ 7 ^ 1);
+        check("hop is affine over gf(2): hop(a)^hop(b)^hop(c) = hop(a^b^c), so proofs can be solved for", (a ^ b ^ c) == x);
+        int[] paths = new int[1];
+        int[] clash = new int[1];
+        for (int egr = 1; egr < co.length; egr++) {
+            java.util.Map<Integer, String> seen = new java.util.HashMap<Integer, String>();
+            collisions(co, new int[]{egr}, 6, seen, paths, clash);
+        }
+        check("no proof collision among " + paths[0] + " simple paths of 2 to 6 nodes per egress, nodes 1-9, crc4ever (0x01): " + clash[0], clash[0] == 0);
+    }
+
+    private static void collisions(org.freertr.cry.cryHashCrcPoly[] co, int[] tail, int max, java.util.Map<Integer, String> seen, int[] paths, int[] clash) {
+        if (tail.length > 1) {
+            int prf = potCrc4ever.reference(co, 0, tail);
+            String id = java.util.Arrays.toString(tail);
+            paths[0]++;
+            if (seen.put(prf, id) != null) {
+                clash[0]++;
+            }
+        }
+        if (tail.length >= max) {
+            return;
+        }
+        for (int n = 1; n < co.length; n++) {
+            boolean used = false;
+            for (int i = 0; i < tail.length; i++) {
+                used |= tail[i] == n;
+            }
+            if (used) {
+                continue;
+            }
+            int[] nxt = new int[tail.length + 1];
+            nxt[0] = n;
+            System.arraycopy(tail, 0, nxt, 1, tail.length);
+            collisions(co, nxt, max, seen, paths, clash);
+        }
     }
 
     /**

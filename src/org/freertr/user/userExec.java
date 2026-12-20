@@ -2517,6 +2517,9 @@ public class userExec {
         hl.add(null, false, 3, new int[]{-1}, "<name:ifc>", "name of interface");
         hl.add(null, false, 2, new int[]{3, -1}, "counters", "counters on one or more interfaces");
         hl.add(null, false, 3, new int[]{-1}, "<name:ifc>", "name of interface");
+        hl.add(null, false, 2, new int[]{3}, "polka", "polynomial key architecture");
+        hl.add(null, false, 3, new int[]{4}, "pot", "proof of transit");
+        hl.add(null, false, 4, new int[]{-1}, "counters", "profile and interface counters");
         hl.add(null, false, 2, new int[]{3}, "object-group", "object group statistics");
         hl.add(null, false, 3, new int[]{4}, "network", "network list");
         hl.add(null, false, 4, new int[]{-1}, "<name:ogn>", "name of list");

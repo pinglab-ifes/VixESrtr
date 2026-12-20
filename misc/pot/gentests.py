@@ -1,0 +1,530 @@
+#!/usr/bin/env python3
+"""Generate the mpls-polkapot*.tst self-tests (slice 4 of issue #12).
+
+usage: python3 misc/pot/gentests.py cfg
+
+Topology of mpls-polkapot01 to 08 (mpls-polkapot09 builds its own chain):
+
+    r1 ------ r2
+    |       /  |
+    |     /    |
+    |   /      |
+    r3 ------ r4
+
+Links: L1 r1-r2, L2 r2-r3, L3 r3-r4, L4 r2-r4, L5 r1-r3.
+"""
+import os
+import sys
+
+LINKS = [(1, 2, 1), (2, 3, 2), (3, 4, 3), (2, 4, 4), (1, 3, 5)]
+
+
+def ifaces(k):
+    """interfaces of router k: list of (ifnum, link, peer, first)"""
+    res = []
+    n = 0
+    for (a, b, l) in LINKS:
+        if k == a:
+            n += 1
+            res.append((n, l, b, True))
+        elif k == b:
+            n += 1
+            res.append((n, l, a, False))
+    return res
+
+
+def ifname(k, peer):
+    for (n, l, p, f) in ifaces(k):
+        if p == peer:
+            return n
+    raise Exception("no link r%d-r%d" % (k, peer))
+
+
+def net(a, b):
+    a, b = min(a, b), max(a, b)
+    return "%d%d" % (a, b)
+
+
+def router(k, pot=True, algs="crc4ever-crc32c", metric=None, extra=""):
+    """one router: loopbacks, lsrp4/6 with segment routing, polka on every link"""
+    metric = metric or {}
+    mac = ("%d" % k) * 4
+    s = "addrouter r%d\n" % k
+    for (n, l, p, f) in ifaces(k):
+        s += "int eth%d eth 0000.0000.%s $%d%s$ $%d%s$\n" % (n, mac, l, "a" if f else "b", l, "b" if f else "a")
+    s += "!\n"
+    s += "vrf def v1\n rd 1:1\n exit\n"
+    # advertise loopbacks and links only: a tunnel address must be reachable through its tunnel alone
+    adv = " justadvert lo0\n" + "".join(" justadvert eth%d\n" % n for (n, l, p, f) in ifaces(k))
+    # lo0 first: justadvert needs the interface to exist
+    s += "int lo0\n vrf for v1\n ipv4 addr 2.2.2.%d 255.255.255.255\n ipv6 addr 4321::%d ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff\n exit\n" % (k, k)
+    s += "router lsrp4 1\n vrf v1\n router 4.4.4.%d\n segrout 10 %d\n%s exit\n" % (k, k, adv)
+    s += "router lsrp6 1\n vrf v1\n router 6.6.6.%d\n segrout 10 %d\n%s exit\n" % (k, k, adv)
+    for (n, l, p, f) in ifaces(k):
+        s += "int eth%d\n vrf for v1\n" % n
+        s += " ipv4 addr 1.1.%s.%d 255.255.255.0\n" % (net(k, p), k)
+        s += " ipv6 addr 1234:%s::%d ffff:ffff::\n" % (net(k, p), k)
+        s += " mpls enable\n polka enable %d 65536 10\n" % k
+        if pot:
+            s += " polka pot %s\n" % algs
+        s += " router lsrp4 1 ena\n router lsrp6 1 ena\n"
+        if p in metric:
+            s += " router lsrp4 1 metric %d\n router lsrp6 1 metric %d\n" % (metric[p], metric[p])
+        s += " exit\n"
+    s += extra
+    s += "!\n\n"
+    return s
+
+
+def profile(name, pid, path=None, policy=None, epoch=None, alg=None, vrf=True):
+    s = "pot-profile %s\n id %d\n" % (name, pid)
+    if alg:
+        s += " algorithm %s\n" % alg
+    if vrf:
+        s += " vrf v1\n"
+    if path:
+        s += " path %s\n" % path
+    if policy:
+        s += " policy %s\n" % policy
+    if epoch is not None:
+        s += " epoch %d\n" % epoch
+    s += " exit\n"
+    return s
+
+
+def tunnel(num, dst, domain, prof=None, v4=None, v6=None, extra=""):
+    s = "interface tun%d\n tunnel vrf v1\n tunnel source loopback0\n" % num
+    s += " tunnel destination %s\n tunnel domain-name %s\n tunnel mode polka\n" % (dst, domain)
+    if prof:
+        s += " tunnel pot-profile %s\n" % prof
+    s += " vrf forwarding v1\n"
+    if v4:
+        s += " ipv4 address %s 255.255.255.252\n" % v4
+    if v6:
+        s += " ipv6 address %s ffff::\n" % v6
+    s += extra
+    s += " exit\n"
+    return s
+
+
+def pair(num, dom_fwd, dom_rev, prof_fwd=None, prof_rev=None, v6=False, under6=False, mpls=False):
+    """forward tunnel on r1 towards r4 and its reverse on r4; returns (r1 text, r4 text)"""
+    ext = " mpls enable\n" if mpls else ""
+    if under6:
+        d4, d1 = "4321::4", "4321::1"
+    else:
+        d4, d1 = "2.2.2.4", "2.2.2.1"
+    a = tunnel(num, d4, dom_fwd, prof_fwd, "3.3.%d.1" % num, "33%02d::1" % num if v6 else None, ext)
+    b = tunnel(num, d1, dom_rev, prof_rev, "3.3.%d.2" % num, "33%02d::2" % num if v6 else None, ext)
+    return a, b
+
+
+class Test:
+    def __init__(self, name, desc, comments):
+        self.name = name
+        self.desc = desc
+        self.comments = comments
+        self.routers = ""
+        self.cmds = []
+        self.outputs = []
+        self.expects = []
+
+    def cmd(self, s):
+        self.cmds.append(s)
+
+    def blank(self):
+        self.cmds.append("")
+
+    def clear(self, routers):
+        """start counting from here: convergence noise stays out of the expectations"""
+        for r in routers:
+            self.cmds.append("%s send clear polka pot counters" % r)
+            self.cmds.append("%s sync" % r)
+
+    def pcap(self, r, ifn):
+        """capture one interface into ../binTmp/<test>-<router>-eth<n>.pcap"""
+        self.cmds.append("%s pcap eth%d ../binTmp/%s-%s-eth%d.pcap" % (r, ifn, self.name, r, ifn))
+        self.cmds.append("%s sync" % r)
+
+    def show(self, r):
+        self.outputs.append(r)
+        self.cmds.append("%s output show polka pot counters" % r)
+
+    def expect(self, s):
+        self.expects.append("pot-expect " + s)
+
+    def text(self):
+        s = "description %s\n\n" % self.desc
+        for c in self.comments:
+            s += ("! " + c).rstrip() + "\n"
+        s += "\n" + self.routers
+        s += "\n".join(self.cmds) + "\n\n"
+        s += "output ../binTmp/%s.pot\n" % self.name
+        s += "pot-test %s\n" % self.name
+        for e in self.expects:
+            s += e + "\n"
+        for i, r in enumerate(self.outputs):
+            s += "pot-router %s\n<!>show:%d\n" % (r, i)
+        s += "!\n"
+        return s
+
+
+ZERO_PROF = ["fail=0", "route-mismatch=0", "stale-epoch=0", "alg-mismatch=0", "unresolved=0", "disabled=0", "missing=0"]
+ZERO_IFC = ["ttl-expired=0", "malformed=0", "unsupported=0", "unknown-profile=0"]
+
+
+def zero_prof(*keep):
+    return " ".join([z for z in ZERO_PROF if z.split("=")[0] not in keep])
+
+
+def t01():
+    t = Test("mpls-polkapot01", "polka proof of transit: correct paths, both directions, ipv4 ipv6 mpls inner, ipv6 underlay", [
+        "crc4ever-crc32c over r1-r2-r3-r4 and back over r4-r2-r1, policy enforce",
+        "tun1: ipv4 underlay, ipv4 and ipv6 inner, mpls enabled for the pseudowire",
+        "tun2: ipv6 underlay, ipv4 and ipv6 inner",
+        "tun3: pseudowire (mpls inner) carried by tun1",
+        "expected: every ping succeeds, egress profiles pass, nothing else counted",
+    ])
+    p1 = profile("fwd4", 101, "2.2.2.2 2.2.2.3 2.2.2.4") + profile("fwd6", 102, "4321::2 4321::3 4321::4")
+    p1 += profile("rev4", 201, "2.2.2.2 2.2.2.1") + profile("rev6", 202, "4321::2 4321::1")
+    a1, b1 = pair(1, "2.2.2.2 2.2.2.3", "2.2.2.2", "fwd4", "rev4", v6=True, mpls=True)
+    a2, b2 = pair(2, "4321::2 4321::3", "4321::2", "fwd6", "rev6", v6=True, under6=True)
+    pw1 = "int tun3\n tun sou tun1\n tun dest 3.3.1.2\n tun vrf v1\n tun key 4321\n tun mod pweompls\n vrf for v1\n ipv4 addr 3.3.3.1 255.255.255.252\n exit\n"
+    pw4 = "int tun3\n tun sou tun1\n tun dest 3.3.1.1\n tun vrf v1\n tun key 4321\n tun mod pweompls\n vrf for v1\n ipv4 addr 3.3.3.2 255.255.255.252\n exit\n"
+    t.routers = router(1, extra=p1 + a1 + a2 + pw1) + router(2) + router(3) + router(4, extra=p1 + b1 + b2 + pw4)
+    pings = [("r1", "3.3.1.2"), ("r4", "3.3.1.1"), ("r1", "3301::2"), ("r4", "3301::1"),
+             ("r1", "3.3.2.2"), ("r4", "3.3.2.1"), ("r1", "3302::2"), ("r4", "3302::1"),
+             ("r1", "3.3.3.2"), ("r4", "3.3.3.1")]
+    for (src, dst) in pings:
+        t.cmd("%s tping 100 30 %s vrf v1" % (src, dst))
+    t.clear(("r1", "r2", "r3", "r4"))
+    t.pcap("r4", ifname(4, 3))
+    t.pcap("r4", ifname(4, 2))
+    for (src, dst) in pings:
+        t.cmd("%s tping 100 10 %s vrf v1" % (src, dst))
+    t.blank()
+    for r in ("r1", "r2", "r3", "r4"):
+        t.show(r)
+    t.expect("r4 fwd4 pass>0 " + zero_prof())
+    t.expect("r4 fwd6 pass>0 " + zero_prof())
+    t.expect("r1 rev4 pass>0 " + zero_prof())
+    t.expect("r1 rev6 pass>0 " + zero_prof())
+    t.expect("r2 ethernet1 transit>0 " + " ".join(ZERO_IFC))
+    t.expect("r2 ethernet3 transit>0 " + " ".join(ZERO_IFC))
+    t.expect("r3 ethernet1 transit>0 " + " ".join(ZERO_IFC))
+    t.expect("r3 ethernet3 transit=0 " + " ".join(ZERO_IFC))
+    t.expect("r4 ethernet1 transit=0 " + " ".join(ZERO_IFC))
+    t.expect("r1 ethernet1 transit=0 " + " ".join(ZERO_IFC))
+    return t
+
+
+def t_route(name, policy):
+    neg = "0" if policy == "enforce" else "100"
+    t = Test(name, "polka proof of transit: skipped, added and reordered nodes, policy %s" % policy, [
+        "every tunnel from r1 to r4 has its own profile, so each scenario has its own counters",
+        "tun1 correct: route r1-r2-r3-r4, profile corr expects r2 r3 r4",
+        "tun2 skip:    route r1-r2-r4, profile skip expects r2 r3 r4 (r3 skipped)",
+        "tun3 add:     route r1-r2-r3-r4, profile add expects r2 r4 (r3 added)",
+        "tun4 reorder: route r1-r3-r2-r4, profile reorder expects r2 r3 r4",
+        "the headend builds the routeid from its tunnel, the egress compares it with the one",
+        "computed from its profile path: a mismatch counts route-mismatch",
+        "expected with enforce: tun2-4 pings fail; with monitor: they succeed, counters are the same",
+    ])
+    p4 = profile("corr", 101, "2.2.2.2 2.2.2.3 2.2.2.4", policy) + profile("skip", 102, "2.2.2.2 2.2.2.3 2.2.2.4", policy)
+    p4 += profile("add", 103, "2.2.2.2 2.2.2.4", policy) + profile("reorder", 104, "2.2.2.2 2.2.2.3 2.2.2.4", policy)
+    p1 = profile("corr", 101) + profile("skip", 102) + profile("add", 103) + profile("reorder", 104)
+    tun1, tun4 = "", ""
+    for (n, dom, prf) in [(1, "2.2.2.2 2.2.2.3", "corr"), (2, "2.2.2.2", "skip"), (3, "2.2.2.2 2.2.2.3", "add"), (4, "2.2.2.3 2.2.2.2", "reorder")]:
+        a, b = pair(n, dom, "2.2.2.2", prf, None)
+        tun1 += a
+        tun4 += b
+    t.routers = router(1, extra=p1 + tun1) + router(2) + router(3) + router(4, extra=p4 + tun4)
+    t.cmd("r1 tping 100 30 3.3.1.2 vrf v1")
+    t.clear(("r2", "r3", "r4"))
+    t.pcap("r4", ifname(4, 3))
+    t.pcap("r4", ifname(4, 2))
+    t.cmd("r1 tping 100 10 3.3.1.2 vrf v1")
+    t.cmd("r1 tping %s 10 3.3.2.2 vrf v1" % neg)
+    t.cmd("r1 tping %s 10 3.3.3.2 vrf v1" % neg)
+    t.cmd("r1 tping %s 10 3.3.4.2 vrf v1" % neg)
+    t.cmd("r1 tping 100 10 3.3.1.2 vrf v1")
+    t.blank()
+    for r in ("r2", "r3", "r4"):
+        t.show(r)
+    t.expect("r4 corr pass>0 " + zero_prof())
+    for p in ("skip", "add", "reorder"):
+        t.expect("r4 %s pass=0 route-mismatch>0 %s" % (p, zero_prof("route-mismatch")))
+    t.expect("r3 ethernet3 transit>0 " + " ".join(ZERO_IFC))
+    return t
+
+
+def t04():
+    t = Test("mpls-polkapot04", "polka proof of transit: detour with an intact routeid", [
+        "the r1-r2 link gets a high igp metric, so r1 reaches its first hop r2 through r3",
+        "tun1 has the correct routeid for r1-r2-r3-r4, but the packet goes r1-r3-r4 and r2 never sees it",
+        "r3 decodes the same routeid, so the egress sees the expected routeid and a wrong proof",
+        "tun2 is a control: route r1-r3-r4 with a matching profile",
+        "expected: tun1 fails with proof failures and no route-mismatch, r2 transit stays 0",
+    ])
+    p4 = profile("corr", 101, "2.2.2.2 2.2.2.3 2.2.2.4") + profile("ctl", 102, "2.2.2.3 2.2.2.4")
+    p1 = profile("corr", 101) + profile("ctl", 102)
+    a1, b1 = pair(1, "2.2.2.2 2.2.2.3", "2.2.2.3", "corr", None)
+    a2, b2 = pair(2, "2.2.2.3", "2.2.2.3", "ctl", None)
+    t.routers = router(1, metric={2: 1000}, extra=p1 + a1 + a2) + router(2, metric={1: 1000}) + router(3) + router(4, extra=p4 + b1 + b2)
+    t.cmd("r1 tping 100 30 3.3.2.2 vrf v1")
+    t.clear(("r2", "r3", "r4"))
+    t.pcap("r3", ifname(3, 1))
+    t.pcap("r4", ifname(4, 3))
+    t.cmd("r1 tping 100 10 3.3.2.2 vrf v1")
+    t.cmd("r1 tping 0 10 3.3.1.2 vrf v1")
+    t.cmd("r1 tping 100 10 3.3.2.2 vrf v1")
+    t.blank()
+    for r in ("r2", "r3", "r4"):
+        t.show(r)
+    t.expect("r4 corr pass=0 fail>0 " + zero_prof("fail"))
+    t.expect("r4 ctl pass>0 " + zero_prof())
+    t.expect("r2 ethernet1 transit=0")
+    t.expect("r2 ethernet2 transit=0")
+    t.expect("r2 ethernet3 transit=0")
+    t.expect("r3 ethernet3 transit>0 " + " ".join(ZERO_IFC))
+    return t
+
+
+# frame generator for mpls-polkapot05, values from PotGen (freeRtr code):
+# polynomials: 2=0x10003 3=0x10005 4=0x10009; route r2 r3 r4 -> routeid below
+RID = bytes.fromhex("000000000000000000004003fff0401c")
+PROOF = 0x9944875d
+POLY4 = 0x10009
+
+
+def csum(b):
+    if len(b) % 2:
+        b += b"\0"
+    s = 0
+    for i in range(0, len(b), 2):
+        s += (b[i] << 8) | b[i + 1]
+    while s >> 16:
+        s = (s & 0xffff) + (s >> 16)
+    return (~s) & 0xffff
+
+
+def inner():
+    icmp = bytearray(b"\x08\x00\x00\x00\x50\x4f\x00\x01potprobe")
+    c = csum(bytes(icmp))
+    icmp[2], icmp[3] = c >> 8, c & 0xff
+    ip = bytearray(b"\x45\x00" + (20 + len(icmp)).to_bytes(2, "big") + b"\x12\x34\x00\x00\x40\x01\x00\x00" + bytes([2, 2, 2, 1, 2, 2, 2, 4]))
+    c = csum(bytes(ip))
+    ip[10], ip[11] = c >> 8, c & 0xff
+    return bytes(ip + icmp)
+
+
+def frame(ver=0, rid=RID, pver=0x10, alg=1, blen=4, epoch=0, prof=101, body=None, cut=None):
+    if body is None:
+        body = PROOF.to_bytes(4, "big")
+    eth = bytes.fromhex("000000004444" "000000003333" "88b5")
+    polka = bytes([ver, 0x3e]) + b"\x08\x00" + rid
+    pot = bytes([pver, alg, blen, epoch]) + prof.to_bytes(4, "big") + body
+    f = eth + polka + pot + inner()
+    if cut:
+        f = f[:cut]
+    return " ".join("%02x" % x for x in f)
+
+
+def t05():
+    t = Test("mpls-polkapot05", "polka proof of transit: corrupted metadata and modified routeid", [
+        "r3 injects crafted frames towards r4 on the r3-r4 link, built from the values the",
+        "freeRtr code computes for route r2 r3 r4 (routeid 000000000000000000004003fff0401c,",
+        "crc4ever-crc32c proof 9944875d, profile 101, epoch 0), ipv4 icmp echo 2.2.2.1 -> 2.2.2.4 inside",
+        "f0 genuine                                  -> pass",
+        "f1 proof with one bit flipped               -> fail",
+        "f2 routeid xor the r4 polynomial 0x10009    -> still ends at r4, route-mismatch",
+        "f3 epoch 1                                  -> stale-epoch",
+        "f4 profile 999                              -> unknown-profile",
+        "f5 algorithm crc4ever-crc32c-rb             -> alg-mismatch",
+        "f6 algorithm 0x7f                           -> unsupported",
+        "f7 algorithm shamir-m31, not enabled on r4  -> unsupported",
+        "f8 body length 8 for crc4ever-crc32c        -> malformed",
+        "f9 pot version 2                            -> malformed",
+        "f10 pot flags not zero                      -> malformed",
+        "f11 profile 0                               -> malformed",
+        "f12 polka version not zero                  -> malformed",
+        "every frame is injected once, so the counters are exact",
+    ])
+    rid2 = bytearray(RID)
+    x = POLY4.to_bytes(3, "big")
+    for i in range(3):
+        rid2[13 + i] ^= x[i]
+    frames = [
+        ("f0", frame()),
+        ("f1", frame(body=(PROOF ^ 1).to_bytes(4, "big"))),
+        ("f2", frame(rid=bytes(rid2))),
+        ("f3", frame(epoch=1)),
+        ("f4", frame(prof=999)),
+        ("f5", frame(alg=2)),
+        ("f6", frame(alg=0x7f)),
+        ("f7", frame(alg=0x10, blen=8, body=b"\0" * 8)),
+        ("f8", frame(blen=8, body=b"\0" * 8)),
+        ("f9", frame(pver=0x20)),
+        ("f10", frame(pver=0x11)),
+        ("f11", frame(prof=0)),
+        ("f12", frame(ver=1)),
+    ]
+    p4 = profile("corr", 101, "2.2.2.2 2.2.2.3 2.2.2.4")
+    t.routers = router(1) + router(2) + router(3) + router(4, algs="crc4ever-crc32c crc4ever-crc32c-rb", extra=p4)
+    t.cmd("r1 tping 100 30 2.2.2.4 vrf v1 sou lo0")
+    t.cmd("r4 tping 100 30 2.2.2.1 vrf v1 sou lo0")
+    # the profile path must resolve before the first frame arrives: r4 needs routes to r2 and r3
+    t.cmd("r4 tping 100 30 2.2.2.2 vrf v1 sou lo0")
+    t.cmd("r4 tping 100 30 2.2.2.3 vrf v1 sou lo0")
+    t.clear(("r4",))
+    t.pcap("r4", ifname(4, 3))
+    for (n, f) in frames:
+        t.cmd("! %s" % n)
+        t.cmd("r3 send packet inject ethernet2 %s" % f)
+        t.cmd("r3 sync")
+    t.cmd("r4 tping 100 10 2.2.2.1 vrf v1 sou lo0")
+    t.blank()
+    t.show("r4")
+    t.expect("r4 corr pass=1 fail=1 route-mismatch=1 stale-epoch=1 alg-mismatch=1 unresolved=0 disabled=0 missing=0")
+    t.expect("r4 ethernet1 transit=0 ttl-expired=0 malformed=5 unsupported=2 unknown-profile=1")
+    t.expect("r4 ethernet2 transit=0 " + " ".join(ZERO_IFC))
+    return t
+
+
+def t_policy(name, policy):
+    mon = policy == "monitor"
+    t = Test(name, "polka proof of transit: missing header, unknown profile, epoch, unresolved, algorithm, disabled, policy %s" % policy, [
+        "tun1 missing:    legacy polka on the route of profile corr (pot header removed)",
+        "tun2 unknown:    profile 300 is not configured on r4",
+        "tun3 epoch:      headend epoch 2, egress epoch 1",
+        "tun4 unresolved: egress profile path names 2.2.2.9, which has no route",
+        "tun5 algorithm:  headend crc4ever-crc32c-rb, egress crc4ever-crc32c",
+        "tun6 disabled:   egress profile policy off",
+        "tun7 correct, for convergence",
+        "expected with enforce: tun1-6 fail; with monitor: tun1,3,4,5 deliver and count,",
+        "tun2 and tun6 still fail because no active profile applies",
+    ])
+    p4 = profile("corr", 101, "2.2.2.2 2.2.2.3 2.2.2.4", policy)
+    p4 += profile("epoch", 105, "2.2.2.2 2.2.2.4", policy, epoch=1)
+    p4 += profile("unres", 106, "2.2.2.2 2.2.2.9", policy)
+    p4 += profile("alg", 107, "2.2.2.3 2.2.2.4", policy, alg="crc4ever-crc32c")
+    p4 += profile("off", 108, "2.2.2.3 2.2.2.4", "off")
+    p1 = profile("corr", 101) + profile("unknown", 300) + profile("epoch", 105, epoch=2) + profile("unres", 106)
+    p1 += profile("alg", 107, alg="crc4ever-crc32c-rb") + profile("off", 108)
+    tun1, tun4 = "", ""
+    for (n, dom, prf) in [(1, "2.2.2.2 2.2.2.3", None), (2, "2.2.2.3", "unknown"), (3, "2.2.2.2", "epoch"),
+                          (4, "2.2.2.2", "unres"), (5, "2.2.2.3", "alg"), (6, "2.2.2.3", "off"), (7, "2.2.2.2 2.2.2.3", "corr")]:
+        a, b = pair(n, dom, "2.2.2.2", prf, None)
+        tun1 += a
+        tun4 += b
+    algs = "crc4ever-crc32c crc4ever-crc32c-rb"
+    t.routers = router(1, algs=algs, extra=p1 + tun1) + router(2, algs=algs) + router(3, algs=algs) + router(4, algs=algs, extra=p4 + tun4)
+    t.cmd("r1 tping 100 30 3.3.7.2 vrf v1")
+    t.clear(("r4",))
+    t.pcap("r4", ifname(4, 3))
+    t.pcap("r4", ifname(4, 2))
+    t.cmd("r1 tping 100 10 3.3.7.2 vrf v1")
+    for (n, delivered) in [(1, mon), (2, False), (3, mon), (4, mon), (5, mon), (6, False)]:
+        t.cmd("r1 tping %s 10 3.3.%d.2 vrf v1" % ("100" if delivered else "0", n))
+    t.cmd("r1 tping 100 10 3.3.7.2 vrf v1")
+    t.blank()
+    t.show("r4")
+    t.expect("r4 corr pass>0 missing>0 " + zero_prof("missing"))
+    t.expect("r4 epoch pass=0 stale-epoch>0 " + zero_prof("stale-epoch"))
+    t.expect("r4 unres pass=0 unresolved>0 " + zero_prof("unresolved"))
+    t.expect("r4 alg pass=0 alg-mismatch>0 " + zero_prof("alg-mismatch"))
+    t.expect("r4 off pass=0 disabled>0 " + zero_prof("disabled"))
+    t.expect("r4 ethernet1 unknown-profile>0 transit=0 ttl-expired=0 malformed=0 unsupported=0")
+    return t
+
+
+def t08():
+    t = Test("mpls-polkapot08", "polka proof of transit: legacy polka compatibility and a node without polka pot", [
+        "r3 has polka but no polka pot; r1, r2 and r4 have polka pot",
+        "tun1: pot through r2 and r3 to r4      -> r3 cannot handle 0x88b5 and drops it,",
+        "      it is never forwarded as plain polka: r4 sees neither pass nor missing",
+        "tun2: legacy r1-r3-r4, through r3          -> delivered",
+        "tun3: legacy r1-r3-r2-r4, through pot-enabled r2 -> delivered",
+        "tun4: legacy r1-r2-r4, the route that profile prot protects in enforce",
+        "      -> refused as missing (downgrade protection)",
+        "tun5: legacy to r3, an egress without polka pot -> delivered",
+        "tun6: pot to r3, an egress without polka pot    -> dropped",
+    ])
+    p4 = profile("corr", 101, "2.2.2.2 2.2.2.3 2.2.2.4") + profile("prot", 110, "2.2.2.2 2.2.2.4")
+    p1 = profile("corr", 101) + profile("r3", 109)
+    tun1, tun4 = "", ""
+    for (n, dom, prf) in [(1, "2.2.2.2 2.2.2.3", "corr"), (2, "2.2.2.3", None), (3, "2.2.2.3 2.2.2.2", None), (4, "2.2.2.2", None)]:
+        a, b = pair(n, dom, "2.2.2.2", prf, None)
+        tun1 += a
+        tun4 += b
+    tun1 += tunnel(5, "2.2.2.3", "2.2.2.2", None, "3.3.5.1")
+    tun1 += tunnel(6, "2.2.2.3", "2.2.2.2", "r3", "3.3.6.1")
+    tun3 = tunnel(5, "2.2.2.1", "2.2.2.2", None, "3.3.5.2") + tunnel(6, "2.2.2.1", "2.2.2.2", None, "3.3.6.2")
+    t.routers = router(1, extra=p1 + tun1) + router(2) + router(3, pot=False, extra=tun3) + router(4, extra=p4 + tun4)
+    t.cmd("r1 tping 100 30 3.3.2.2 vrf v1")
+    t.clear(("r2", "r3", "r4"))
+    t.pcap("r3", ifname(3, 2))
+    t.pcap("r4", ifname(4, 3))
+    t.pcap("r4", ifname(4, 2))
+    t.cmd("r1 tping 100 10 3.3.2.2 vrf v1")
+    t.cmd("r1 tping 100 10 3.3.3.2 vrf v1")
+    t.cmd("r1 tping 100 10 3.3.5.2 vrf v1")
+    t.cmd("r1 tping 0 10 3.3.1.2 vrf v1")
+    t.cmd("r1 tping 0 10 3.3.4.2 vrf v1")
+    t.cmd("r1 tping 0 10 3.3.6.2 vrf v1")
+    t.cmd("r1 tping 100 10 3.3.2.2 vrf v1")
+    t.blank()
+    for r in ("r2", "r3", "r4"):
+        t.show(r)
+    t.expect("r4 corr pass=0 " + zero_prof())
+    t.expect("r4 prot pass=0 missing>0 " + zero_prof("missing"))
+    t.expect("r2 ethernet1 transit>0")
+    t.expect("r4 ethernet1 transit=0 " + " ".join(ZERO_IFC))
+    t.expect("r4 ethernet2 transit=0 " + " ".join(ZERO_IFC))
+    return t
+
+
+def t09():
+    global LINKS
+    t = Test("mpls-polkapot09", "polka proof of transit: a non-participating node is invisible", [
+        "r1 - r2 - r5 - r3, where r5 only bridges ethernet frames between r2 and r3",
+        "r5 has no polka: it forwards every frame unchanged and never updates the proof",
+        "the egress profile expects r2 r3 and the proof checks out: crc4ever proves which",
+        "polka nodes processed the packet, not which boxes or links carried it",
+        "expected: ping succeeds, r3 profile passes, no failure is counted",
+    ])
+    old = LINKS
+    LINKS = [(1, 2, 1), (2, 3, 2)]
+    p3 = profile("corr", 101, "2.2.2.2 2.2.2.3")
+    a = tunnel(1, "2.2.2.3", "2.2.2.2", "corr", "3.3.1.1")
+    b = tunnel(1, "2.2.2.1", "2.2.2.2", None, "3.3.1.2")
+    r3 = router(3, extra=p3 + b).replace("$2b$ $2a$", "$6b$ $6a$")
+    r5 = "addrouter r5\nint eth1 eth 0000.0000.5555 $2b$ $2a$\nint eth2 eth 0000.0000.5555 $6a$ $6b$\n!\n"
+    r5 += "bridge 1\n exit\nint eth1\n bridge-gr 1\n exit\nint eth2\n bridge-gr 1\n exit\n!\n\n"
+    t.routers = router(1, extra=profile("corr", 101) + a) + router(2) + r5 + r3
+    LINKS = old
+    t.cmd("r1 tping 100 30 3.3.1.2 vrf v1")
+    t.clear(("r2", "r3"))
+    t.pcap("r3", 1)
+    t.cmd("r1 tping 100 10 3.3.1.2 vrf v1")
+    t.cmd("r3 tping 100 10 3.3.1.1 vrf v1")
+    t.blank()
+    t.show("r2")
+    t.show("r3")
+    t.expect("r3 corr pass>0 " + zero_prof())
+    t.expect("r2 ethernet1 transit>0 " + " ".join(ZERO_IFC))
+    t.expect("r3 ethernet1 transit=0 " + " ".join(ZERO_IFC))
+    return t
+
+
+def main():
+    out = sys.argv[1]
+    tests = [t01(), t_route("mpls-polkapot02", "enforce"), t_route("mpls-polkapot03", "monitor"), t04(), t05(),
+             t_policy("mpls-polkapot06", "enforce"), t_policy("mpls-polkapot07", "monitor"), t08(), t09()]
+    for t in tests:
+        with open(os.path.join(out, t.name + ".tst"), "w") as f:
+            f.write(t.text())
+        print(t.name)
+
+
+main()

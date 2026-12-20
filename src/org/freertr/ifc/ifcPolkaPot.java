@@ -197,6 +197,17 @@ public class ifcPolkaPot implements ifcUp {
     }
 
     /**
+     * clear the counters
+     */
+    public void clearCounters() {
+        cntTransit = 0;
+        cntTtl = 0;
+        cntMalformed = 0;
+        cntUnsupported = 0;
+        cntUnknown = 0;
+    }
+
+    /**
      * get the counters as one show row
      *
      * @return transit, ttl, malformed, unsupported, unknown profile
