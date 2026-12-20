@@ -9,6 +9,7 @@ import org.freertr.ip.ipFwd;
 import org.freertr.pot.potAlgorithm;
 import org.freertr.pot.potCapability;
 import org.freertr.pot.potHeader;
+import org.freertr.pot.potVerify;
 import org.freertr.tab.tabRouteEntry;
 import org.freertr.user.userFilter;
 import org.freertr.user.userHelp;
@@ -115,6 +116,11 @@ public class cfgPotProf implements Comparable<cfgPotProf>, cfgGeneric {
      * successful refresh
      */
     public byte[] expBody;
+
+    /**
+     * node indexes of the resolved path, valid after a refresh that resolved
+     */
+    public int[] expIds;
 
     /**
      * reason the expected values are not valid, null if they are
@@ -474,10 +480,50 @@ public class cfgPotProf implements Comparable<cfgPotProf>, cfgGeneric {
         expTime = tim;
         byte[][] rid = new byte[1][];
         byte[][] ref = new byte[1][];
-        expError = compute(new ArrayList<Integer>(), rid, ref);
+        List<Integer> lst = new ArrayList<Integer>();
+        String err = compute(lst, rid, ref);
+        int[] ids = toArray(lst);
+        if ((err == null) && conflicting(rid[0], ids)) {
+            err = "routeid-conflict";
+        }
         expRouteId = rid[0];
         expBody = ref[0];
+        expIds = ids;
+        expError = err;
         return expError == null;
+    }
+
+    private static int[] toArray(List<Integer> lst) {
+        int[] res = new int[lst.size()];
+        for (int i = 0; i < res.length; i++) {
+            res[i] = lst.get(i);
+        }
+        return res;
+    }
+
+    /**
+     * check if another profile of the vrf resolves a different path to the
+     * same routeid; such a routeid cannot tell the paths apart, so neither
+     * profile may protect it (ADR-0006 section 9)
+     *
+     * @param rid routeid of this profile
+     * @param ids path of this profile
+     * @return true on conflict
+     */
+    private boolean conflicting(byte[] rid, int[] ids) {
+        if (rid == null) {
+            return false;
+        }
+        for (int i = 0; i < cfgAll.potProfs.size(); i++) {
+            cfgPotProf oth = cfgAll.potProfs.get(i);
+            if ((oth == null) || (oth == this) || (oth.vrf != vrf)) {
+                continue;
+            }
+            if (potVerify.routeConflict(rid, ids, oth.expRouteId, oth.expIds)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -519,6 +565,9 @@ public class cfgPotProf implements Comparable<cfgPotProf>, cfgGeneric {
         byte[][] rid = new byte[1][];
         byte[][] ref = new byte[1][];
         String err = compute(lst, rid, ref);
+        if ((err == null) && conflicting(rid[0], toArray(lst))) {
+            err = "routeid-conflict";
+        }
         String idt = "";
         for (int i = 0; i < lst.size(); i++) {
             idt += " " + lst.get(i);

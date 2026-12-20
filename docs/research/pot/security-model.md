@@ -27,8 +27,8 @@ Only the keyed PathSec profiles resist a deliberate on-path forger. CRC4EVER det
 | --- | --- |
 | Header or routeID modification | egress checks routeID == profile’s authorized routeID (ROUTE\_MISMATCH); keyed profiles bind routeID through L₀ |
 | Unauthorized path or routeID | no verifier profile → UNKNOWN\_PROFILE → drop in enforce |
-| Missing metadata (PoT stripped, packet re-sent as plain 0x8842) | verifier marks routeIDs of enforce profiles; plain PolKA arriving for them → MISSING, drop |
-| Downgrade to a weaker profile | profile is bound to one algorithm ID and epoch; a header with another algorithm for the same profile ID is MALFORMED |
+| Missing metadata (PoT stripped, packet re-sent as plain 0x8842) | the egress marks the (VRF, routeID) of every active profile as protected; plain unicast PolKA ending there counts MISSING on every matching profile and is dropped if any of them is in enforce (ADR-0006 section 9); an egress dataplane without PoT cannot detect it (ADR-0006 open issue 1) |
+| Downgrade to a weaker profile | profile is bound to one algorithm ID and epoch; a header with another algorithm for the same profile ID counts ALG\_MISMATCH and fails (golden vectors `*-alg-mismatch`) |
 | Replay / pre-replay | keyed profiles: seq + epoch + window; other profiles: documented as unprotected |
 | Offload bypass | capability-gated export; never export PoT tunnels as `polroute*`; test that removing a token stops tagging and drops in enforce |
 | Legacy bypass | separate EtherType; legacy nodes drop or punt; tests send PoT packets to legacy configs |
@@ -40,7 +40,7 @@ Only the keyed PathSec profiles resist a deliberate on-path forger. CRC4EVER det
 ### Fail-closed rules
 
 1. Enforce + any non-PASS result → drop and count by reason.
-2. Enforce + dataplane lacks capability → route exported as drop, error logged; never plain forwarding.
+2. Dataplane lacks the capability, or the profile is not installed (no `potstate ok`): the software path when the packet reaches the Java dataplane, which applies the same verification and policy; otherwise a drop route or a dropped packet, under any policy. The reason is counted and logged. Never plain forwarding (ADR-0006 section 4).
 3. Unknown algorithm at transit → drop.
 4. Malformed or truncated → drop before any further parsing.
 5. Configuration that a backend cannot honour is rejected at commit with a reason; it is never silently degraded to monitor or off.

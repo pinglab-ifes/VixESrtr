@@ -516,6 +516,18 @@ public class potTest {
         return t.out;
     }
 
+    private void conflicts() {
+        byte[] r1 = new byte[16];
+        byte[] r2 = new byte[16];
+        r2[15] = 1;
+        int[] p1 = {2, 3, 4};
+        int[] p2 = {2, 4};
+        check("routeid conflict: same routeid, different paths", potVerify.routeConflict(r1, p1, r1, p2));
+        check("no routeid conflict: same routeid, same path (two profiles on one route)", !potVerify.routeConflict(r1, p1, r1, new int[]{2, 3, 4}));
+        check("no routeid conflict: different routeids", !potVerify.routeConflict(r1, p1, r2, p2));
+        check("no routeid conflict: the other profile is unresolved", !potVerify.routeConflict(r1, p1, null, null));
+    }
+
     /**
      * test the golden vectors
      *
@@ -598,6 +610,7 @@ public class potTest {
     public static List<String> testProfile() {
         potTest t = new potTest();
         t.profile();
+        t.conflicts();
         t.out.add("pot profile: " + t.checks + " checks, " + t.fails + " failed");
         return t.out;
     }

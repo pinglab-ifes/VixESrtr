@@ -480,10 +480,13 @@ def t08():
         "tun3: legacy r1-r3-r2-r4, through pot-enabled r2 -> delivered",
         "tun4: legacy r1-r2-r4, the route that profile prot protects in enforce",
         "      -> refused as missing (downgrade protection)",
+        "      profile aprot protects the same route in monitor and sorts first: the strictest",
+        "      policy wins whatever the order, both count missing (ADR-0006 section 9)",
         "tun5: legacy to r3, an egress without polka pot -> delivered",
         "tun6: pot to r3, an egress without polka pot    -> dropped",
     ])
     p4 = profile("corr", 101, "2.2.2.2 2.2.2.3 2.2.2.4") + profile("prot", 110, "2.2.2.2 2.2.2.4")
+    p4 += profile("aprot", 111, "2.2.2.2 2.2.2.4", "monitor")
     p1 = profile("corr", 101) + profile("r3", 109)
     tun1, tun4 = "", ""
     for (n, dom, prf) in [(1, "2.2.2.2 2.2.2.3", "corr"), (2, "2.2.2.3", None), (3, "2.2.2.3 2.2.2.2", None), (4, "2.2.2.2", None)]:
@@ -512,6 +515,7 @@ def t08():
         t.show(r)
     t.expect("r4 corr pass=0 " + zero_prof())
     t.expect("r4 prot pass=0 missing>0 " + zero_prof("missing"))
+    t.expect("r4 aprot pass=0 missing>0 " + zero_prof("missing"))
     t.expect("r2 ethernet1 transit>0")
     t.expect("r4 ethernet1 transit=0 " + " ".join(ZERO_IFC))
     t.expect("r4 ethernet2 transit=0 " + " ".join(ZERO_IFC))

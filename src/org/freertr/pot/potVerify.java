@@ -128,12 +128,15 @@ public class potVerify {
 
     /**
      * check a plain polka packet that ends here: if its routeid belongs to an
-     * active profile, the proof of transit header was stripped
+     * active profile, the proof of transit header was stripped; every
+     * matching profile counts it, and the strictest policy decides, whatever
+     * the order of the profiles (ADR-0006 section 9)
      *
      * @param pck packet, polka header parsed
      * @return true if dropped, false to deliver
      */
     public static boolean missing(packHolder pck) {
+        boolean drop = false;
         for (int i = 0; i < cfgAll.potProfs.size(); i++) {
             cfgPotProf prf = cfgAll.potProfs.get(i);
             if (prf == null) {
@@ -149,9 +152,29 @@ public class potVerify {
                 continue;
             }
             prf.cntMissing++;
-            return prf.policy == potCapability.polEnforce;
+            drop |= prf.policy == potCapability.polEnforce;
         }
-        return false;
+        return drop;
+    }
+
+    /**
+     * check if two resolved paths share a routeid without being the same
+     * path
+     *
+     * @param ridA routeid of the first path
+     * @param idsA node indexes of the first path
+     * @param ridB routeid of the second path, null if unresolved
+     * @param idsB node indexes of the second path, null if unresolved
+     * @return true if the routeid cannot tell the two paths apart
+     */
+    public static boolean routeConflict(byte[] ridA, int[] idsA, byte[] ridB, int[] idsB) {
+        if ((ridA == null) || (ridB == null) || (idsA == null) || (idsB == null)) {
+            return false;
+        }
+        if (!Arrays.equals(ridA, ridB)) {
+            return false;
+        }
+        return !Arrays.equals(idsA, idsB);
     }
 
     /**
