@@ -1,0 +1,2 @@
+ * ../cfg/p4lang-polkapot03.tst;p4lang-polkapot03.tst;#6-run-r3 tping 100 10 2.2.2.204 vrf v1 sou lo1;p4lang: a polka proof of transit route the dataplane does not install is punted, never left to a covering route
+ - summary: 2026-12-20 20:51:17, took 00:01:25, with 1 workers, on 1 cases, 1 failed, 0 traces, 0 retries

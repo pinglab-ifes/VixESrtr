@@ -283,6 +283,12 @@ jobs:
         cd ../misc/forward
         ./c.sh
         test -s ../../binTmp/p4udp.bin
+        test -s ../../binTmp/p4potvec.bin
+
+    - name: Check the p4emu proof of transit engine against the golden vectors
+      run: |
+        # every forward vector must match byte for byte, every verdict and drop reason too
+        ./binTmp/p4potvec.bin misc/forward/pot_vectors_crc4ever.txt
 
     - name: Run p4lang PolKA self-tests over p4emu (UDP)
       working-directory: src
@@ -293,13 +299,26 @@ jobs:
         java -Xmx1024m -jar rtr.jar test tester p4lang-rout18 other p4lang5.ini discard 'p4lang-rout18[6-9]\.tst' retry 3 < <(sleep 86400) 2>&1 | tee tester.log
         ../.github/scripts/tester-result.sh tester.log
 
-    - name: Run proof of transit offload test over p4emu (UDP)
+    - name: Run proof of transit offload tests over p4emu (UDP)
       working-directory: src
       run: |
-        # PoT tunnels must stay in software: the p4emu dataplane has no PoT support.
+        # p4udp announces crc4ever: polkapot01 has the dataplane encapsulate (potroute),
+        # polkapot02 has it update the proof in transit and verify it at the egress.
         java -Xmx1024m -jar rtr.jar test tester p4lang-polkapot other p4lang5.ini retry 3 < <(sleep 86400) 2>&1 | tee tester-pot.log
         ../.github/scripts/tester-result.sh tester-pot.log
         python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-polkapot*.tst
+
+    - name: Keep p4emu proof of transit evidence
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: pot-p4emu-evidence
+        path: |
+          binTmp/p4lang-polkapot*.pot
+          binTmp/p4lang-polkapot*.pcap
+          src/tester-pot.log
+        if-no-files-found: ignore
+        retention-days: 30
 
   bmv2-compile:
     name: BMv2 P4 compile

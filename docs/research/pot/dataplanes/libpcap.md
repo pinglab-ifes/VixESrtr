@@ -12,3 +12,24 @@ Status: approved scope for M1 (decisions D1 to D6, 2026-12-19). Sections marked 
 | `p4fuzzer.c`, `p4bench*` | fuzz cases for truncated PoT headers; bench files `p4bench_pot_*.txt` |
 
 libpcap-specific: none in the I/O library (`p4pcap.c`). Diagnostics use existing capture paths plus `debug polka pot` on the Java side.
+
+## Implementation status (CRC4EVER, #14)
+
+The shared engine implements CRC4EVER (`0x01` and `0x02`) for every shell linked with it; what a shell announces is a separate, per-shell decision (ADR-0006 section 3, table `potValidated` in `p4emu_msg.h`).
+
+| Part | Where |
+| --- | --- |
+| tables `potPort` (port → accepted algorithms, counters), `potProf` (vrf, profile → expected routeID and proof, policy, counters), `potProt` (vrf, routeID → protected, for stripped headers); CRC-32C | `p4emu_tab.h` |
+| `potport`, `potprof`, `potroute4/6` with `potstate` answers; `potport_cnt`, `potprof_cnt` every second; tokens only for validated shells | `p4emu_msg.h` |
+| `case ETHERTYPE_POLKA_POT`: transit (proof update, TTL, next hop) and egress (verify, then the inner packet), in the order of the Java reference; headend encapsulation as route command 12; plain PolKA ending on a protected routeID counted as missing and dropped in enforce | `p4emu_fwd.h` |
+| conformance runner over the golden vectors | `p4potvec.c` |
+
+| Shell | Status |
+| --- | --- |
+| p4udp | validated: golden vectors (62, 2 MPLS headends skipped), `p4lang-polkapot01` (headend), `p4lang-polkapot02` (transit, egress, negatives) |
+| p4pcap | not announced yet: needs its own run of the conformance and self-tests on real interfaces |
+| p4dpdk | not announced yet: needs its own run; the mbuf headroom (`RTE_PKTMBUF_HEADROOM`, 128 bytes by default) is smaller than the engine's 512-byte `preBuff`, to be checked for the 32 bytes a CRC4EVER headend adds (#34) |
+| other shells | not announced |
+
+libpcap-specific: none in the I/O library (`p4pcap.c`).
+

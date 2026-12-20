@@ -35,14 +35,16 @@ def parse_tables(lines):
     rows = {}
     cols = None
     for ln in lines:
-        if "|" not in ln:
+        # fancy tables use |, raw tables (after terminal table raw, as dping sets) use ;
+        sep = "|" if "|" in ln else (";" if ";" in ln else None)
+        if sep is None:
             continue
-        cells = [c.strip() for c in ln.strip().strip("|").split("|")]
+        cells = [c.strip() for c in ln.strip().strip(sep).split(sep)]
         if not cells or not cells[0]:
             continue
         if set(cells[0]) <= set("~-_"):
             continue
-        if cells[0] in ("profile", "interface", "entry", "egress", "answers"):
+        if cells[0] in ("profile", "interface", "entry", "egress", "answers", "dpport", "dpprof", "fallback"):
             cols = cells
             continue
         if cols is None or len(cells) != len(cols):

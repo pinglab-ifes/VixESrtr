@@ -177,6 +177,78 @@ void readAcl6(struct acl6_entry *acl6_ntry, char**arg) {
 
 
 
+
+// proof of transit messages (ADR-0006): strict validation, nothing applied on error, one potstate per message
+
+int potDec(char *str, long long max, long long *res) {
+    int len = strlen(str);
+    if ((len < 1) || (len > 10)) return 1;
+    if ((len > 1) && (str[0] == '0')) return 1;
+    long long v = 0;
+    for (int i = 0; i < len; i++) {
+        if ((str[i] < '0') || (str[i] > '9')) return 1;
+        v = (v * 10) + (str[i] - '0');
+    }
+    if (v > max) return 1;
+    *res = v;
+    return 0;
+}
+
+int potHex(char *str, int len, unsigned char *res) {
+    if ((len < 0) || ((int)strlen(str) != (len * 2))) return 1;
+    for (int i = 0; i < len * 2; i++) {
+        char c = str[i];
+        int d;
+        if ((c >= '0') && (c <= '9')) d = c - '0';
+        else if ((c >= 'a') && (c <= 'f')) d = c - 'a' + 10;
+        else return 1;
+        if ((i & 1) == 0) res[i / 2] = d << 4;
+        else res[i / 2] |= d;
+    }
+    return 0;
+}
+
+int potAlgStr(char *str) {
+    unsigned char b[1];
+    if (potHex(str, 1, b) != 0) return -1;
+    return b[0];
+}
+
+void potState(char *table, char *op, char *k1, char *k2, char *k3, char *k4, char *err) {
+    if (err == NULL) fprintf(commandTx, "potstate %s %s %s %s %s %s ok\r\n", table, op, k1, k2, k3, k4);
+    else fprintf(commandTx, "potstate %s %s %s %s %s %s fail %s\r\n", table, op, k1, k2, k3, k4, err);
+    fflush(commandTx);
+}
+
+void potProtUpdate(struct potProf_entry *prf, int add) {
+    struct potProt_entry ntry;
+    memset(&ntry, 0, sizeof(ntry));
+    ntry.vrf = prf->vrf;
+    memcpy(ntry.rid, prf->rid, sizeof(ntry.rid));
+    struct potProt_entry *res = hasht_find(&potProt_table, &ntry);
+    if (res == NULL) {
+        if (add <= 0) return;
+        hasht_add(&potProt_table, &ntry);
+        res = hasht_find(&potProt_table, &ntry);
+        if (res == NULL) return;
+    }
+    if (prf->enforce) res->enforce += add;
+    else res->monitor += add;
+    if ((res->enforce <= 0) && (res->monitor <= 0)) hasht_del(&potProt_table, res);
+}
+
+// validate the common fields of potprof and potroute: vrf profile alg epoch
+char* potKeyCheck(char *vrf, char *prof, char *alg, char *epoch, long long *v, long long *p, int *a, long long *e) {
+    if (potDec(vrf, 4294967295LL, v) != 0) return "bad-vrf";
+    if ((potDec(prof, 4294967295LL, p) != 0) || (*p < 1)) return "bad-profile";
+    *a = potAlgStr(alg);
+    if (*a < 0) return "bad-alg";
+    if (!potImplemented(*a)) return "unsupported-alg";
+    if (potDec(epoch, 255, e) != 0) return "bad-epoch";
+    return NULL;
+}
+
+
 int doOneCommand(struct packetContext *ctx, unsigned char* buf) {
     unsigned char buf2[1024];
     char* arg[128];
@@ -434,6 +506,7 @@ int doOneCommand(struct packetContext *ctx, unsigned char* buf) {
     if (strcmp(arg[0], "polkapoly") == 0) {
         polkaPoly_ntry.port = atoi(arg[2]);
         int p = atoi(arg[3]);
+        polkaPoly_ntry.poly = p;
         crc16mktab(polkaPoly_ntry.tab, p);
         if (del == 0) hasht_del(&polkaPoly_table, &polkaPoly_ntry);
         else hasht_add(&polkaPoly_table, &polkaPoly_ntry);
@@ -451,6 +524,7 @@ int doOneCommand(struct packetContext *ctx, unsigned char* buf) {
     if (strcmp(arg[0], "mpolkapoly") == 0) {
         polkaPoly_ntry.port = atoi(arg[2]);
         int p = atoi(arg[3]);
+        polkaPoly_ntry.poly = p;
         crc16mktab(polkaPoly_ntry.tab, p);
         if (del == 0) hasht_del(&mpolkaPoly_table, &polkaPoly_ntry);
         else hasht_add(&mpolkaPoly_table, &polkaPoly_ntry);
@@ -1125,6 +1199,193 @@ int doOneCommand(struct packetContext *ctx, unsigned char* buf) {
         route4_ntry.command = 5;
         if (del == 0) tree_del(&vrf2rib_res->rou, &route4_ntry);
         else tree_add(&vrf2rib_res->rou, &route4_ntry);
+        return 0;
+    }
+    if (strcmp(arg[0], "potport") == 0) {
+        long long op;
+        long long port;
+        long long algs = 0;
+        char *err = NULL;
+        if ((potDec(arg[2], 4294967295LL, &op) != 0) || (op < 1)) err = "bad-op";
+        else if (potDec(arg[3], 4294967295LL, &port) != 0) err = "bad-port";
+        else if (arg[5][0] != 0) err = "bad-count";
+        else {
+            char *a = arg[4];
+            int n = 0;
+            for (;;) {
+                char tmp[3];
+                if ((a[0] == 0) || (a[1] == 0)) {
+                    err = "bad-alg";
+                    break;
+                }
+                tmp[0] = a[0];
+                tmp[1] = a[1];
+                tmp[2] = 0;
+                int v = potAlgStr(tmp);
+                if ((v < 0) || !potImplemented(v)) {
+                    err = "bad-alg";
+                    break;
+                }
+                algs |= 1LL << (v & 63);
+                n++;
+                a += 2;
+                if (a[0] == 0) break;
+                if (a[0] != ',') {
+                    err = "bad-alg";
+                    break;
+                }
+                a++;
+            }
+            if ((err == NULL) && (n < 1)) err = "bad-alg";
+        }
+        potState("potport", arg[2], arg[3], "-", "-", "-", err);
+        if (err != NULL) return 0;
+        struct potPort_entry ntry;
+        memset(&ntry, 0, sizeof(ntry));
+        ntry.port = port;
+        struct potPort_entry *res = hasht_find(&potPort_table, &ntry);
+        if (del == 0) {
+            if (res != NULL) hasht_del(&potPort_table, res);
+            return 0;
+        }
+        if (res != NULL) {
+            res->algs = algs;
+            return 0;
+        }
+        ntry.algs = algs;
+        hasht_add(&potPort_table, &ntry);
+        return 0;
+    }
+    if (strcmp(arg[0], "potprof") == 0) {
+        long long op, vrf, prof, epoch;
+        int alg = -1;
+        char *err = NULL;
+        struct potProf_entry ntry;
+        memset(&ntry, 0, sizeof(ntry));
+        unsigned char rid[16];
+        if ((potDec(arg[2], 4294967295LL, &op) != 0) || (op < 1)) err = "bad-op";
+        if (err == NULL) err = potKeyCheck(arg[3], arg[4], arg[5], arg[6], &vrf, &prof, &alg, &epoch);
+        if ((err == NULL) && (strcmp(arg[7], "enforce") != 0) && (strcmp(arg[7], "monitor") != 0)) err = "bad-policy";
+        if ((err == NULL) && (potHex(arg[8], 16, rid) != 0)) err = "bad-routeid";
+        if ((err == NULL) && (potHex(arg[9], potBodyLen(alg), ntry.verifier) != 0)) err = "bad-payload";
+        if ((err == NULL) && (arg[10][0] != 0)) err = "bad-count";
+        potState("potprof", arg[2], arg[3], arg[4], arg[5], arg[6], err);
+        if (err != NULL) return 0;
+        ntry.vrf = vrf;
+        ntry.profile = prof;
+        struct potProf_entry *res = hasht_find(&potProf_table, &ntry);
+        if (res != NULL) {
+            potProtUpdate(res, -1);
+            if (del == 0) {
+                hasht_del(&potProf_table, res);
+                return 0;
+            }
+        } else {
+            if (del == 0) return 0;
+            hasht_add(&potProf_table, &ntry);
+            res = hasht_find(&potProf_table, &ntry);
+            if (res == NULL) return 0;
+        }
+        res->alg = alg;
+        res->epoch = epoch;
+        res->enforce = strcmp(arg[7], "enforce") == 0;
+        res->rid[0] = get32msb(rid, 0);
+        res->rid[1] = get32msb(rid, 4);
+        res->rid[2] = get32msb(rid, 8);
+        res->rid[3] = get32msb(rid, 12);
+        memcpy(res->verifier, ntry.verifier, sizeof(res->verifier));
+        res->verlen = potBodyLen(alg);
+        potProtUpdate(res, +1);
+        return 0;
+    }
+    if ((strcmp(arg[0], "potroute4") == 0) || (strcmp(arg[0], "potroute6") == 0)) {
+        int ipv4 = strcmp(arg[0], "potroute4") == 0;
+        long long op, vrf, prof, epoch, mask, hop;
+        int alg = -1;
+        char *err = NULL;
+        unsigned char rid[16];
+        unsigned char body[16];
+        unsigned char adr[16];
+        memset(body, 0, sizeof(body));
+        if ((potDec(arg[2], 4294967295LL, &op) != 0) || (op < 1)) err = "bad-op";
+        if ((err == NULL) && (inet_pton(ipv4 ? AF_INET : AF_INET6, arg[3], adr) != 1)) err = "bad-prefix";
+        if ((err == NULL) && (potDec(arg[4], ipv4 ? 32 : 128, &mask) != 0)) err = "bad-prefix";
+        int pfxok = err == NULL;
+        if ((err == NULL) && (potDec(arg[5], 4294967295LL, &hop) != 0)) err = "bad-nexthop";
+        if (err == NULL) err = potKeyCheck(arg[7], arg[9], arg[10], arg[11], &vrf, &prof, &alg, &epoch);
+        if ((err == NULL) && (potHex(arg[8], 16, rid) != 0)) err = "bad-routeid";
+        if ((err == NULL) && (strcmp(arg[12], "static") != 0)) err = "bad-mode";
+        if ((err == NULL) && (potHex(arg[13], potBodyLen(alg), body) != 0)) err = "bad-payload";
+        if ((err == NULL) && (arg[14][0] != 0)) err = "bad-count";
+        potState(arg[0], arg[2], arg[7], arg[9], arg[10], arg[11], err);
+        if (err != NULL) {
+            // fail closed (ADR-0006 section 4): a rejected route must not leave its prefix to a
+            // less specific route, which would forward it as plain ip; an addition or change
+            // punts the prefix to the controller (the java software path), a deletion removes it
+            long long pvrf;
+            if ((pfxok == 0) || (potDec(arg[7], 4294967295LL, &pvrf) != 0)) return 0;
+            vrf2rib_ntry.vrf = pvrf;
+            if (ipv4) {
+                vrf2rib_res = vrf2rib_init4;
+                memset(&route4_ntry, 0, sizeof(route4_ntry));
+                route4_ntry.addr[0] = get32msb(adr, 0);
+                route4_ntry.mask = mask;
+                route4_ntry.command = 2;
+                if (del == 0) tree_del(&vrf2rib_res->rou, &route4_ntry);
+                else tree_add(&vrf2rib_res->rou, &route4_ntry);
+                return 0;
+            }
+            vrf2rib_res = vrf2rib_init6;
+            memset(&route6_ntry, 0, sizeof(route6_ntry));
+            route6_ntry.addr[0] = get32msb(adr, 0);
+            route6_ntry.addr[1] = get32msb(adr, 4);
+            route6_ntry.addr[2] = get32msb(adr, 8);
+            route6_ntry.addr[3] = get32msb(adr, 12);
+            route6_ntry.mask = mask;
+            route6_ntry.command = 2;
+            if (del == 0) tree_del(&vrf2rib_res->rou, &route6_ntry);
+            else tree_add(&vrf2rib_res->rou, &route6_ntry);
+            return 0;
+        }
+        vrf2rib_ntry.vrf = vrf;
+        if (ipv4) {
+            vrf2rib_res = vrf2rib_init4;
+            route4_ntry.addr[0] = get32msb(adr, 0);
+            route4_ntry.mask = mask;
+            route4_ntry.nexthop = hop;
+            route4_ntry.srv1 = get32msb(rid, 0);
+            route4_ntry.srv2 = get32msb(rid, 4);
+            route4_ntry.srv3 = get32msb(rid, 8);
+            route4_ntry.srv4 = get32msb(rid, 12);
+            route4_ntry.potProf = prof;
+            route4_ntry.potAlg = alg;
+            route4_ntry.potEpoch = epoch;
+            route4_ntry.potLen = potBodyLen(alg);
+            memcpy(route4_ntry.potBody, body, sizeof(body));
+            route4_ntry.command = 12;
+            if (del == 0) tree_del(&vrf2rib_res->rou, &route4_ntry);
+            else tree_add(&vrf2rib_res->rou, &route4_ntry);
+            return 0;
+        }
+        vrf2rib_res = vrf2rib_init6;
+        route6_ntry.addr[0] = get32msb(adr, 0);
+        route6_ntry.addr[1] = get32msb(adr, 4);
+        route6_ntry.addr[2] = get32msb(adr, 8);
+        route6_ntry.addr[3] = get32msb(adr, 12);
+        route6_ntry.mask = mask;
+        route6_ntry.nexthop = hop;
+        route6_ntry.srv1 = get32msb(rid, 0);
+        route6_ntry.srv2 = get32msb(rid, 4);
+        route6_ntry.srv3 = get32msb(rid, 8);
+        route6_ntry.srv4 = get32msb(rid, 12);
+        route6_ntry.potProf = prof;
+        route6_ntry.potAlg = alg;
+        route6_ntry.potEpoch = epoch;
+        route6_ntry.potLen = potBodyLen(alg);
+        memcpy(route6_ntry.potBody, body, sizeof(body));
+        route6_ntry.command = 12;
+        if (del == 0) tree_del(&vrf2rib_res->rou, &route6_ntry);
+        else tree_add(&vrf2rib_res->rou, &route6_ntry);
         return 0;
     }
     if (strcmp(arg[0], "polroute4") == 0) {
@@ -3250,6 +3511,29 @@ void doStatRound_polka4(void* buffer, int fixed) {
     fprintf(commandTx, "polka_cnt %i %i %li %li\r\n", fixed, ntry->index, ntry->pack, ntry->byte);
 }
 
+void doStatRound_potPort(void* buffer, int fixed) {
+    struct potPort_entry *ntry = buffer;
+    fprintf(commandTx, "potport_cnt %i %li %li %li %li %li\r\n", ntry->port, ntry->transit, ntry->ttl, ntry->malformed, ntry->unsupported, ntry->unknown);
+}
+
+void doStatRound_potProf(void* buffer, int fixed) {
+    struct potProf_entry *ntry = buffer;
+    struct potProt_entry prt;
+    memset(&prt, 0, sizeof(prt));
+    prt.vrf = ntry->vrf;
+    memcpy(prt.rid, ntry->rid, sizeof(prt.rid));
+    struct potProt_entry *res = hasht_find(&potProt_table, &prt);
+    long missing = 0;
+    if (res != NULL) missing = res->missing;
+    fprintf(commandTx, "potprof_cnt %i %u %li %li %li %li %li %li 0\r\n", ntry->vrf, (unsigned int)ntry->profile, ntry->pass, ntry->fail, ntry->route, ntry->stale, ntry->algmis, missing);
+}
+
+// report the proof of transit counters to the controller
+void potReportCounters() {
+    hasht_walk(&potPort_table, &doStatRound_potPort, 0);
+    hasht_walk(&potProf_table, &doStatRound_potProf, 0);
+}
+
 void doStatRound_polka6(void* buffer, int fixed) {
     struct polkaIdx_entry *ntry = buffer;
     fprintf(commandTx, "mpolka_cnt %i %i %li %li\r\n", fixed, ntry->index, ntry->pack, ntry->byte);
@@ -3463,6 +3747,34 @@ void doConsoleCommand_policer(void* buffer, int fixed) {
 
 
 
+// proof of transit: algorithms validated per i/o shell (ADR-0006 section 3); a shell
+// is added here only in the pull request that adds its conformance and self-test
+// results, so sharing this engine does not validate a shell
+const char *potValidated[][2] = {
+    {"udp", "crc4ever-crc32c crc4ever-crc32c-rb"},
+};
+
+void potTokens(char *name, char *buf, int max) {
+    buf[0] = 0;
+    for (int i = 0; i < (int)(sizeof(potValidated) / sizeof(potValidated[0])); i++) {
+        if (strcmp(potValidated[i][0], name) != 0) continue;
+        snprintf(buf, max, " pot pot-v1 pot-verify pot-enforce");
+        char tmp[512];
+        strncpy(tmp, potValidated[i][1], sizeof(tmp) - 1);
+        tmp[sizeof(tmp) - 1] = 0;
+        char *save = NULL;
+        for (char *a = strtok_r(tmp, " ", &save); a != NULL; a = strtok_r(NULL, " ", &save)) {
+            int alg = -1;
+            if (strcmp(a, "crc4ever-crc32c") == 0) alg = 0x01;
+            if (strcmp(a, "crc4ever-crc32c-rb") == 0) alg = 0x02;
+            if ((alg < 0) || !potImplemented(alg)) continue;
+            int l = strlen(buf);
+            snprintf(&buf[l], max - l, " pot-%s", a);
+        }
+        return;
+    }
+}
+
 void doNegotiate(char*name) {
     setgid(1);
     setuid(1);
@@ -3471,14 +3783,16 @@ void doNegotiate(char*name) {
     commandTx = fdopen(commandSock, "w");
     if (commandTx == NULL) err("failed to open file");
     fprintf(commandTx, "platform p4emu/%s\r\n", name);
-    fprintf(commandTx, "capabilities %s%s\r\n",
+    char pot[512];
+    potTokens(name, pot, sizeof(pot));
+    fprintf(commandTx, "capabilities %s%s%s\r\n",
             "packout punting copp acl nat vlan bundle bridge pppoe hairpin gre l2tp l3tp tmux route mpls vpls evpn eompls gretap pppoetap l2tptap l3tptap tmuxtap ipiptap ipsectap vxlan etherip eoip sreth ipip pckoudp srv6 pbr qos flwspc mroute duplab bier amt nsh racl inspect sgt vrfysrc gtp loconn tcpmss ttlset pmtud mpolka polka pwhe mgre pppwhe",
 #ifdef HAVE_NOCRYPTO
-            ""
+            "",
 #else
-            " macsec ipsec openvpn wireguard"
+            " macsec ipsec openvpn wireguard",
 #endif
-           );
+            pot);
     for (int i = 0; i < dataPorts; i++) fprintf(commandTx, "portname %i %s\r\n", i, ifaceName[i]);
     fprintf(commandTx, "cpuport %i\r\n", cpuPort);
     fprintf(commandTx, "dynrange %i 1073741823\r\n", maxPorts);
@@ -3527,6 +3841,8 @@ void doStatLoop() {
         }
         hasht_walk(&bundle_table, &doStatRound_bundle, 0);
         hasht_walk(&vlanout_table, &doStatRound_vlan, 0);
+        // every second: the pot tables are small and the controller shows them as verdicts
+        potReportCounters();
         if ((round % 150) != 0) {
             fflush(commandTx);
             continue;

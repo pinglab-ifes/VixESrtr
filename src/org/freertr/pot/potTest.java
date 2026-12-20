@@ -614,6 +614,22 @@ public class potTest {
         String kp = potMsg.key(potMsg.tabPort, 3, 0, 0, 0, 0);
         long op = t.send(potMsg.tabPort, kp, false, 500);
         check("potport tracked by port", (t.ack(potMsg.parseState("potport " + op + " " + kp + " ok")) == potInstall.ackApplied) && t.installed(potMsg.tabPort, kp));
+        String kr = potMsg.key(potMsg.tabRoute4, 0, 1, 101, crc, 0);
+        long r1 = t.send(potMsg.tabRoute4, kr, "2.2.2.203 32", false, 600);
+        long r2 = t.send(potMsg.tabRoute4, kr, "2.2.2.204 32", false, 600);
+        long stale = t.cntStale;
+        check("potroute: two prefixes of one profile are two entries", (t.ack(potMsg.parseState("potroute4 " + r1 + " " + kr + " ok")) == potInstall.ackApplied)
+                && (t.ack(potMsg.parseState("potroute4 " + r2 + " " + kr + " fail table-full")) == potInstall.ackApplied) && (t.cntStale == stale));
+        check("potroute: each prefix keeps its own state", t.installed(potMsg.tabRoute4, kr, "2.2.2.203 32") && !t.installed(potMsg.tabRoute4, kr, "2.2.2.204 32")
+                && t.get(potMsg.tabRoute4, kr, "2.2.2.204 32").reason.equals("table-full") && !t.installed(potMsg.tabRoute4, kr));
+        long r3 = t.send(potMsg.tabRoute4, kr, "2.2.2.203 32", true, 610);
+        check("potroute: deleting one prefix leaves the other", (t.ack(potMsg.parseState("potroute4 " + r3 + " " + kr + " ok")) == potInstall.ackApplied)
+                && !t.installed(potMsg.tabRoute4, kr, "2.2.2.203 32") && (t.get(potMsg.tabRoute4, kr, "2.2.2.204 32").state == potInstall.stFailed));
+        long r4 = t.send(potMsg.tabRoute4, kr, "2.2.2.205 32", false, 620);
+        check("potroute: forgetting a prefix removes its entry only", (t.forget(potMsg.tabRoute4, 1, "2.2.2.205 32") == 1)
+                && (t.get(potMsg.tabRoute4, kr, "2.2.2.205 32") == null) && (t.get(potMsg.tabRoute4, kr, "2.2.2.204 32") != null)
+                && (t.forget(potMsg.tabRoute4, 2, "2.2.2.204 32") == 0));
+        check("potroute: an answer for a forgotten prefix is stale", t.ack(potMsg.parseState("potroute4 " + r4 + " " + kr + " ok")) == potInstall.ackStale);
         check("counters: ok, fail, stale, unknown, mismatch, no-ack all counted",
                 (t.cntOk > 0) && (t.cntFail > 0) && (t.cntStale > 0) && (t.cntUnknown > 0) && (t.cntMismatch > 0) && (t.cntNoAck > 0));
     }

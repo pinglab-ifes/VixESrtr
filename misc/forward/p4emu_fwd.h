@@ -1071,6 +1071,24 @@ void doFlood(struct packetContext *ctx, struct table_head *flood, int bufP, int 
         neigh_ntry.id = route_res->nexthop;                         \
         ethtyp = ETHERTYPE_POLKA;                                   \
         goto ethtyp_tx;                                             \
+    case 12:                                                        \
+        bufP -= 28 + route_res->potLen;                             \
+        bufD[bufP + 0] = 0;                                         \
+        bufD[bufP + 1] = ttl;                                       \
+        put16msb(bufD, bufP + 2, ethtyp);                           \
+        put32msb(bufD, bufP + 4, route_res->srv1);                  \
+        put32msb(bufD, bufP + 8, route_res->srv2);                  \
+        put32msb(bufD, bufP + 12, route_res->srv3);                 \
+        put32msb(bufD, bufP + 16, route_res->srv4);                 \
+        bufD[bufP + 20] = 0x10;                                     \
+        bufD[bufP + 21] = route_res->potAlg;                        \
+        bufD[bufP + 22] = route_res->potLen;                        \
+        bufD[bufP + 23] = route_res->potEpoch;                      \
+        put32msb(bufD, bufP + 24, route_res->potProf);              \
+        memcpy(&bufD[bufP + 28], route_res->potBody, route_res->potLen); \
+        neigh_ntry.id = route_res->nexthop;                         \
+        ethtyp = ETHERTYPE_POLKA_POT;                               \
+        goto ethtyp_tx;                                             \
     case 11:                                                        \
         doDropper;
 
@@ -1122,6 +1140,9 @@ void processDataPacket(struct packetContext *ctx, int bufS, int prt) {
     struct nsh_entry nsh_ntry;
     struct polkaPoly_entry polkaPoly_ntry;
     struct polkaIdx_entry polkaIdx_ntry;
+    struct potPort_entry potPort_ntry;
+    struct potProf_entry potProf_ntry;
+    struct potProt_entry potProt_ntry;
     struct mpls_entry mpls_ntry;
     struct port2vrf_entry port2vrf_ntry;
     struct vrf2rib_entry vrf2rib_ntry;
@@ -1144,6 +1165,9 @@ void processDataPacket(struct packetContext *ctx, int bufS, int prt) {
     struct mroute6_entry mroute6_ntry;
     struct polkaPoly_entry *polkaPoly_res;
     struct polkaIdx_entry *polkaIdx_res;
+    struct potPort_entry *potPort_res;
+    struct potProf_entry *potProf_res;
+    struct potProt_entry *potProt_res;
     struct nsh_entry *nsh_res;
     struct mpls_entry *mpls_res;
     struct port2vrf_entry *port2vrf_res;
@@ -2330,6 +2354,17 @@ bridgelayer3:
             crc16calc(tmp, polkaPoly_res->tab, bufD, bufP + 4, 14);
             tmp ^= get16msb(bufD, bufP + 18);
             if (tmp == 0) {
+                // plain polka ending here on a route a pot profile protects: the header was stripped
+                potProt_ntry.vrf = vrf2rib_ntry.vrf;
+                potProt_ntry.rid[0] = get32msb(bufD, bufP + 4);
+                potProt_ntry.rid[1] = get32msb(bufD, bufP + 8);
+                potProt_ntry.rid[2] = get32msb(bufD, bufP + 12);
+                potProt_ntry.rid[3] = get32msb(bufD, bufP + 16);
+                potProt_res = hasht_find(&potProt_table, &potProt_ntry);
+                if (potProt_res != NULL) {
+                    potProt_res->missing++;
+                    if (potProt_res->enforce > 0) doDropper;
+                }
                 ethtyp = get16msb(bufD, bufP + 2);
                 bufP += 20;
                 goto etyped_rx;
@@ -2375,6 +2410,87 @@ bridgelayer3:
         ethtyp = get16msb(bufD, bufP + 2);
         bufP += 20;
         goto etyped_rx;
+    case ETHERTYPE_POLKA_POT: { // polka with proof of transit, same order of checks as the java reference
+        if (port2vrf_res == NULL) doDropper;
+        potPort_ntry.port = prt;
+        potPort_res = hasht_find(&potPort_table, &potPort_ntry);
+        if (potPort_res == NULL) doPunting;
+        int potRem = bufS - bufP + preBuff;
+        if ((potRem < 28) || (bufD[bufP + 0] != 0) || (bufD[bufP + 20] != 0x10)) {
+            potPort_res->malformed++;
+            doDropper;
+        }
+        int potAlg = bufD[bufP + 21];
+        int potLen = potBodyLen(potAlg);
+        if (potLen < 0) {
+            potPort_res->unsupported++;
+            doDropper;
+        }
+        if ((bufD[bufP + 22] != potLen) || (get32msb(bufD, bufP + 24) == 0) || (potRem < (28 + potLen))) {
+            potPort_res->malformed++;
+            doDropper;
+        }
+        if ((potPort_res->algs & (1LL << (potAlg & 63))) == 0) {
+            potPort_res->unsupported++;
+            doDropper;
+        }
+        ttl = bufD[bufP + 1];
+        if ((ttl & 0xff) <= 1) {
+            potPort_res->ttl++;
+            doDropper;
+        }
+        ttl--;
+        bufD[bufP + 1] = ttl;
+        vrf2rib_ntry.vrf = port2vrf_res->vrf;
+        vrf2rib_res = hasht_find(&vrf2rib4_table, &vrf2rib_ntry);
+        if (vrf2rib_res == NULL) doDropper;
+        polkaPoly_ntry.port = prt;
+        polkaPoly_res = hasht_find(&polkaPoly_table, &polkaPoly_ntry);
+        if (polkaPoly_res == NULL) doDropper;
+        polkaPoly_res->pack++;
+        polkaPoly_res->byte += bufS;
+        crc16calc(tmp, polkaPoly_res->tab, bufD, bufP + 4, 14);
+        tmp ^= get16msb(bufD, bufP + 18);
+        if (tmp == 0) {
+            potProf_ntry.vrf = vrf2rib_ntry.vrf;
+            potProf_ntry.profile = get32msb(bufD, bufP + 24);
+            potProf_res = hasht_find(&potProf_table, &potProf_ntry);
+            if (potProf_res == NULL) {
+                potPort_res->unknown++;
+                doDropper;
+            }
+            int potBad = 1;
+            if (potAlg != potProf_res->alg) potProf_res->algmis++;
+            else if (bufD[bufP + 23] != potProf_res->epoch) potProf_res->stale++;
+            else if ((get32msb(bufD, bufP + 4) != potProf_res->rid[0]) || (get32msb(bufD, bufP + 8) != potProf_res->rid[1]) ||
+                     (get32msb(bufD, bufP + 12) != potProf_res->rid[2]) || (get32msb(bufD, bufP + 16) != potProf_res->rid[3])) potProf_res->route++;
+            else if (memcmp(&bufD[bufP + 28], potProf_res->verifier, potLen) != 0) potProf_res->fail++;
+            else {
+                potProf_res->pass++;
+                potBad = 0;
+            }
+            if ((potBad != 0) && (potProf_res->enforce != 0)) doDropper;
+            ethtyp = get16msb(bufD, bufP + 2);
+            bufP += 28 + potLen;
+            goto etyped_rx;
+        }
+        if (!potImplemented(potAlg)) {
+            potPort_res->unsupported++;
+            doDropper;
+        }
+        // put32msb is a macro that evaluates its value once per byte: compute the hop first
+        unsigned int potNew = potHop(get32msb(bufD, bufP + 28), polkaPoly_res->poly, tmp);
+        put32msb(bufD, bufP + 28, potNew);
+        polkaIdx_ntry.index = tmp;
+        int potIdx = table_find(&vrf2rib_res->plk, &polkaIdx_ntry);
+        if (potIdx < 0) doDropper;
+        polkaIdx_res = table_get(&vrf2rib_res->plk, potIdx);
+        polkaIdx_res->pack++;
+        polkaIdx_res->byte += bufS;
+        potPort_res->transit++;
+        neigh_ntry.id = polkaIdx_res->nexthop;
+        goto ethtyp_tx;
+    }
     case ETHERTYPE_NSH: // nsh
         if (port2vrf_res == NULL) doDropper;
         if (port2vrf_res->nsh == 0) doDropper;

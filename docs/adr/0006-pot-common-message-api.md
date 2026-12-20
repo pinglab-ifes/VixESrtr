@@ -66,7 +66,7 @@ static const char *potEngineAlgs = "crc4ever-crc32c crc4ever-crc32c-rb";
 const char *potShellValidated = "crc4ever-crc32c crc4ever-crc32c-rb";
 ```
 
-A shell joins its list only in a pull request that adds its conformance and self-test results, so validating `p4pcap` does not validate `p4dpdk`. Engine profiles that lack what an algorithm needs (crypto for the HMAC PathSec profile in `p4nocr` and `p4tiny`) leave it out of `potEngineAlgs` at compile time. XDP, BMv2 and Tofino keep their own lists in their own sources.
+A shell joins its list only in a pull request that adds its conformance and self-test results, so validating `p4pcap` does not validate `p4dpdk`. As implemented (#14), the lists sit in one table in `p4emu_msg.h`, `potValidated`, keyed by the name the shell passes to `doNegotiate` (`udp`, `pcap`, `dpdk`, ...), instead of a weak symbol per shell: the engine is also linked as a shared object, where a weak default is not reliably overridden. The rule is unchanged: a name that is not in the table announces nothing. Engine profiles that lack what an algorithm needs (crypto for the HMAC PathSec profile in `p4nocr` and `p4tiny`) leave it out of `potEngineAlgs` at compile time. XDP, BMv2 and Tofino keep their own lists in their own sources.
 
 ### 4. Enforcement and software fallback (decision A)
 
@@ -74,8 +74,9 @@ For each PoT route and dataplane, Java chooses one of three outcomes, never a fo
 
 1. **Offload** (`potroute`), when the dataplane is runtime ready for the algorithm and the profile is installed.
 2. **Software path**, when the dataplane is not ready or the profile is not installed, but the packet reaches the Java dataplane, which applies exactly the same verification and policy as an offloading dataplane. This is guaranteed because Java is the reference implementation checked by the golden and independent vectors. Cases:
-   - headend: the tunnel is not exported; Java encapsulates (the slice 3 guard, `p4lang-polkapot01`);
+   - headend: the tunnel route is not offloaded and its prefix is punted; Java encapsulates (`p4lang-polkapot03`);
    - egress and transit on a dataplane that does not handle 0x88B5: the dataplane punts it to Java, which verifies or updates it.
+   - as implemented (#14): the software path is a punt of the prefix (`myaddr`) in the dataplane, never the absence of a route: an absent route would let a less specific one forward the traffic as plain IP. The punt precedes a new `potroute`, follows a `fail` or no answer, and the engine applies it itself when it refuses a `potroute`.
 3. **Drop**, when the software path is not available: the punt path is rate limited or disabled, the packet cannot reach Java, or Java does not implement the algorithm. This holds under enforce and monitor alike, as a drop route or a dropped packet: monitor allows delivering a packet that was verified and failed, never one that was not verified at all.
 
 On the software path Java applies the profile exactly as it does today, including its policy: under enforce a failed check drops; under monitor it is counted and delivered; an unresolved profile path counts as `unresolved` and follows the policy.

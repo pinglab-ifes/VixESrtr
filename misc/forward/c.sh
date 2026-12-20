@@ -51,7 +51,7 @@ for fn in p4dpdk; do
   compileLib $fn "-I =/usr/include/dpdk/ -I =/usr/include/$UM-linux-$AB/dpdk" $MF
 done
 
-for fn in p4bench p4udp p4min; do
+for fn in p4bench p4udp p4min p4potvec; do
   compileWith $fn "p4full" "-lcrypto" ""
 done
 
