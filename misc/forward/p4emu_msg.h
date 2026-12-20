@@ -1310,6 +1310,7 @@ int doOneCommand(struct packetContext *ctx, unsigned char* buf) {
         if ((potDec(arg[2], 4294967295LL, &op) != 0) || (op < 1)) err = "bad-op";
         if ((err == NULL) && (inet_pton(ipv4 ? AF_INET : AF_INET6, arg[3], adr) != 1)) err = "bad-prefix";
         if ((err == NULL) && (potDec(arg[4], ipv4 ? 32 : 128, &mask) != 0)) err = "bad-prefix";
+        int pfxok = err == NULL;
         if ((err == NULL) && (potDec(arg[5], 4294967295LL, &hop) != 0)) err = "bad-nexthop";
         if (err == NULL) err = potKeyCheck(arg[7], arg[9], arg[10], arg[11], &vrf, &prof, &alg, &epoch);
         if ((err == NULL) && (potHex(arg[8], 16, rid) != 0)) err = "bad-routeid";
@@ -1317,7 +1318,35 @@ int doOneCommand(struct packetContext *ctx, unsigned char* buf) {
         if ((err == NULL) && (potHex(arg[13], potBodyLen(alg), body) != 0)) err = "bad-payload";
         if ((err == NULL) && (arg[14][0] != 0)) err = "bad-count";
         potState(arg[0], arg[2], arg[7], arg[9], arg[10], arg[11], err);
-        if (err != NULL) return 0;
+        if (err != NULL) {
+            // fail closed (ADR-0006 section 4): a rejected route must not leave its prefix to a
+            // less specific route, which would forward it as plain ip; an addition or change
+            // punts the prefix to the controller (the java software path), a deletion removes it
+            long long pvrf;
+            if ((pfxok == 0) || (potDec(arg[7], 4294967295LL, &pvrf) != 0)) return 0;
+            vrf2rib_ntry.vrf = pvrf;
+            if (ipv4) {
+                vrf2rib_res = vrf2rib_init4;
+                memset(&route4_ntry, 0, sizeof(route4_ntry));
+                route4_ntry.addr[0] = get32msb(adr, 0);
+                route4_ntry.mask = mask;
+                route4_ntry.command = 2;
+                if (del == 0) tree_del(&vrf2rib_res->rou, &route4_ntry);
+                else tree_add(&vrf2rib_res->rou, &route4_ntry);
+                return 0;
+            }
+            vrf2rib_res = vrf2rib_init6;
+            memset(&route6_ntry, 0, sizeof(route6_ntry));
+            route6_ntry.addr[0] = get32msb(adr, 0);
+            route6_ntry.addr[1] = get32msb(adr, 4);
+            route6_ntry.addr[2] = get32msb(adr, 8);
+            route6_ntry.addr[3] = get32msb(adr, 12);
+            route6_ntry.mask = mask;
+            route6_ntry.command = 2;
+            if (del == 0) tree_del(&vrf2rib_res->rou, &route6_ntry);
+            else tree_add(&vrf2rib_res->rou, &route6_ntry);
+            return 0;
+        }
         vrf2rib_ntry.vrf = vrf;
         if (ipv4) {
             vrf2rib_res = vrf2rib_init4;

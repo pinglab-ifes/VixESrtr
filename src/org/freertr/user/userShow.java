@@ -2485,6 +2485,15 @@ public class userShow {
                         lst.add(cfgAll.dmnP4lang.get(i).getPotAnswers());
                     }
                     rdr.putStrTab(lst);
+                    List<String> fbk = new ArrayList<String>();
+                    for (int i = 0; i < cfgAll.dmnP4lang.size(); i++) {
+                        cfgAll.dmnP4lang.get(i).getPotFallback(fbk);
+                    }
+                    lst = new userFormat("|", "fallback|server|outcome|operation|reason");
+                    for (int i = 0; i < fbk.size(); i++) {
+                        lst.add(fbk.get(i));
+                    }
+                    rdr.putStrTab(lst);
                     List<String> prt = new ArrayList<String>();
                     List<String> prf = new ArrayList<String>();
                     for (int i = 0; i < cfgAll.dmnP4lang.size(); i++) {

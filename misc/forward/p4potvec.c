@@ -121,6 +121,128 @@ extern void potReportCounters();
 extern unsigned int potCrc32c(unsigned char *buf, int len);
 extern unsigned int potHop(unsigned int prev, unsigned int node, int next);
 
+// one ip packet from port 0 to dst, returns where it went: the port, -1 if dropped
+// (ethertype at 12 tells whether the engine encapsulated it)
+int sendIp(struct packetContext *ctx, int ipv6, unsigned char *dst) {
+    unsigned char f[128];
+    memset(f, 0, sizeof(f));
+    f[5] = 1;
+    f[11] = 2;
+    int n;
+    if (ipv6) {
+        f[12] = 0x86;
+        f[13] = 0xdd;
+        f[14] = 0x60;
+        f[19] = 8;
+        f[20] = 17;
+        f[21] = 64;
+        f[22] = 0x12;
+        f[23] = 0x34;
+        f[37] = 9;
+        memcpy(&f[38], dst, 16);
+        n = 14 + 40 + 8;
+    } else {
+        f[12] = 0x08;
+        f[14] = 0x45;
+        f[17] = 28;
+        f[22] = 64;
+        f[23] = 17;
+        f[26] = 1;
+        f[27] = 1;
+        f[28] = 1;
+        f[29] = 9;
+        memcpy(&f[30], dst, 4);
+        unsigned int sum = 0;
+        for (int i = 14; i < 34; i += 2) sum += (f[i] << 8) | f[i + 1];
+        while (sum >> 16) sum = (sum & 0xffff) + (sum >> 16);
+        sum = ~sum & 0xffff;
+        f[24] = sum >> 8;
+        f[25] = sum & 0xff;
+        n = 14 + 20 + 8;
+    }
+    outN = 0;
+    punts = 10;
+    memcpy(&ctx->bufD[preBuff], f, n);
+    processDataPacket(ctx, n, 0);
+    if (outN < 1) return -1;
+    return outP[0];
+}
+
+// fail closed on a rejected potroute (ADR-0006 section 4): with a less specific route in place,
+// a prefix whose potroute the engine refused must go to the controller, never out as plain ip
+int fallbackChecks() {
+    int failed = 0;
+    for (int ipv6 = 0; ipv6 < 2; ipv6++) {
+        initTables();
+        struct packetContext ctx;
+        ctx.stat = ifaceStat[0];
+        initContext(&ctx);
+        FILE *ans = fmemopen(ansBuf, sizeof(ansBuf), "w");
+        commandTx = ans;
+        char *v = ipv6 ? "6" : "4";
+        unsigned char dst[16];
+        inet_pton(ipv6 ? AF_INET6 : AF_INET, ipv6 ? "4321::203" : "2.2.2.203", dst);
+        char *pfx = ipv6 ? "4321::203/128" : "2.2.2.203/32";
+        char *hop = ipv6 ? "101 1234::2" : "100 1.1.1.2";
+        char *rid = "00000000000000000000000080048000";
+        char line[512];
+        docmd(&ctx, "portvrf_add 0 1");
+        docmd(&ctx, "portvrf_add 1 1");
+        docmd(&ctx, "neigh4_add 100 1.1.1.2 00:00:00:00:00:02 1 00:00:00:00:00:01 1");
+        docmd(&ctx, "neigh6_add 101 1234::2 00:00:00:00:00:02 1 00:00:00:00:00:01 1");
+        // the less specific route a refused potroute must not fall back to
+        if (ipv6) docmd(&ctx, "route6_add 4321::/16 101 1234::2 1 1");
+        else docmd(&ctx, "route4_add 2.2.0.0/16 100 1.1.1.2 1 1");
+        struct {
+            char *name;
+            char *msg;
+            int expect; // 1 out on port 1 as plain ip, 2 out on port 1 encapsulated, 3 to the cpu
+        } step[] = {
+            {"covering route forwards plain ip", NULL, 1},
+            {"refused add (bad payload) punts", "potroute%s_add 11 %s %s 1 %s 101 01 0 static zz", 3},
+            {"accepted add encapsulates", "potroute%s_add 12 %s %s 1 %s 101 01 0 static 00000000", 2},
+            {"refused change (bad routeid) punts", "potroute%s_mod 13 %s %s 1 %s-x 101 01 0 static 00000000", 3},
+            {"accepted change encapsulates", "potroute%s_mod 14 %s %s 1 %s 101 01 0 static 00000000", 2},
+            {"refused change (unknown algorithm) punts", "potroute%s_mod 15 %s %s 1 %s 101 7f 0 static 00000000", 3},
+            {"withdrawal leaves the covering route", "potroute%s_del 16 %s %s 1 %s 101 01 0 static 00000000", 1},
+        };
+        for (int i = 0; i < (int)(sizeof(step) / sizeof(step[0])); i++) {
+            if (step[i].msg != NULL) {
+                snprintf(line, sizeof(line), step[i].msg, v, pfx, hop, rid);
+                docmd(&ctx, line);
+            }
+            int prt = sendIp(&ctx, ipv6, dst);
+            int got = 0;
+            if (prt == 1) got = ((outD[0][12] == 0x88) && (outD[0][13] == 0xb5)) ? 2 : 1;
+            if (prt == cpuPort) got = 3;
+            if (got == step[i].expect) printf("ok   fallback ipv%s: %s\n", v, step[i].name);
+            else {
+                failed++;
+                printf("FAIL fallback ipv%s: %s: expected %i, got %i (port %i)\n", v, step[i].name, step[i].expect, got, prt);
+            }
+        }
+        // a message too broken to name its prefix changes nothing
+        snprintf(line, sizeof(line), "potroute%s_add 17 not-an-address %s 1 %s 101 01 0 static 00000000", v, hop, rid);
+        docmd(&ctx, line);
+        if (sendIp(&ctx, ipv6, dst) == 1) printf("ok   fallback ipv%s: unparsable prefix changes nothing\n", v);
+        else {
+            failed++;
+            printf("FAIL fallback ipv%s: unparsable prefix changed the table\n", v);
+        }
+        fflush(ans);
+        int fails = 0;
+        for (char *q = ansBuf; (q = strstr(q, " fail ")) != NULL; q++) fails++;
+        if (fails == 4) printf("ok   fallback ipv%s: 4 refusals answered fail\n", v);
+        else {
+            failed++;
+            printf("FAIL fallback ipv%s: %i refusals answered fail, expected 4\n", v, fails);
+        }
+        fclose(ans);
+        commandTx = stdout;
+    }
+    return failed;
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     if (argc < 2) err("usage: <vector file>");
@@ -142,6 +264,8 @@ int main(int argc, char **argv) {
     printf("%s crc4ever hop(0, 0x10003, 3) = %08x, expected e7d5e38f\n", kat2 == 0xe7d5e38f ? "ok  " : "FAIL", kat2);
     if (kat1 != 0xe3069283) failed++;
     if (kat2 != 0xe7d5e38f) failed++;
+    int fbFailed = fallbackChecks();
+    failed += fbFailed;
     for (;;) {
         char *lin = NULL;
         size_t len = 0;
@@ -322,6 +446,7 @@ int main(int argc, char **argv) {
     }
     fclose(fil);
     commandTx = stdout;
+    printf("pot fallback: %s\n", fbFailed == 0 ? "ok" : "FAIL");
     printf("pot conformance: %i vectors, %i failed, %i skipped\n", total, failed, skipped);
     return (failed > 0) || (total < 1);
 }

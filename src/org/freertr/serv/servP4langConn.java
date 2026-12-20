@@ -184,6 +184,7 @@ public class servP4langConn implements Runnable {
         lower.potInst.reset();
         lower.potSent.clear();
         lower.potCounters.clear();
+        lower.potFallback.clear();
         lower.platform = null;
         lower.ifcRngBeg = -1;
         lower.ifcRngEnd = -2;
@@ -1208,6 +1209,7 @@ public class servP4langConn implements Runnable {
     private void doPot() {
         long now = bits.getTime();
         lower.potInst.expire(now, servP4lang.potTimeout);
+        potRouteFallback();
         if (!lower.potReady()) {
             return;
         }
@@ -1309,8 +1311,55 @@ public class servP4langConn implements Runnable {
         }
         String tab = "potroute" + afi;
         String key = potMsg.key(tab, 0, vrf, prof, alg, epoch);
+        if (act.equals("add")) {
+            // the prefix is punted until the dataplane accepts the potroute, which replaces the
+            // punt: no moment in which a less specific route could forward it as plain ip
+            lower.sendLine("myaddr" + afi + "_add " + a + " -1 " + vrf);
+        }
+        lower.potFallbackDel(afi, vrf, a);
         long op = lower.potInst.send(tab, key, a, act.equals("del"), bits.getTime());
         lower.sendLine(tab + "_" + act + " " + op + " " + a + " " + hop.id + " " + ntry.best.nextHop + " " + vrf + " " + potMsg.hex(rid) + " " + tail);
+    }
+
+    /**
+     * punt the prefix of a proof of transit route to the java software path
+     * (ADR-0006 section 4): it is not offloaded, or its potroute was refused or
+     * not answered; any potroute entry of the prefix is forgotten
+     */
+    private void potPunt(String afi, String act, String a, int vrf, long op, String reason) {
+        if (op == 0) {
+            lower.potInst.forget("potroute" + afi, vrf, a);
+        }
+        lower.potFallbackSet(afi, vrf, a, op, reason);
+        lower.sendLine("myaddr" + afi + "_" + act + " " + a + " -1 " + vrf);
+    }
+
+    /**
+     * a potroute refused or not answered: punt its prefix, once per operation
+     */
+    private void potRouteFallback() {
+        List<String[]> l = lower.potInst.list();
+        for (int i = 0; i < l.size(); i++) {
+            String[] r = l.get(i);
+            if (!r[0].startsWith("potroute")) {
+                continue;
+            }
+            boolean fail = r[2].equals(potInstall.state2string(potInstall.stFailed));
+            if (!fail && !r[2].equals(potInstall.state2string(potInstall.stNoAck))) {
+                continue;
+            }
+            String[] w = r[1].split(" ");
+            if (w.length < 5) {
+                continue;
+            }
+            String afi = r[0].substring(8);
+            int vrf = bits.str2num(w[0]);
+            String old[] = lower.potFallback.get(r[0] + " " + vrf + " " + w[4]);
+            if ((old != null) && old[0].equals(r[3])) {
+                continue;
+            }
+            potPunt(afi, "mod", w[4], vrf, bits.str2long(r[3]), fail ? "ack-fail " + r[4] : "no-ack");
+        }
     }
 
     private static void potNeed(TreeMap<String, String[]> need, String table, String key, String line) {
@@ -5295,6 +5344,10 @@ public class servP4langConn implements Runnable {
             } else {
                 a = "" + addrPrefix.ip2ip6(ntry.prefix);
             }
+            if (ntry.best.attribAs == servP4lang.potPunt) {
+                potPunt(afi, act, a, vrf, 0, "not-offloaded");
+                continue;
+            }
             if (ntry.best.iface != null) {
                 ipFwdIface ifc = (ipFwdIface) ntry.best.iface;
                 if (ifc.ifwTyp == tabRouteIface.ifaceType.nul) {
@@ -5390,6 +5443,11 @@ public class servP4langConn implements Runnable {
             } else {
                 a = "" + addrPrefix.ip2ip6(ntry.prefix);
             }
+            if (ntry.best.attribAs == servP4lang.potPunt) {
+                lower.potFallbackDel(afi, vrf, a);
+                lower.sendLine("myaddr" + afi + "_del " + a + " -1 " + vrf);
+                continue;
+            }
             if (ntry.best.nextHop == null) {
                 servP4langIfc fif = lower.findIfc(ntry.best.iface);
                 String sif = "-1";
@@ -5407,6 +5465,10 @@ public class servP4langConn implements Runnable {
                     sif = "" + fif.id;
                 }
                 lower.sendLine("myaddr" + afi + "_del " + a + " " + sif + " " + vrf);
+                continue;
+            }
+            if (ntry.best.attribAs == potHeader.type) {
+                potRoute(afi, "del", a, hop, ntry, vrf);
                 continue;
             }
             if (ntry.best.labelRem != null) {

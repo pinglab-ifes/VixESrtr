@@ -10,7 +10,7 @@ r3#
 r3#
 r3#show polka pot counters
 r3#show polka pot counters
-2026-12-20 19:50:14.253
+2026-12-20 21:12:47.161
  |~~~~~~~~~|~~~~~~|~~~~~~|~~~~~~~~~~~~~~~~|~~~~~~~~~~~~~|~~~~~~~~~~~~~~|~~~~~~~~~~~~|~~~~~~~~~~|~~~~~~~~~|
  | profile | pass | fail | route-mismatch | stale-epoch | alg-mismatch | unresolved | disabled | missing |
  |---------|------|------|----------------|-------------|--------------|------------|----------|---------|
@@ -29,13 +29,14 @@ r1#
 r1#
 r1#show polka pot install
 r1#show polka pot install
-2026-12-20 19:50:14.283
+2026-12-20 21:12:47.189
 entry;server;table;key;state;operation;reason
 potport:1:-:-:-;p4;potport;1:-:-:-;installed;1;-
 potroute4:1:101:01:0:2.2.2.203/32;p4;potroute4;1:101:01:0:2.2.2.203/32;installed;2;-
 potroute6:1:102:01:0:4321::203/128;p4;potroute6;1:102:01:0:4321::203/128;installed;3;-
 answers;ok;fail;no-ack;stale;unknown;mismatch;invalid
 p4;3;0;0;0;0;0;0
+fallback;server;outcome;operation;reason
 dpport;server;transit;ttl-expired;malformed;unsupported;unknown-profile
 port:1;p4;0;0;0;0;0
 dpprof;server;pass;fail;route-mismatch;stale-epoch;alg-mismatch;missing;disabled

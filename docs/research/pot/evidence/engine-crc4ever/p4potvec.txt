@@ -2,6 +2,26 @@ openssl version: OpenSSL 3.5.5 27 Jan 2026
 ok   crc-32c of 123456789 = e3069283, expected e3069283
 ok   crc4ever hop(0, 0x10003, 3) = e7d5e38f, expected e7d5e38f
 openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   fallback ipv4: covering route forwards plain ip
+ok   fallback ipv4: refused add (bad payload) punts
+ok   fallback ipv4: accepted add encapsulates
+ok   fallback ipv4: refused change (bad routeid) punts
+ok   fallback ipv4: accepted change encapsulates
+ok   fallback ipv4: refused change (unknown algorithm) punts
+ok   fallback ipv4: withdrawal leaves the covering route
+ok   fallback ipv4: unparsable prefix changes nothing
+ok   fallback ipv4: 4 refusals answered fail
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   fallback ipv6: covering route forwards plain ip
+ok   fallback ipv6: refused add (bad payload) punts
+ok   fallback ipv6: accepted add encapsulates
+ok   fallback ipv6: refused change (bad routeid) punts
+ok   fallback ipv6: accepted change encapsulates
+ok   fallback ipv6: refused change (unknown algorithm) punts
+ok   fallback ipv6: withdrawal leaves the covering route
+ok   fallback ipv6: unparsable prefix changes nothing
+ok   fallback ipv6: 4 refusals answered fail
+openssl version: OpenSSL 3.5.5 27 Jan 2026
 ok   v01-p1-headend
 openssl version: OpenSSL 3.5.5 27 Jan 2026
 ok   v01-p1-transit-n2 forward/transit
@@ -129,8 +149,8 @@ openssl version: OpenSSL 3.5.5 27 Jan 2026
 ok   plain-unprotected deliver/plain
 openssl version: OpenSSL 3.5.5 27 Jan 2026
 ok   plain-no-profile deliver/plain
+pot fallback: ok
 pot conformance: 62 vectors, 0 failed, 2 skipped
 Linux 7.0.0-30-generic x86_64
-gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
 Ubuntu clang version 21.1.8 (6ubuntu1)
 openjdk version "25.0.5.1" 2026-11-17

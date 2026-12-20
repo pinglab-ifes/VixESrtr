@@ -625,6 +625,11 @@ public class potTest {
         long r3 = t.send(potMsg.tabRoute4, kr, "2.2.2.203 32", true, 610);
         check("potroute: deleting one prefix leaves the other", (t.ack(potMsg.parseState("potroute4 " + r3 + " " + kr + " ok")) == potInstall.ackApplied)
                 && !t.installed(potMsg.tabRoute4, kr, "2.2.2.203 32") && (t.get(potMsg.tabRoute4, kr, "2.2.2.204 32").state == potInstall.stFailed));
+        long r4 = t.send(potMsg.tabRoute4, kr, "2.2.2.205 32", false, 620);
+        check("potroute: forgetting a prefix removes its entry only", (t.forget(potMsg.tabRoute4, 1, "2.2.2.205 32") == 1)
+                && (t.get(potMsg.tabRoute4, kr, "2.2.2.205 32") == null) && (t.get(potMsg.tabRoute4, kr, "2.2.2.204 32") != null)
+                && (t.forget(potMsg.tabRoute4, 2, "2.2.2.204 32") == 0));
+        check("potroute: an answer for a forgotten prefix is stale", t.ack(potMsg.parseState("potroute4 " + r4 + " " + kr + " ok")) == potInstall.ackStale);
         check("counters: ok, fail, stale, unknown, mismatch, no-ack all counted",
                 (t.cntOk > 0) && (t.cntFail > 0) && (t.cntStale > 0) && (t.cntUnknown > 0) && (t.cntMismatch > 0) && (t.cntNoAck > 0));
     }

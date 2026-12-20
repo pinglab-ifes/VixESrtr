@@ -232,7 +232,8 @@ public class potInstall {
             cntMismatch++;
             return ackMismatch;
         }
-        entry e = entries.get(opNames.get(st.op));
+        String n = opNames.get(st.op);
+        entry e = (n == null) ? null : entries.get(n);
         if ((e == null) || (e.op != st.op)) {
             cntStale++;
             return ackStale;
@@ -295,6 +296,32 @@ public class potInstall {
         opKeys.clear();
         opTimes.clear();
         opNames.clear();
+    }
+
+    /**
+     * forget the entries of a sub key in a vrf, the route left offload: an
+     * answer that still comes for them is stale
+     *
+     * @param table table
+     * @param vrf vrf, the first word of the key
+     * @param sub what tells the entries apart
+     * @return number of entries forgotten
+     */
+    public synchronized int forget(String table, int vrf, String sub) {
+        String[] ns = entries.keySet().toArray(new String[0]);
+        int n = 0;
+        for (int i = 0; i < ns.length; i++) {
+            entry e = entries.get(ns[i]);
+            if ((e.sub == null) || !e.sub.equals(sub)) {
+                continue;
+            }
+            if (!ns[i].startsWith(table + " " + vrf + " ")) {
+                continue;
+            }
+            entries.remove(ns[i]);
+            n++;
+        }
+        return n;
     }
 
     /**

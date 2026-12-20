@@ -74,8 +74,9 @@ For each PoT route and dataplane, Java chooses one of three outcomes, never a fo
 
 1. **Offload** (`potroute`), when the dataplane is runtime ready for the algorithm and the profile is installed.
 2. **Software path**, when the dataplane is not ready or the profile is not installed, but the packet reaches the Java dataplane, which applies exactly the same verification and policy as an offloading dataplane. This is guaranteed because Java is the reference implementation checked by the golden and independent vectors. Cases:
-   - headend: the tunnel is not exported; Java encapsulates (the slice 3 guard, `p4lang-polkapot01`);
+   - headend: the tunnel route is not offloaded and its prefix is punted; Java encapsulates (`p4lang-polkapot03`);
    - egress and transit on a dataplane that does not handle 0x88B5: the dataplane punts it to Java, which verifies or updates it.
+   - as implemented (#14): the software path is a punt of the prefix (`myaddr`) in the dataplane, never the absence of a route: an absent route would let a less specific one forward the traffic as plain IP. The punt precedes a new `potroute`, follows a `fail` or no answer, and the engine applies it itself when it refuses a `potroute`.
 3. **Drop**, when the software path is not available: the punt path is rate limited or disabled, the packet cannot reach Java, or Java does not implement the algorithm. This holds under enforce and monitor alike, as a drop route or a dropped packet: monitor allows delivering a packet that was verified and failed, never one that was not verified at all.
 
 On the software path Java applies the profile exactly as it does today, including its policy: under enforce a failed check drops; under monitor it is counted and delivered; an unresolved profile path counts as `unresolved` and follows the policy.

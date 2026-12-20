@@ -1208,6 +1208,20 @@ public class servP4lang extends servGeneric implements prtServS, servGenFwdr, if
     protected final TreeMap<String, String> potCounters = new TreeMap<String, String>();
 
     /**
+     * route attribute marking a proof of transit route that is not offloaded:
+     * it goes to the dataplane as a punt (myaddr), so the java software path
+     * keeps the proof and no less specific route forwards it as plain ip
+     * (ADR-0006 section 4); not an ethertype, so never a real attribute
+     */
+    public final static int potPunt = 0x188b5;
+
+    /**
+     * prefixes of proof of transit routes punted to the java software path:
+     * table vrf prefix to operation (0 when never offloaded) and reason
+     */
+    protected final TreeMap<String, String[]> potFallback = new TreeMap<String, String[]>();
+
+    /**
      * invalid potstate lines received
      */
     protected long potBadState;
@@ -1253,9 +1267,79 @@ public class servP4lang extends servGeneric implements prtServS, servGenFwdr, if
     }
 
     /**
+     * check if an interface is a polka tunnel with proof of transit
+     *
+     * @param ifc interface of a route
+     * @return true if it is
+     */
+    protected static boolean potTunnel(tabRouteIface ifc) {
+        if (ifc == null) {
+            return false;
+        }
+        for (int i = 0; i < cfgAll.ifaces.size(); i++) {
+            cfgIfc c = cfgAll.ifaces.get(i);
+            if ((c == null) || (c.tunPolka == null)) {
+                continue;
+            }
+            if ((c.fwdIf4 != ifc) && (c.fwdIf6 != ifc)) {
+                continue;
+            }
+            return c.tunPolka.potActive();
+        }
+        return false;
+    }
+
+    /**
+     * the punt route of a proof of transit route that is not offloaded
+     *
+     * @param rou route
+     * @return route marked potPunt
+     */
+    protected static tabRouteEntry<addrIP> potPuntRoute(tabRouteEntry<addrIP> rou) {
+        rou.best.attribAs = potPunt;
+        return rou;
+    }
+
+    /**
+     * record that a prefix went to the java software path
+     *
+     * @param afi 4 or 6
+     * @param vrf dataplane vrf
+     * @param pfx prefix as sent
+     * @param op operation of the potroute it replaces, 0 if none
+     * @param reason why
+     */
+    protected void potFallbackSet(String afi, int vrf, String pfx, long op, String reason) {
+        potFallback.put("potroute" + afi + " " + vrf + " " + pfx, new String[]{"" + op, reason});
+    }
+
+    /**
+     * forget a punted prefix
+     *
+     * @param afi 4 or 6
+     * @param vrf dataplane vrf
+     * @param pfx prefix as sent
+     */
+    protected void potFallbackDel(String afi, int vrf, String pfx) {
+        potFallback.remove("potroute" + afi + " " + vrf + " " + pfx);
+    }
+
+    /**
+     * get the punted proof of transit prefixes
+     *
+     * @param lst list to append to: entry, server, outcome, operation, reason
+     */
+    public void getPotFallback(List<String> lst) {
+        for (java.util.Map.Entry<String, String[]> m : potFallback.entrySet()) {
+            String[] v = m.getValue();
+            lst.add(m.getKey().replaceAll(" ", ":") + "|" + srvName + "|software|" + v[0] + "|" + v[1]);
+        }
+    }
+
+    /**
      * the route of a proof of transit tunnel for the dataplane: a potroute
-     * when the dataplane can encapsulate for the profile, otherwise not
-     * exported so the java dataplane keeps the tunnel; never a polroute
+     * when the dataplane can encapsulate for the profile, otherwise null and
+     * the caller punts it to the java dataplane; never a polroute
      *
      * @param tun tunnel
      * @param rou route
@@ -2368,6 +2452,10 @@ public class servP4lang extends servGeneric implements prtServS, servGenFwdr, if
         }
         servP4langIfc ifc = findIfc(rou.best.iface);
         if (ifc == null) {
+            if (potTunnel(rou.best.iface)) {
+                // a pot tunnel the dataplane does not know: punted, never left to a covering route
+                return potPuntRoute(rou);
+            }
             return rou;
         }
         if (ifc.ifc.type != tabRouteIface.ifaceType.tunnel) {
@@ -2397,8 +2485,13 @@ public class servP4lang extends servGeneric implements prtServS, servGenFwdr, if
                     return null;
                 }
                 if (ifc.ifc.tunPolka.potActive()) {
-                    // never offload a proof of transit tunnel as plain polka (ADR-0006 section 4)
-                    return potResultRoute(ifc.ifc.tunPolka, rou);
+                    // never offload a proof of transit tunnel as plain polka, and never leave it to
+                    // a less specific route: offloaded as potroute or punted (ADR-0006 section 4)
+                    tabRouteEntry<addrIP> res = potResultRoute(ifc.ifc.tunPolka, rou.copyBytes(tabRoute.addType.notyet));
+                    if (res != null) {
+                        return res;
+                    }
+                    return potPuntRoute(rou);
                 }
                 rou.best.attribAs = ifcPolka.type;
                 return ifc.ifc.tunPolka.getResultRoute(rou);

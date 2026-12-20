@@ -44,7 +44,7 @@ def parse_tables(lines):
             continue
         if set(cells[0]) <= set("~-_"):
             continue
-        if cells[0] in ("profile", "interface", "entry", "egress", "answers", "dpport", "dpprof"):
+        if cells[0] in ("profile", "interface", "entry", "egress", "answers", "dpport", "dpprof", "fallback"):
             cols = cells
             continue
         if cols is None or len(cells) != len(cols):
