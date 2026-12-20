@@ -66,6 +66,63 @@ public class cfgPotProf implements Comparable<cfgPotProf>, cfgGeneric {
     public int epoch;
 
     /**
+     * verified packets that passed
+     */
+    public long cntPass;
+
+    /**
+     * proof did not match
+     */
+    public long cntFail;
+
+    /**
+     * routeid differs from the profile path
+     */
+    public long cntRoute;
+
+    /**
+     * epoch differs
+     */
+    public long cntEpoch;
+
+    /**
+     * algorithm differs from the profile
+     */
+    public long cntMalformed;
+
+    /**
+     * path could not be resolved
+     */
+    public long cntUnresolved;
+
+    /**
+     * profile policy is off
+     */
+    public long cntDisabled;
+
+    /**
+     * plain polka packet for this profile's route
+     */
+    public long cntMissing;
+
+    /**
+     * expected routeid, valid after a successful refresh
+     */
+    public byte[] expRouteId;
+
+    /**
+     * expected proof, valid after a successful refresh
+     */
+    public int expProof;
+
+    /**
+     * reason the expected values are not valid, null if they are
+     */
+    public String expError = "not computed";
+
+    private long expTime;
+
+    /**
      * defaults text
      */
     public final static userFilter[] defaultF = {
@@ -108,8 +165,7 @@ public class cfgPotProf implements Comparable<cfgPotProf>, cfgGeneric {
         l.add(null, false, 1, new int[]{2}, "id", "profile id carried in the packet");
         l.add(null, false, 2, new int[]{-1}, "<num>", "id, 1 to 4294967295");
         l.add(null, false, 1, new int[]{2}, "algorithm", "proof of transit algorithm");
-        l.add(null, false, 2, new int[]{-1}, "crc4ever-crc32c", "crc4ever, initial proof 0");
-        l.add(null, false, 2, new int[]{-1}, "crc4ever-crc32c-rb", "crc4ever, initial proof bound to the route");
+        l.add(null, false, 2, new int[]{-1}, "<str>", "algorithm: crc4ever-crc32c, crc4ever-crc32c-rb");
         l.add(null, false, 1, new int[]{2}, "vrf", "vrf to resolve the path in");
         l.add(null, false, 2, new int[]{-1}, "<name:vrf>", "vrf name");
         l.add(null, false, 1, new int[]{2}, "path", "hops of the path, the last one is the egress");
@@ -271,11 +327,11 @@ public class cfgPotProf implements Comparable<cfgPotProf>, cfgGeneric {
     }
 
     /**
-     * find the node polynomials, from a polka interface of the vrf
+     * find a polka interface of the vrf: node polynomials and local index
      *
-     * @return polynomials, null if none
+     * @return interface, null if none
      */
-    public cryHashCrcPoly[] findCoeffs() {
+    public cfgIfc findPolkaIfc() {
         if (vrf == null) {
             return null;
         }
@@ -287,13 +343,60 @@ public class cfgPotProf implements Comparable<cfgPotProf>, cfgGeneric {
             if ((ifc.polkaPack == null) || (ifc.vrfFor != vrf)) {
                 continue;
             }
-            return ifc.polkaPack.coeffs;
+            return ifc;
         }
         return null;
     }
 
     /**
-     * resolve the path to node indexes, as clntPolka does
+     * find the node polynomials, from a polka interface of the vrf
+     *
+     * @return polynomials, null if none
+     */
+    public cryHashCrcPoly[] findCoeffs() {
+        cfgIfc ifc = findPolkaIfc();
+        if (ifc == null) {
+            return null;
+        }
+        return ifc.polkaPack.coeffs;
+    }
+
+    /**
+     * check if an address belongs to this node in the vrf
+     *
+     * @param adr address
+     * @return true if an interface of the vrf has it
+     */
+    public boolean isLocalAddr(addrIP adr) {
+        addrIP a = new addrIP();
+        for (int i = 0; i < cfgAll.ifaces.size(); i++) {
+            cfgIfc ifc = cfgAll.ifaces.get(i);
+            if (ifc == null) {
+                continue;
+            }
+            if (ifc.vrfFor != vrf) {
+                continue;
+            }
+            if (ifc.addr4 != null) {
+                a.fromIPv4addr(ifc.addr4);
+                if (a.compareTo(adr) == 0) {
+                    return true;
+                }
+            }
+            if (ifc.addr6 != null) {
+                a.fromIPv6addr(ifc.addr6);
+                if (a.compareTo(adr) == 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * resolve the path to node indexes, as clntPolka does; an address of this
+     * node, normally the last hop at the egress, has no segment routing index
+     * of its own, so it maps to the local polka node index
      *
      * @param ids where to put the indexes
      * @return null on success, the reason otherwise
@@ -307,6 +410,14 @@ public class cfgPotProf implements Comparable<cfgPotProf>, cfgGeneric {
         }
         for (int i = 0; i < path.size(); i++) {
             addrIP adr = path.get(i);
+            if (isLocalAddr(adr)) {
+                cfgIfc ifc = findPolkaIfc();
+                if (ifc == null) {
+                    return "no polka interface in vrf";
+                }
+                ids.add(ifc.polkaPack.localId);
+                continue;
+            }
             ipFwd fwd = adr.isIPv4() ? vrf.fwd4 : vrf.fwd6;
             tabRouteEntry<addrIP> ntry = fwd.actualU.route(adr);
             if (ntry == null) {
@@ -321,6 +432,72 @@ public class cfgPotProf implements Comparable<cfgPotProf>, cfgGeneric {
     }
 
     /**
+     * compute the expected routeid and proof
+     *
+     * @param ids where to put the resolved indexes
+     * @param rid where to put the routeid, at index 0
+     * @param ref where to put the expected proof, at index 0
+     * @return null on success, the reason otherwise
+     */
+    private String compute(List<Integer> ids, byte[][] rid, int[] ref) {
+        String err = resolve(ids);
+        if (err != null) {
+            return err;
+        }
+        cryHashCrcPoly[] coeffs = findCoeffs();
+        if (coeffs == null) {
+            return "no polka interface in vrf";
+        }
+        int[] idl = new int[ids.size()];
+        for (int i = 0; i < idl.length; i++) {
+            idl[i] = ids.get(i);
+            if (idl[i] >= coeffs.length) {
+                return "index " + idl[i] + " has no polynomial";
+            }
+        }
+        try {
+            rid[0] = ifcPolka.encodeRouteIdUni(coeffs, idl);
+        } catch (Exception e) {
+            return "routeid does not fit 128 bits";
+        }
+        if (id == 0) {
+            return "no id";
+        }
+        ref[0] = potCrc4ever.reference(coeffs, potCrc4ever.seed(algorithm, id, rid[0]), idl);
+        return null;
+    }
+
+    /**
+     * refresh the expected values, at most once per second
+     *
+     * @return true if valid
+     */
+    public synchronized boolean refresh() {
+        long tim = bits.getTime();
+        if ((tim - expTime) < 1000) {
+            return expError == null;
+        }
+        expTime = tim;
+        byte[][] rid = new byte[1][];
+        int[] ref = new int[1];
+        expError = compute(new ArrayList<Integer>(), rid, ref);
+        expRouteId = rid[0];
+        expProof = ref[0];
+        return expError == null;
+    }
+
+    /**
+     * get the counters as one show row
+     *
+     * @return name, pass, fail, route mismatch, stale epoch, algorithm
+     * mismatch, unresolved, disabled, missing
+     */
+    public String getShowCounters() {
+        return name + "|" + cntPass + "|" + cntFail + "|" + cntRoute + "|" + cntEpoch + "|" + cntMalformed + "|"
+                + cntUnresolved + "|" + cntDisabled + "|" + cntMissing;
+    }
+
+    /**
      * get the show line
      *
      * @return name, id, algorithm, policy, epoch, vrf, path, indexes, routeid,
@@ -331,37 +508,18 @@ public class cfgPotProf implements Comparable<cfgPotProf>, cfgGeneric {
                 + potCapability.policy2string(policy) + "|" + epoch + "|" + (vrf == null ? "-" : vrf.name) + "|"
                 + (path.size() < 1 ? "-" : getPathText()) + "|";
         List<Integer> lst = new ArrayList<Integer>();
-        String err = resolve(lst);
-        if (err != null) {
-            return beg + "-|-|" + err;
-        }
-        int[] ids = new int[lst.size()];
+        byte[][] rid = new byte[1][];
+        int[] ref = new int[1];
+        String err = compute(lst, rid, ref);
         String idt = "";
-        for (int i = 0; i < ids.length; i++) {
-            ids[i] = lst.get(i);
-            idt += " " + ids[i];
+        for (int i = 0; i < lst.size(); i++) {
+            idt += " " + lst.get(i);
         }
-        beg += idt.trim() + "|";
-        cryHashCrcPoly[] coeffs = findCoeffs();
-        if (coeffs == null) {
-            return beg + "-|no polka interface in vrf";
+        beg += (idt.length() < 1 ? "-" : idt.trim()) + "|" + (rid[0] == null ? "-" : bits.toHex(rid[0])) + "|";
+        if (err != null) {
+            return beg + err;
         }
-        for (int i = 0; i < ids.length; i++) {
-            if (ids[i] >= coeffs.length) {
-                return beg + "-|index " + ids[i] + " has no polynomial";
-            }
-        }
-        byte[] rid;
-        try {
-            rid = ifcPolka.encodeRouteIdUni(coeffs, ids);
-        } catch (Exception e) {
-            return beg + "-|routeid does not fit 128 bits";
-        }
-        if (id == 0) {
-            return beg + bits.toHex(rid) + "|no id";
-        }
-        int ref = potCrc4ever.reference(coeffs, potCrc4ever.seed(algorithm, id, rid), ids);
-        return beg + bits.toHex(rid) + "|" + String.format("%08x", ref);
+        return beg + String.format("%08x", ref[0]);
     }
 
 }

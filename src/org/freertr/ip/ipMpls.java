@@ -10,8 +10,10 @@ import org.freertr.ifc.ifcEther;
 import org.freertr.ifc.ifcNshFwd;
 import org.freertr.ifc.ifcNull;
 import org.freertr.ifc.ifcPolka;
+import org.freertr.ifc.ifcPolkaPot;
 import org.freertr.ifc.ifcUp;
 import org.freertr.pack.packHolder;
+import org.freertr.pot.potVerify;
 import org.freertr.rtr.rtrNshIface;
 import org.freertr.tab.tabAceslstN;
 import org.freertr.tab.tabIndex;
@@ -818,6 +820,78 @@ public class ipMpls implements ifcUp {
     }
 
     /**
+     * deliver a polka packet that ends here, shared by polka and proof of
+     * transit
+     *
+     * @param fwd4 ipv4 forwarder
+     * @param fwd6 ipv6 forwarder
+     * @param fwdE ethtyp forwarder
+     * @param fwdM mpls forwarder
+     * @param pck packet, headers already removed
+     */
+    public static void deliverPolkaLocal(ipFwd fwd4, ipFwd fwd6, ifcEthTyp fwdE, ipMpls fwdM, packHolder pck) {
+        pck.ETHtype = pck.IPprt;
+        ipFwd fwd;
+        switch (pck.IPprt) {
+            case ipIfc4.type:
+                fwd = fwd4;
+                break;
+            case ipIfc6.type:
+                fwd = fwd6;
+                break;
+            case ipMpls.typeU:
+                gotMplsPack(fwd4, fwd6, fwdE, fwdM, pck);
+                return;
+            default:
+                return;
+        }
+        beginMPLSfields(pck, false);
+        if (fwd.mplsPropTtl) {
+            pck.MPLSttl = pck.NSHttl;
+        }
+        fwd.mplsRxPack(fwd4, fwd6, fwdE, fwdM, fwd.commonLabel, pck);
+    }
+
+    /**
+     * do one proof of transit packet
+     *
+     * @param fwdT proof of transit forwarder
+     * @param fwd4 ipv4 forwarder
+     * @param fwd6 ipv6 forwarder
+     * @param fwdE ethtyp forwarder
+     * @param fwdM mpls forwarder
+     * @param pck packet, headers already parsed
+     */
+    public static void gotPolkaPotPack(ifcPolkaPot fwdT, ipFwd fwd4, ipFwd fwd6, ifcEthTyp fwdE, ipMpls fwdM, packHolder pck) {
+        int id = fwdT.polka.decodeRouteId(pck);
+        if (debugger.ifcPolkaEvnt) {
+            logger.debug("pot fwd to=" + id + " at=" + fwdT.polka.localId + " profile=" + Integer.toUnsignedString(pck.POTprof) + " route=" + bits.byteDump(pck.NSHmdv, 0, -1));
+        }
+        pck.NSHttl--;
+        if (pck.NSHttl < 1) {
+            fwdT.cntTtl++;
+            return;
+        }
+        if (id == 0) {
+            if (!potVerify.verify(pck, fwdT)) {
+                return;
+            }
+            deliverPolkaLocal(fwd4, fwd6, fwdE, fwdM, pck);
+            return;
+        }
+        if (fwdT.update(pck, id)) {
+            return;
+        }
+        tabRouteEntry<addrIP> ntry = findPolkaNexthop(fwd4, fwd6, id, pck);
+        if (ntry == null) {
+            return;
+        }
+        fwdT.cntTransit++;
+        ipFwdIface ifc = (ipFwdIface) ntry.best.iface;
+        ifc.lower.sendPolkaPot(pck, ntry.best.nextHop);
+    }
+
+    /**
      * do one polka packet
      *
      * @param fwdP polka forwarder
@@ -838,26 +912,10 @@ public class ipMpls implements ifcUp {
         }
         if (pck.NSHmdt == 0) {
             if (id == 0) {
-                pck.ETHtype = pck.IPprt;
-                ipFwd fwd;
-                switch (pck.IPprt) {
-                    case ipIfc4.type:
-                        fwd = fwd4;
-                        break;
-                    case ipIfc6.type:
-                        fwd = fwd6;
-                        break;
-                    case ipMpls.typeU:
-                        gotMplsPack(fwd4, fwd6, fwdE, fwdM, pck);
-                        return;
-                    default:
-                        return;
+                if (potVerify.missing(pck)) {
+                    return;
                 }
-                beginMPLSfields(pck, false);
-                if (fwd.mplsPropTtl) {
-                    pck.MPLSttl = pck.NSHttl;
-                }
-                fwd.mplsRxPack(fwd4, fwd6, fwdE, fwdM, fwd.commonLabel, pck);
+                deliverPolkaLocal(fwd4, fwd6, fwdE, fwdM, pck);
                 return;
             }
             tabRouteEntry<addrIP> ntry = findPolkaNexthop(fwd4, fwd6, id, pck);

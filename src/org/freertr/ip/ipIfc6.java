@@ -11,6 +11,7 @@ import org.freertr.ifc.ifcNull;
 import org.freertr.ifc.ifcPolka;
 import org.freertr.ifc.ifcUp;
 import org.freertr.pack.packHolder;
+import org.freertr.pot.potHeader;
 import org.freertr.tab.tabRateLimit;
 import org.freertr.user.userFormat;
 import org.freertr.util.bits;
@@ -406,6 +407,22 @@ public class ipIfc6 implements ipIfc, ifcUp {
         }
         ifcPolka.createPolkaHeader(pck);
         if (createETHheader(pck, nexthop, ifcPolka.type)) {
+            cntr.drop(pck, counter.reasons.notInTab);
+            return;
+        }
+        polka.send2eth(pck);
+    }
+
+    public void sendPolkaPot(packHolder pck, addrIP nexthop) {
+        if (polka == null) {
+            logger.info("protocol not enabled on " + lower);
+            return;
+        }
+        if (potHeader.createHeader(pck)) {
+            cntr.drop(pck, counter.reasons.badHdr);
+            return;
+        }
+        if (createETHheader(pck, nexthop, potHeader.type)) {
             cntr.drop(pck, counter.reasons.notInTab);
             return;
         }

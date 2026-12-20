@@ -2172,6 +2172,10 @@ public class servP4lang extends servGeneric implements prtServS, servGenFwdr, if
                 if (ifc.ifc.tunPolka == null) {
                     return null;
                 }
+                if (ifc.ifc.tunPolka.potActive()) {
+                    // never offload a proof of transit tunnel as plain polka, the export rule comes with #14
+                    return null;
+                }
                 rou.best.attribAs = ifcPolka.type;
                 return ifc.ifc.tunPolka.getResultRoute(rou);
             case mpolka:

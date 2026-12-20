@@ -94,6 +94,7 @@ import org.freertr.ifc.ifcP2pOEclnt;
 import org.freertr.ifc.ifcP2pOErely;
 import org.freertr.ifc.ifcP2pOEserv;
 import org.freertr.ifc.ifcPolka;
+import org.freertr.ifc.ifcPolkaPot;
 import org.freertr.ifc.ifcPpp;
 import org.freertr.ifc.ifcPtp;
 import org.freertr.ifc.ifcQinq1;
@@ -132,6 +133,8 @@ import org.freertr.pack.packEapOL;
 import org.freertr.pack.packLdpPwe;
 import org.freertr.pack.packPppOE;
 import org.freertr.pack.packPtp;
+import org.freertr.pot.potCapability;
+import org.freertr.pot.potHeader;
 import org.freertr.prt.prt4to6;
 import org.freertr.prt.prt6to4;
 import org.freertr.prt.prtAplusP;
@@ -651,6 +654,11 @@ public class cfgIfc implements Comparable<cfgIfc>, cfgGeneric {
      * send checksum in packets
      */
     public boolean tunSum = false;
+
+    /**
+     * proof of transit profile of a polka tunnel
+     */
+    public cfgPotProf tunPotProf;
 
     /**
      * send sequence number in packets
@@ -1263,6 +1271,16 @@ public class cfgIfc implements Comparable<cfgIfc>, cfgGeneric {
     public ifcPolka polkaPack;
 
     /**
+     * proof of transit algorithms accepted, null if disabled
+     */
+    public int[] polkaPotAlgs;
+
+    /**
+     * proof of transit packet processing
+     */
+    public ifcPolkaPot polkaPotPack;
+
+    /**
      * mpls ldp ipv4 discovery
      */
     public rtrLdpIface mplsLdp4;
@@ -1637,6 +1655,7 @@ public class cfgIfc implements Comparable<cfgIfc>, cfgGeneric {
         new userFilter("interface .*", cmds.tabulator + cmds.negated + cmds.tabulator + "nsh enable", null),
         new userFilter("interface .*", cmds.tabulator + cmds.negated + cmds.tabulator + "nsh xconnect", null),
         new userFilter("interface .*", cmds.tabulator + cmds.negated + cmds.tabulator + "polka enable", null),
+        new userFilter("interface .*", cmds.tabulator + cmds.negated + cmds.tabulator + "polka pot", null),
         // mpls
         new userFilter("interface .*", cmds.tabulator + cmds.negated + cmds.tabulator + "mpls enable", null),
         new userFilter("interface .*", cmds.tabulator + cmds.negated + cmds.tabulator + "mpls access-group-in", null),
@@ -2188,6 +2207,7 @@ public class cfgIfc implements Comparable<cfgIfc>, cfgGeneric {
         // tunnel
         new userFilter("interface .*", cmds.tabulator + cmds.negated + cmds.tabulator + "tunnel sequence-datagrams", null),
         new userFilter("interface .*", cmds.tabulator + cmds.negated + cmds.tabulator + "tunnel checksum", null),
+        new userFilter("interface .*", cmds.tabulator + cmds.negated + cmds.tabulator + "tunnel pot-profile", null),
         new userFilter("interface .*", cmds.tabulator + cmds.negated + cmds.tabulator + "tunnel shutdown", null),
         new userFilter("interface .*", cmds.tabulator + "tunnel key 0", null),
         new userFilter("interface .*", cmds.tabulator + "tunnel flow -1", null),
@@ -4495,6 +4515,7 @@ public class cfgIfc implements Comparable<cfgIfc>, cfgGeneric {
         tunKey = 0;
         tunKey2 = 0;
         tunSum = false;
+        tunPotProf = null;
         tunSeq = false;
         tunPriS = 7;
         tunPriH = 7;
@@ -5014,6 +5035,7 @@ public class cfgIfc implements Comparable<cfgIfc>, cfgGeneric {
                 tunFQDN = tunPolka.getTargets();
                 tunPolka.ttl = tunTTL;
                 tunPolka.verify = tunSum;
+                tunPolka.potProf = tunPotProf;
                 tunPolka.setUpper(ethtyp);
                 tunPolka.workStart();
                 lower = tunPolka;
@@ -5882,6 +5904,36 @@ public class cfgIfc implements Comparable<cfgIfc>, cfgGeneric {
             polkaPack.fwd6 = vrfFor.fwd6;
             polkaPack.fwdM = mplsPack;
         }
+        if ((polkaPotPack != null) && (vrfFor != null)) {
+            polkaPotPack.fwd4 = vrfFor.fwd4;
+            polkaPotPack.fwd6 = vrfFor.fwd6;
+            polkaPotPack.fwdM = mplsPack;
+        }
+    }
+
+    /**
+     * setup interface proof of transit packet, follows the polka handler
+     */
+    public synchronized void setup2polkaPot() {
+        clear2polkaPot();
+        if ((polkaPack == null) || (polkaPotAlgs == null)) {
+            return;
+        }
+        polkaPotPack = new ifcPolkaPot(ethtyp, polkaPack, polkaPotAlgs);
+        ethtyp.addET(potHeader.type, "polkapot", polkaPotPack);
+        ethtyp.updateET(potHeader.type, polkaPotPack);
+        update2polka();
+    }
+
+    /**
+     * clear interface proof of transit packet
+     */
+    public synchronized void clear2polkaPot() {
+        if (polkaPotPack == null) {
+            return;
+        }
+        polkaPotPack = null;
+        ethtyp.delET(potHeader.type);
     }
 
     /**
@@ -5900,12 +5952,14 @@ public class cfgIfc implements Comparable<cfgIfc>, cfgGeneric {
         ethtyp.addET(ifcPolka.type, "polka", polkaPack);
         ethtyp.updateET(ifcPolka.type, polkaPack);
         update2polka();
+        setup2polkaPot();
     }
 
     /**
      * clear interface polka packet
      */
     public synchronized void clear2polka() {
+        clear2polkaPot();
         polkaPack = null;
         ethtyp.delET(ifcPolka.type);
         update2polka();
@@ -6754,6 +6808,7 @@ public class cfgIfc implements Comparable<cfgIfc>, cfgGeneric {
                 }
                 cmds.cfgLine(l, !tunSeq, cmds.tabulator, "tunnel sequence-datagrams", "");
                 cmds.cfgLine(l, !tunSum, cmds.tabulator, "tunnel checksum", "");
+                cmds.cfgLine(l, tunPotProf == null, cmds.tabulator, "tunnel pot-profile", (tunPotProf == null) ? "" : tunPotProf.name);
                 cmds.cfgLine(l, !tunShut, cmds.tabulator, "tunnel shutdown", "");
                 s = "";
                 if (tunKey2 != 0) {
@@ -7043,6 +7098,13 @@ public class cfgIfc implements Comparable<cfgIfc>, cfgGeneric {
             a = polkaPack.localId + " " + polkaPack.crcBase + " " + polkaPack.crcMax;
         }
         cmds.cfgLine(l, polkaPack == null, cmds.tabulator, "polka enable", a);
+        a = "";
+        if (polkaPotAlgs != null) {
+            for (int i = 0; i < polkaPotAlgs.length; i++) {
+                a += " " + potCapability.algName(polkaPotAlgs[i]);
+            }
+        }
+        cmds.cfgLine(l, polkaPotAlgs == null, cmds.tabulator, "polka pot", a.trim());
         cmds.cfgLine(l, mplsPack == null, cmds.tabulator, "mpls enable", "");
         if (mplsPack != null) {
             switch (mplsPack.ethtyp) {
@@ -7562,6 +7624,8 @@ public class cfgIfc implements Comparable<cfgIfc>, cfgGeneric {
         l.add(null, false, 3, new int[]{4, -1}, "<num>", "value of key field");
         l.add(null, false, 4, new int[]{-1}, "<num>", "value of local key field");
         l.add(null, false, 2, new int[]{-1}, "checksum", "enable checksumming of packets");
+        l.add(null, false, 2, new int[]{3}, "pot-profile", "proof of transit profile of a polka tunnel");
+        l.add(null, false, 3, new int[]{-1}, "<name:ptp>", "name of profile");
         l.add(null, false, 2, new int[]{-1}, "shutdown", "shutdown tunnel protocol");
         l.add(null, false, 2, new int[]{-1}, "sequence-datagrams", "drop datagrams arriving out of order");
         l.add(null, false, 2, new int[]{3}, "protection", "set ipsec profile to use");
@@ -7631,6 +7695,8 @@ public class cfgIfc implements Comparable<cfgIfc>, cfgGeneric {
         l.add(null, false, 3, new int[]{4}, "<num>", "local node id");
         l.add(null, false, 4, new int[]{5}, "<num>", "coefficient base");
         l.add(null, false, 5, new int[]{-1}, "<num>", "number of coefficients");
+        l.add(null, false, 2, new int[]{3}, "pot", "accept proof of transit packets");
+        l.add(null, false, 3, new int[]{3, -1}, "<str>", "algorithm: crc4ever-crc32c, crc4ever-crc32c-rb");
         l.add(null, false, 1, new int[]{2}, "mpls", "multiprotocol label switching config commands");
         l.add(null, false, 2, new int[]{-1}, "enable", "enable/disable packet processing");
         l.add(null, true, 2, new int[]{3}, "ethertype", "specify ethertype to use");
@@ -10085,6 +10151,20 @@ public class cfgIfc implements Comparable<cfgIfc>, cfgGeneric {
             setup2tunnel();
             return;
         }
+        if (a.equals("pot-profile")) {
+            if (tunMode != tunnelType.polka) {
+                cmd.error("only for tunnel mode polka");
+                return;
+            }
+            cfgPotProf prf = cfgAll.potProfFind(cmd.word(), false);
+            if (prf == null) {
+                cmd.error("no such profile");
+                return;
+            }
+            tunPotProf = prf;
+            setup2tunnel();
+            return;
+        }
         if (a.equals("key")) {
             tunKey = bits.str2num(cmd.word());
             tunKey2 = bits.str2num(cmd.word());
@@ -10211,6 +10291,11 @@ public class cfgIfc implements Comparable<cfgIfc>, cfgGeneric {
         }
         if (a.equals("checksum")) {
             tunSum = false;
+            setup2tunnel();
+            return;
+        }
+        if (a.equals("pot-profile")) {
+            tunPotProf = null;
             setup2tunnel();
             return;
         }
@@ -11072,6 +11157,38 @@ public class cfgIfc implements Comparable<cfgIfc>, cfgGeneric {
             setup2polka(i, o, bits.str2num(cmd.word()));
             return;
         }
+        if (s.equals("pot")) {
+            List<Integer> lst = new ArrayList<Integer>();
+            for (;;) {
+                s = cmd.word();
+                if (s.length() < 1) {
+                    break;
+                }
+                int alg = potCapability.algByName(s);
+                if (alg < 0) {
+                    cmd.error("unknown algorithm " + s);
+                    return;
+                }
+                if (!cfgPotProf.isImplemented(alg)) {
+                    cmd.error("algorithm " + s + " not implemented yet");
+                    return;
+                }
+                if (!lst.contains(alg)) {
+                    lst.add(alg);
+                }
+            }
+            if (lst.size() < 1) {
+                cmd.error("no algorithm given");
+                return;
+            }
+            int[] algs = new int[lst.size()];
+            for (int i = 0; i < algs.length; i++) {
+                algs[i] = lst.get(i);
+            }
+            polkaPotAlgs = algs;
+            setup2polkaPot();
+            return;
+        }
         cmd.badCmd();
     }
 
@@ -11079,6 +11196,11 @@ public class cfgIfc implements Comparable<cfgIfc>, cfgGeneric {
         String s = cmd.word();
         if (s.equals("enable")) {
             clear2polka();
+            return;
+        }
+        if (s.equals("pot")) {
+            polkaPotAlgs = null;
+            clear2polkaPot();
             return;
         }
         cmd.badCmd();
