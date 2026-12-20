@@ -12,3 +12,4 @@ Each record has: Status (proposed, accepted, superseded), Date, Context, Decisio
 | [0004](0004-pot-mpolka-out-of-scope.md) | PoT out of scope for mPolKA | accepted |
 | [0005](0005-pot-profile-cli.md) | Named PoT profile object and CLI shape | accepted |
 | [0006](0006-pot-common-message-api.md) | Proof of transit in the Common Message API | accepted |
+| [0007](0007-pot-egress-enforceability.md) | How a headend learns that a remote egress enforces a PoT profile | proposed |
