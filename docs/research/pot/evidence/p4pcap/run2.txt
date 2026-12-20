@@ -1,0 +1,17 @@
+ok   p4lang-polkapot01: 29 checks, 0 failed
+ok   p4lang-polkapot02: 47 checks, 0 failed
+ok   p4lang-polkapot03: 34 checks, 0 failed
+pot counters: 3 tests, 0 failed
+ * ../cfg/p4lang-rout180.tst;success
+ * ../cfg/p4lang-rout181.tst;success
+ * ../cfg/p4lang-rout182.tst;success
+ * ../cfg/p4lang-rout183.tst;success
+ * ../cfg/p4lang-rout184.tst;success
+ * ../cfg/p4lang-rout185.tst;success
+ - summary: 2026-12-20 23:15:41, took 00:02:52, with 1 workers, on 6 cases, 0 failed, 0 traces, 0 retries
+ * ../cfg/p4lang-polkapot01.tst;success
+ * ../cfg/p4lang-polkapot02.tst;success
+ * ../cfg/p4lang-polkapot03.tst;success
+ - summary: 2026-12-20 23:17:10, took 00:01:26, with 1 workers, on 3 cases, 0 failed, 0 traces, 0 retries
+
+[exited with code 0]
