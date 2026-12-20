@@ -7,6 +7,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import org.freertr.addr.addrIP;
 import org.freertr.addr.addrMac;
+import org.freertr.clnt.clntPolka;
 import org.freertr.cfg.cfgAceslst;
 import org.freertr.cfg.cfgAll;
 import org.freertr.cfg.cfgBndl;
@@ -33,7 +34,9 @@ import org.freertr.ip.ipMpls;
 import org.freertr.pack.packHolder;
 import org.freertr.pipe.pipeLine;
 import org.freertr.pipe.pipeSide;
+import org.freertr.pot.potAlgorithm;
 import org.freertr.pot.potCapability;
+import org.freertr.pot.potHeader;
 import org.freertr.pot.potInstall;
 import org.freertr.pot.potMsg;
 import org.freertr.prt.prtGenConn;
@@ -1229,6 +1232,68 @@ public class servP4lang extends servGeneric implements prtServS, servGenFwdr, if
     }
 
     /**
+     * check if the dataplane may encapsulate for a profile at the headend
+     *
+     * @param alg algorithm
+     * @param policy policy
+     * @return true if every token needed was announced
+     */
+    public boolean potCanEncap(int alg, int policy) {
+        if (!potReady()) {
+            return false;
+        }
+        String tok = potCapability.algToken(alg);
+        if ((tok == null) || !hasCapability(tok)) {
+            return false;
+        }
+        if (policy == potCapability.polEnforce) {
+            return hasCapability(potCapability.tokEnforce);
+        }
+        return policy == potCapability.polMonitor;
+    }
+
+    /**
+     * the route of a proof of transit tunnel for the dataplane: a potroute
+     * when the dataplane can encapsulate for the profile, otherwise not
+     * exported so the java dataplane keeps the tunnel; never a polroute
+     *
+     * @param tun tunnel
+     * @param rou route
+     * @return route with the pot fields after the routeid, null to keep it in
+     * software
+     */
+    protected tabRouteEntry<addrIP> potResultRoute(clntPolka tun, tabRouteEntry<addrIP> rou) {
+        cfgPotProf prf = tun.potProf;
+        if (prf == null) {
+            return null;
+        }
+        if (!potCanEncap(prf.algorithm, prf.policy)) {
+            return null;
+        }
+        rou.best.attribAs = potHeader.type;
+        tabRouteEntry<addrIP> res = tun.getResultRoute(rou);
+        if (res == null) {
+            return null;
+        }
+        byte[] rid = res.best.attribVal;
+        if ((rid == null) || (rid.length != 16)) {
+            return null;
+        }
+        byte[] body = potAlgorithm.headendBody(prf.algorithm, prf.id, rid);
+        if ((body == null) || (potMsg.encodeRouteTail(prf.id, prf.algorithm, prf.epoch, body) == null)) {
+            return null;
+        }
+        byte[] val = new byte[rid.length + 6 + body.length];
+        bits.byteCopy(rid, 0, val, 0, rid.length);
+        bits.msbPutD(val, 16, prf.id);
+        val[20] = (byte) prf.algorithm;
+        val[21] = (byte) prf.epoch;
+        bits.byteCopy(body, 0, val, 22, body.length);
+        res.best.attribVal = val;
+        return res;
+    }
+
+    /**
      * check if the dataplane may verify a profile
      *
      * @param alg algorithm
@@ -1312,6 +1377,28 @@ public class servP4lang extends servGeneric implements prtServS, servGenFwdr, if
     }
 
     /**
+     * get the proof of transit counters reported by the dataplane
+     *
+     * @param ports list to append port rows to: port, server, transit,
+     * ttl-expired, malformed, unsupported, unknown-profile
+     * @param profs list to append profile rows to: profile, server, pass,
+     * fail, route-mismatch, stale-epoch, alg-mismatch, missing, disabled
+     */
+    public void getPotDataplaneCounters(List<String> ports, List<String> profs) {
+        for (java.util.Map.Entry<String, String> m : potCounters.entrySet()) {
+            String[] k = m.getKey().split(" ");
+            String v = m.getValue().trim().replaceAll(" +", "|");
+            if (k[0].equals(potMsg.tabPort + "_cnt") && (k.length > 1)) {
+                ports.add("port:" + k[1] + "|" + srvName + "|" + v);
+                continue;
+            }
+            if (k[0].equals(potMsg.tabProf + "_cnt") && (k.length > 2)) {
+                profs.add("prof:" + k[1] + ":" + k[2] + "|" + srvName + "|" + v);
+            }
+        }
+    }
+
+    /**
      * get the proof of transit answer counters
      *
      * @return server, ok, fail, no-ack, stale, unknown, mismatch, invalid
@@ -1332,7 +1419,7 @@ public class servP4lang extends servGeneric implements prtServS, servGenFwdr, if
             if (!s.startsWith(potCapability.tokFramework + "-")) {
                 continue;
             }
-            if (s.equals(potCapability.tokEnforce) || s.equals(potCapability.tokVerify) || s.equals(potCapability.tokReplay)) {
+            if (s.equals(potCapability.tokEnforce) || s.equals(potCapability.tokVerify) || s.equals(potCapability.tokReplay) || s.equals(potMsg.tokVersion)) {
                 continue;
             }
             prof += " " + s.substring(potCapability.tokFramework.length() + 1);
@@ -2310,8 +2397,8 @@ public class servP4lang extends servGeneric implements prtServS, servGenFwdr, if
                     return null;
                 }
                 if (ifc.ifc.tunPolka.potActive()) {
-                    // never offload a proof of transit tunnel as plain polka, the export rule comes with #14
-                    return null;
+                    // never offload a proof of transit tunnel as plain polka (ADR-0006 section 4)
+                    return potResultRoute(ifc.ifc.tunPolka, rou);
                 }
                 rou.best.attribAs = ifcPolka.type;
                 return ifc.ifc.tunPolka.getResultRoute(rou);

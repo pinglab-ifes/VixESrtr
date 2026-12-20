@@ -62,6 +62,12 @@ public class potInstall {
         public String key;
 
         /**
+         * what tells apart entries with the same key, the prefix of a
+         * potroute; null for the other tables
+         */
+        public String sub;
+
+        /**
          * true if the last operation deletes
          */
         public boolean delete;
@@ -122,6 +128,8 @@ public class potInstall {
 
     private final Map<Long, Long> opTimes = new TreeMap<Long, Long>();
 
+    private final Map<Long, String> opNames = new TreeMap<Long, String>();
+
     private static String name(String table, String key) {
         String[] w = key.split(" ");
         if (w.length < 2) {
@@ -144,8 +152,32 @@ public class potInstall {
      * @return operation number to put in the message
      */
     public synchronized long send(String table, String key, boolean delete, long now) {
-        long op = nextOp++;
+        return send(table, key, null, delete, now);
+    }
+
+    private static String name(String table, String key, String sub) {
         String n = name(table, key);
+        if (sub == null) {
+            return n;
+        }
+        return n + " " + sub;
+    }
+
+    /**
+     * register an operation before it is sent, for an entry that the answer
+     * does not name in full: a potroute answer carries the profile, not the
+     * prefix, so the operation number tells the prefixes apart
+     *
+     * @param table table
+     * @param key key, from potMsg.key
+     * @param sub what tells apart entries with the same key, null for none
+     * @param delete true for a deletion
+     * @param now current time
+     * @return operation number to put in the message
+     */
+    public synchronized long send(String table, String key, String sub, boolean delete, long now) {
+        long op = nextOp++;
+        String n = name(table, key, sub);
         entry e = entries.get(n);
         if (e == null) {
             e = new entry();
@@ -153,12 +185,14 @@ public class potInstall {
         }
         e.op = op;
         e.key = key;
+        e.sub = sub;
         e.delete = delete;
         e.state = stPending;
         e.reason = "";
         e.sent = now;
         opKeys.put(op, full(table, key));
         opTimes.put(op, now);
+        opNames.put(op, n);
         return op;
     }
 
@@ -198,7 +232,7 @@ public class potInstall {
             cntMismatch++;
             return ackMismatch;
         }
-        entry e = entries.get(name(st.table, st.key));
+        entry e = entries.get(opNames.get(st.op));
         if ((e == null) || (e.op != st.op)) {
             cntStale++;
             return ackStale;
@@ -246,6 +280,7 @@ public class potInstall {
             }
             opTimes.remove(ops[i]);
             opKeys.remove(ops[i]);
+            opNames.remove(ops[i]);
         }
         return n;
     }
@@ -259,6 +294,7 @@ public class potInstall {
         entries.clear();
         opKeys.clear();
         opTimes.clear();
+        opNames.clear();
     }
 
     /**
@@ -270,7 +306,20 @@ public class potInstall {
      * with ok
      */
     public synchronized boolean installed(String table, String key) {
-        entry e = entries.get(name(table, key));
+        return installed(table, key, null);
+    }
+
+    /**
+     * check if an entry is installed
+     *
+     * @param table table
+     * @param key key
+     * @param sub what tells apart entries with the same key, null for none
+     * @return true only if the last operation was an addition acknowledged
+     * with ok
+     */
+    public synchronized boolean installed(String table, String key, String sub) {
+        entry e = entries.get(name(table, key, sub));
         if (e == null) {
             return false;
         }
@@ -285,13 +334,26 @@ public class potInstall {
      * @return copy of the entry, null if never sent
      */
     public synchronized entry get(String table, String key) {
-        entry e = entries.get(name(table, key));
+        return get(table, key, null);
+    }
+
+    /**
+     * get the state of an entry
+     *
+     * @param table table
+     * @param key key
+     * @param sub what tells apart entries with the same key, null for none
+     * @return copy of the entry, null if never sent
+     */
+    public synchronized entry get(String table, String key, String sub) {
+        entry e = entries.get(name(table, key, sub));
         if (e == null) {
             return null;
         }
         entry r = new entry();
         r.op = e.op;
         r.key = e.key;
+        r.sub = e.sub;
         r.delete = e.delete;
         r.state = e.state;
         r.reason = e.reason;
@@ -309,7 +371,7 @@ public class potInstall {
         for (Map.Entry<String, entry> m : entries.entrySet()) {
             entry e = m.getValue();
             String tab = m.getKey().split(" ")[0];
-            res.add(new String[]{tab, e.key, (e.delete && (e.state == stPending)) ? "deleting" : state2string(e.state), "" + e.op, e.reason.length() < 1 ? "-" : e.reason});
+            res.add(new String[]{tab, e.sub == null ? e.key : e.key + " " + e.sub, (e.delete && (e.state == stPending)) ? "deleting" : state2string(e.state), "" + e.op, e.reason.length() < 1 ? "-" : e.reason});
         }
         return res;
     }

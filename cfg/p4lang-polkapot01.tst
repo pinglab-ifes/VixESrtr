@@ -1,12 +1,14 @@
-description p4lang: polka proof of transit tunnels are not offloaded
+description p4lang: polka proof of transit tunnels are offloaded only as verified potroute
 
 ! copy of p4lang-rout180 with proof of transit on the tunnels from r1 to r3
-! r1 controls the p4emu dataplane r2, which has no proof of transit support
+! r1 controls the p4emu dataplane r2; p4udp announces pot-v1 and crc4ever (ADR-0006)
 ! r4, r5 and r6 reach 2.2.2.203 and 4321::203 through r1: their packets are
 ! routed into tun11 and tun12 at the dataplane
-! a pot tunnel must not be exported: if the dataplane encapsulated it, r3 would get
-! plain polka on a route its profiles protect in enforce, count missing and drop
-! expected: every ping succeeds, r3 profiles pass, missing stays 0, and the
+! the pot tunnels must be exported only as potroute, acknowledged by the dataplane, which
+! encapsulates them; exported as plain polroute, r3 would get plain polka on a route its
+! profiles protect in enforce, count missing and drop
+! expected: every ping succeeds, r3 (java) verifies what the c engine encapsulated (pass,
+! missing 0), r1 shows both potroutes installed, and the
 ! legacy tunnels to r5 and r6 stay offloaded (dping at the end)
 
 addrouter r1
@@ -658,12 +660,18 @@ r5 tping 100 10 4321::203 vrf v1 sou lo1
 r6 tping 100 10 2.2.2.203 vrf v1 sou lo1
 r6 tping 100 10 4321::203 vrf v1 sou lo1
 r3 output show polka pot counters
+r1 output show polka pot install
 
 output ../binTmp/p4lang-polkapot01.pot
 pot-test p4lang-polkapot01
 pot-expect r3 p4 pass>0 fail=0 route-mismatch=0 stale-epoch=0 alg-mismatch=0 unresolved=0 disabled=0 missing=0
 pot-expect r3 p6 pass>0 fail=0 route-mismatch=0 stale-epoch=0 alg-mismatch=0 unresolved=0 disabled=0 missing=0
+pot-expect r1 potroute4:1:101:01:0:2.2.2.203/32 state=installed
+pot-expect r1 potroute6:1:102:01:0:4321::203/128 state=installed
+pot-expect r1 p4 fail=0 no-ack=0 stale=0 unknown=0 mismatch=0 invalid=0
 pot-expect r3 ethernet1 transit=0 ttl-expired=0 malformed=0 unsupported=0 unknown-profile=0
 pot-router r3
 <!>show:0
+pot-router r1
+<!>show:1
 !

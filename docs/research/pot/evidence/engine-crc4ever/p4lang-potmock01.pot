@@ -1,0 +1,62 @@
+pot-test p4lang-potmock01
+pot-expect r1 potprof:1:101:01:0 state=installed
+pot-expect r1 potprof:1:102:01:0 state=installed
+pot-expect r1 potprof:1:901:01:0 state=failed reason=table-full
+pot-expect r1 potprof:1:801:01:0 state=no-ack
+pot-expect r1 potprof:1:701:01:0 state=installed
+pot-expect r1 potprof:1:601:01:0 state=no-ack
+pot-expect r1 p4 ok=4 fail=1 no-ack=2 stale=1 mismatch=1 unknown=0 invalid=0
+pot-expect r1 ok state=enforceable
+pot-expect r1 mon state=enforceable
+pot-expect r1 fail state=unenforceable
+pot-expect r1 silent state=unenforceable
+pot-router r1
+r1#
+r1#
+r1#show polka pot install
+r1#show polka pot install
+2026-12-20 19:51:33.345
+ |~~~~~~~~~~~~~~~~~~~~|~~~~~~~~|~~~~~~~~~|~~~~~~~~~~~~|~~~~~~~~~~~|~~~~~~~~~~~|~~~~~~~~~~~~|
+ | entry              | server | table   | key        | state     | operation | reason     |
+ |--------------------|--------|---------|------------|-----------|-----------|------------|
+ | potport:1:-:-:-    | p4     | potport | 1:-:-:-    | installed | 1         | -          |
+ | potprof:1:101:01:0 | p4     | potprof | 1:101:01:0 | installed | 2         | -          |
+ | potprof:1:102:01:0 | p4     | potprof | 1:102:01:0 | installed | 3         | -          |
+ | potprof:1:601:01:0 | p4     | potprof | 1:601:01:0 | no-ack    | 4         | no-ack     |
+ | potprof:1:701:01:0 | p4     | potprof | 1:701:01:0 | installed | 5         | -          |
+ | potprof:1:801:01:0 | p4     | potprof | 1:801:01:0 | no-ack    | 6         | no-ack     |
+ | potprof:1:901:01:0 | p4     | potprof | 1:901:01:0 | failed    | 7         | table-full |
+ |____________________|________|_________|____________|___________|___________|____________|
+ |~~~~~~~~~|~~~~|~~~~~~|~~~~~~~~|~~~~~~~|~~~~~~~~~|~~~~~~~~~~|~~~~~~~~~|
+ | answers | ok | fail | no-ack | stale | unknown | mismatch | invalid |
+ |---------|----|------|--------|-------|---------|----------|---------|
+ | p4      | 4  | 1    | 2      | 1     | 0       | 1        | 0       |
+ |_________|____|______|________|_______|_________|__________|_________|
+ |~~~~~~~~|~~~~~~~~|~~~~~~~~~|~~~~~~~~~~~~~|~~~~~~~~~~~|~~~~~~~~~~~~~|~~~~~~~~~~~~~~~~~|
+ | dpport | server | transit | ttl-expired | malformed | unsupported | unknown-profile |
+ |--------|--------|---------|-------------|-----------|-------------|-----------------|
+ |________|________|_________|_____________|___________|_____________|_________________|
+ |~~~~~~~~|~~~~~~~~|~~~~~~|~~~~~~|~~~~~~~~~~~~~~~~|~~~~~~~~~~~~~|~~~~~~~~~~~~~~|~~~~~~~~~|~~~~~~~~~~|
+ | dpprof | server | pass | fail | route-mismatch | stale-epoch | alg-mismatch | missing | disabled |
+ |--------|--------|------|------|----------------|-------------|--------------|---------|----------|
+ |________|________|______|______|________________|_____________|______________|_________|__________|
+r1#
+r1#
+pot-router r1
+r1#
+r1#
+r1#show polka pot enforceability
+r1#show polka pot enforceability
+2026-12-20 19:51:33.379
+ |~~~~~~~~~~|~~~~~~~~~|~~~~~~~~~~~~~~~|~~~~~~~~~~~~~~~~~~~~~|~~~~~~~~~~~~~~~~|
+ | egress   | policy  | state         | reason              | dataplanes     |
+ |----------|---------|---------------|---------------------|----------------|
+ | fail     | enforce | unenforceable | p4 failed           | p4=failed      |
+ | mismatch | enforce | unenforceable | p4 no-ack           | p4=no-ack      |
+ | mon      | monitor | enforceable   | dataplane installed | p4=enforceable |
+ | ok       | enforce | enforceable   | dataplane installed | p4=enforceable |
+ | silent   | enforce | unenforceable | p4 no-ack           | p4=no-ack      |
+ | stale    | enforce | enforceable   | dataplane installed | p4=enforceable |
+ |__________|_________|_______________|_____________________|________________|
+r1#
+r1#

@@ -38,6 +38,7 @@ import org.freertr.ip.ipIfc;
 import org.freertr.ip.ipMpls;
 import org.freertr.pipe.pipeSide;
 import org.freertr.pot.potCapability;
+import org.freertr.pot.potHeader;
 import org.freertr.pot.potInstall;
 import org.freertr.pot.potMsg;
 import org.freertr.prt.prtGenServ;
@@ -1201,8 +1202,8 @@ public class servP4langConn implements Runnable {
 
     /**
      * proof of transit entries (ADR-0006): nothing at all unless the
-     * dataplane announced pot-v1; ports and egress profiles only, the
-     * headend keeps the software path until potroute is implemented
+     * dataplane announced pot-v1; ports and egress profiles here, the
+     * headend routes go as potroute with the other routes (doRoutes)
      */
     private void doPot() {
         long now = bits.getTime();
@@ -1284,6 +1285,32 @@ public class servP4langConn implements Runnable {
             String[] old = lower.potSent.get(ids[i]);
             potSend(ids[i], old, "del", now);
         }
+    }
+
+    /**
+     * send a potroute: the polroute arguments, then the pot fields carried
+     * after the routeid in the route attribute (servP4lang.potResultRoute)
+     */
+    private void potRoute(String afi, String act, String a, servP4langNei hop, tabRouteEntry<addrIP> ntry, int vrf) {
+        byte[] v = ntry.best.attribVal;
+        if ((v == null) || (v.length < 22)) {
+            return;
+        }
+        byte[] rid = new byte[16];
+        bits.byteCopy(v, 0, rid, 0, rid.length);
+        int prof = bits.msbGetD(v, 16);
+        int alg = v[20] & 0xff;
+        int epoch = v[21] & 0xff;
+        byte[] body = new byte[v.length - 22];
+        bits.byteCopy(v, 22, body, 0, body.length);
+        String tail = potMsg.encodeRouteTail(prof, alg, epoch, body);
+        if (tail == null) {
+            return;
+        }
+        String tab = "potroute" + afi;
+        String key = potMsg.key(tab, 0, vrf, prof, alg, epoch);
+        long op = lower.potInst.send(tab, key, a, act.equals("del"), bits.getTime());
+        lower.sendLine(tab + "_" + act + " " + op + " " + a + " " + hop.id + " " + ntry.best.nextHop + " " + vrf + " " + potMsg.hex(rid) + " " + tail);
     }
 
     private static void potNeed(TreeMap<String, String[]> need, String table, String key, String line) {
@@ -5298,6 +5325,10 @@ public class servP4langConn implements Runnable {
             }
             if (ntry.best.attribAs == ifcPolka.type) {
                 lower.sendLine("polroute" + afi + "_" + act + " " + a + " " + hop.id + " " + ntry.best.nextHop + " " + vrf + " " + bits.toHex(ntry.best.attribVal));
+                continue;
+            }
+            if (ntry.best.attribAs == potHeader.type) {
+                potRoute(afi, act, a, hop, ntry, vrf);
                 continue;
             }
             if (ntry.best.attribAs == (ifcPolka.type + 1)) {

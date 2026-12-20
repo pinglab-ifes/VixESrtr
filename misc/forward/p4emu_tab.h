@@ -31,12 +31,115 @@ struct polkaPoly_entry {
     int port;
     long pack;
     long byte;
+    int poly;
     int tab[256];
 };
 
 struct hasht_head polkaPoly_table;
 
 struct hasht_head mpolkaPoly_table;
+
+
+
+// proof of transit, ADR-0001 layout, ADR-0003 crc4ever, ADR-0006 messages
+
+#define ETHERTYPE_POLKA_POT 0x88b5
+
+struct potPort_entry {
+    int port;
+    long long algs;     // bit (alg & 63) per accepted algorithm, ids are below 64
+    long transit;
+    long ttl;
+    long malformed;
+    long unsupported;
+    long unknown;
+};
+
+struct hasht_head potPort_table;
+
+struct potProf_entry {
+    int vrf;
+    int profile;
+    int alg;
+    int epoch;
+    int enforce;        // 1=enforce, 0=monitor
+    int rid[4];
+    unsigned char verifier[16];
+    int verlen;
+    long pass;
+    long fail;
+    long route;
+    long stale;
+    long algmis;
+};
+
+struct hasht_head potProf_table;
+
+struct potProt_entry {
+    int vrf;
+    int rid[4];
+    int enforce;        // profiles in enforce protecting this route
+    int monitor;        // profiles in monitor protecting this route
+    long missing;
+};
+
+struct hasht_head potProt_table;
+
+unsigned int potCrcTab[256];
+
+void potCrcInit() {
+    for (int o = 0; o < 256; o++) {
+        unsigned int v = o;
+        for (int i = 0; i < 8; i++) v = (v >> 1) ^ ((v & 1) ? 0x82F63B78 : 0);
+        potCrcTab[o] = v;
+    }
+}
+
+unsigned int potCrc32c(unsigned char *buf, int len) {
+    unsigned int crc = 0xffffffff;
+    for (int i = 0; i < len; i++) crc = potCrcTab[(crc ^ buf[i]) & 0xff] ^ (crc >> 8);
+    return crc ^ 0xffffffff;
+}
+
+// crc4ever hop: crc-32c(nodeid(4) next(2) prev(4)), big endian
+unsigned int potHop(unsigned int prev, unsigned int node, int next) {
+    unsigned char b[10];
+    b[0] = node >> 24;
+    b[1] = node >> 16;
+    b[2] = node >> 8;
+    b[3] = node;
+    b[4] = next >> 8;
+    b[5] = next;
+    b[6] = prev >> 24;
+    b[7] = prev >> 16;
+    b[8] = prev >> 8;
+    b[9] = prev;
+    return potCrc32c(b, 10);
+}
+
+// body length of an algorithm id, -1 if unknown (ADR-0001)
+int potBodyLen(int alg) {
+    switch (alg) {
+    case 0x01:
+    case 0x02:
+        return 4;
+    case 0x10:
+    case 0x2f:
+        return 8;
+    case 0x20:
+        return 12;
+    case 0x21:
+    case 0x22:
+        return 16;
+    default:
+        return -1;
+    }
+}
+
+// algorithms this engine implements: crc4ever needs no crypto, so every profile has it
+int potImplemented(int alg) {
+    return (alg == 0x01) || (alg == 0x02);
+}
 
 
 
@@ -246,7 +349,7 @@ struct vrf2rib_entry* vrf2rib_init(struct hasht_head *tab, struct vrf2rib_entry 
 struct route4_entry {
     int mask;
     int addr[1];
-    int command;    // 1=route, 2=punt, 3=mpls1, 4=mpls2, 5=srv6, 6=mysrv4, 7=mysrv6, 8=brsrv, 9=polka, 10=mpolka, 11=drop
+    int command;    // 1=route, 2=punt, 3=mpls1, 4=mpls2, 5=srv6, 6=mysrv4, 7=mysrv6, 8=brsrv, 9=polka, 10=mpolka, 11=drop, 12=polka with proof of transit
     long packTx;
     long byteTx;
     long packRx;
@@ -258,13 +361,18 @@ struct route4_entry {
     int srv2;
     int srv3;
     int srv4;
+    int potProf;
+    int potAlg;
+    int potEpoch;
+    int potLen;
+    unsigned char potBody[16];
 };
 
 
 struct route6_entry {
     int mask;
     int addr[4];
-    int command;    // 1=route, 2=punt, 3=mpls1, 4=mpls2, 5=srv6, 6=mysrv4, 7=mysrv6, 8=brsrv, 9=polka, 10=mpolka, 11=drop
+    int command;    // 1=route, 2=punt, 3=mpls1, 4=mpls2, 5=srv6, 6=mysrv4, 7=mysrv6, 8=brsrv, 9=polka, 10=mpolka, 11=drop, 12=polka with proof of transit
     long packTx;
     long byteTx;
     long packRx;
@@ -276,6 +384,11 @@ struct route6_entry {
     int srv2;
     int srv3;
     int srv4;
+    int potProf;
+    int potAlg;
+    int potEpoch;
+    int potLen;
+    unsigned char potBody[16];
 };
 
 
@@ -746,6 +859,10 @@ void initIface(int port, char *name) {
 
 
 int initTables() {
+    potCrcInit();
+    hasht_init(&potPort_table, sizeof(struct potPort_entry), 1);
+    hasht_init(&potProf_table, sizeof(struct potProf_entry), 2);
+    hasht_init(&potProt_table, sizeof(struct potProt_entry), 5);
     hasht_init(&polkaPoly_table, sizeof(struct polkaPoly_entry), 1);
     hasht_init(&mpolkaPoly_table, sizeof(struct polkaPoly_entry), 1);
     hasht_init(&nsh_table, sizeof(struct nsh_entry), 2);

@@ -1,6 +1,6 @@
 # Proof of transit self-tests (Java, CRC4EVER)
 
-Status: slice 4 of #12. These tests are permanent: CI runs them on every change to `src/` or `cfg/` (job *PolKA self-tests (Java)*, and *PolKA dataplane self-tests (p4emu)* for the offload test).
+Status: slice 4 of #12, then the p4emu engine (#14). These tests are permanent: CI runs them on every change to `src/` or `cfg/` (job *PolKA self-tests (Java)*, and *PolKA dataplane self-tests (p4emu)* for the p4emu conformance and offload tests).
 
 ## How they work
 
@@ -45,7 +45,8 @@ r1 is the headend, r4 the egress. Reverse tunnels from r4 to r1 are legacy PolKA
 | mpls-polkapot10 | two different paths with the same routeID: a domain of 512 polynomials in which nodes 2 14 1 and 158 2 14 1 share a routeID; both egress profiles are `routeid-conflict` | legacy on that route dropped as missing (counted by both profiles); PoT with one of the profiles dropped as unresolved, never forwarded plain; unrelated legacy delivered |
 | p4lang-potmock01 | Common Message API against `misc/pot/potmockdp.py`, a test dataplane that announces `pot-v1` and answers by profile ID: ok (101, 102), fail (901), no answer (801), ok twice (701), another epoch echoed (601) | installed, failed with its reason, no-ack without resending before 30 s; the duplicate answer counted stale, the mismatched one counted mismatch; enforceability follows the installation; exact answer counters |
 | p4lang-potmock02 | the test dataplane acknowledges profile 666, closes the connection, reconnects and no longer announces `pot-verify` | after the reconnection nothing of the old connection is installed, operation numbers continue, no `potprof` is sent, every profile is unenforceable (`not-ready`) |
-| p4lang-polkapot01 | offload prevention: p4lang-rout180 with PoT on the tunnels from the controlled router r1 to r3; the p4emu dataplane has no PoT support | pings from r4, r5, r6 through r1 succeed; r3 profiles pass with missing=0; the legacy tunnels stay offloaded (`dping`) |
+| p4lang-polkapot01 | headend offload: p4lang-rout180 with PoT on the tunnels from the controlled router r1 to r3; p4udp announces `pot-v1` and CRC4EVER, so Java exports them as `potroute` and the C engine encapsulates | pings from r4, r5, r6 through r1 succeed; r3 (Java) verifies what the engine encapsulated (pass, missing=0); both potroutes `installed`, no failed, stale or unanswered message; the legacy tunnels stay offloaded (`dping`) |
+| p4lang-polkapot02 | transit and egress in the engine: r3 to r4 through r1 (`tun domain`); r3, r4, r5 to r1 ending at the engine (profile 111); negatives at the engine egress in enforce: profile 113 whose path (r5, r1) is not the route, and plain PolKA on the route profile 111 protects | transit counted on the r3 port, r4 (Java) verifies the proof the engine updated; profile 111 passes at the engine; route-mismatch on 113 and missing on 111, both pings 0; legacy tunnels and the legacy transit r6 to r5 still work |
 
 Unit checks (`test pot header|capability|crc4ever|profile`) cover the codec, the export rule, the arithmetic, and the collision search used in `crc4ever-limitations.md`.
 
@@ -65,7 +66,13 @@ java -Xmx1024m -jar rtr.jar test tester p4lang-potmock other p4lang-potmock.ini 
 python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-potmock*.tst
 ```
 
-The offload test needs the p4emu binaries (`misc/forward/c.sh`):
+The p4emu tests need the binaries (`misc/forward/c.sh`). First the conformance runner, which feeds every golden vector (`golden-vectors.md`) to the shared engine and compares the forwarded frame byte for byte, the verdict and the drop counter; it exits non-zero on any failure (2 vectors with an MPLS inner packet at the headend are skipped: the runner builds IPv4 and IPv6 routes only):
+
+```
+cd .. && ./binTmp/p4potvec.bin misc/forward/pot_vectors_crc4ever.txt && cd src
+```
+
+Then the end-to-end tests:
 
 ```
 java -Xmx1024m -jar rtr.jar test tester p4lang-polkapot other p4lang5.ini retry 1 < <(sleep 3000)

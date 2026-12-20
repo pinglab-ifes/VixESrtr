@@ -2485,6 +2485,21 @@ public class userShow {
                         lst.add(cfgAll.dmnP4lang.get(i).getPotAnswers());
                     }
                     rdr.putStrTab(lst);
+                    List<String> prt = new ArrayList<String>();
+                    List<String> prf = new ArrayList<String>();
+                    for (int i = 0; i < cfgAll.dmnP4lang.size(); i++) {
+                        cfgAll.dmnP4lang.get(i).getPotDataplaneCounters(prt, prf);
+                    }
+                    lst = new userFormat("|", "dpport|server|transit|ttl-expired|malformed|unsupported|unknown-profile");
+                    for (int i = 0; i < prt.size(); i++) {
+                        lst.add(prt.get(i));
+                    }
+                    rdr.putStrTab(lst);
+                    lst = new userFormat("|", "dpprof|server|pass|fail|route-mismatch|stale-epoch|alg-mismatch|missing|disabled");
+                    for (int i = 0; i < prf.size(); i++) {
+                        lst.add(prf.get(i));
+                    }
+                    rdr.putStrTab(lst);
                     return null;
                 }
                 if (a.equals("enforceability")) {

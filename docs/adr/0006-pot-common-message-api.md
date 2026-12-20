@@ -66,7 +66,7 @@ static const char *potEngineAlgs = "crc4ever-crc32c crc4ever-crc32c-rb";
 const char *potShellValidated = "crc4ever-crc32c crc4ever-crc32c-rb";
 ```
 
-A shell joins its list only in a pull request that adds its conformance and self-test results, so validating `p4pcap` does not validate `p4dpdk`. Engine profiles that lack what an algorithm needs (crypto for the HMAC PathSec profile in `p4nocr` and `p4tiny`) leave it out of `potEngineAlgs` at compile time. XDP, BMv2 and Tofino keep their own lists in their own sources.
+A shell joins its list only in a pull request that adds its conformance and self-test results, so validating `p4pcap` does not validate `p4dpdk`. As implemented (#14), the lists sit in one table in `p4emu_msg.h`, `potValidated`, keyed by the name the shell passes to `doNegotiate` (`udp`, `pcap`, `dpdk`, ...), instead of a weak symbol per shell: the engine is also linked as a shared object, where a weak default is not reliably overridden. The rule is unchanged: a name that is not in the table announces nothing. Engine profiles that lack what an algorithm needs (crypto for the HMAC PathSec profile in `p4nocr` and `p4tiny`) leave it out of `potEngineAlgs` at compile time. XDP, BMv2 and Tofino keep their own lists in their own sources.
 
 ### 4. Enforcement and software fallback (decision A)
 
