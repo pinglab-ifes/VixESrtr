@@ -2450,6 +2450,23 @@ public class userShow {
                     rdr.putStrTab(lst);
                     return null;
                 }
+                if (a.equals("counters")) {
+                    userFormat lst = new userFormat("|", "profile|pass|fail|route-mismatch|stale-epoch|alg-mismatch|unresolved|disabled|missing");
+                    for (int i = 0; i < cfgAll.potProfs.size(); i++) {
+                        lst.add(cfgAll.potProfs.get(i).getShowCounters());
+                    }
+                    rdr.putStrTab(lst);
+                    lst = new userFormat("|", "interface|algorithms|transit|ttl-expired|malformed|unsupported|unknown-profile");
+                    for (int i = 0; i < cfgAll.ifaces.size(); i++) {
+                        cfgIfc ntry = cfgAll.ifaces.get(i);
+                        if (ntry.polkaPotPack == null) {
+                            continue;
+                        }
+                        lst.add(ntry.name + "|" + ntry.polkaPotPack.getAlgs() + "|" + ntry.polkaPotPack.getShow());
+                    }
+                    rdr.putStrTab(lst);
+                    return null;
+                }
                 if (a.equals("profiles")) {
                     userFormat lst = new userFormat("|", "profile|id|algorithm|policy|epoch|vrf|path|indexes|routeid|reference");
                     for (int i = 0; i < cfgAll.potProfs.size(); i++) {

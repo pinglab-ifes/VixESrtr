@@ -143,6 +143,10 @@ public class ipIfcLoop implements ipIfc {
         cntr.rx(pck);
     }
 
+    public void sendPolkaPot(packHolder pck, addrIP nextHop) {
+        cntr.rx(pck);
+    }
+
     public ifcPolka getPolka() {
         return null;
     }

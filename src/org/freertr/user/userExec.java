@@ -2069,6 +2069,7 @@ public class userExec {
         hl.add(null, false, 3, new int[]{4}, "pot", "proof of transit");
         hl.add(null, false, 4, new int[]{-1}, "capabilities", "dataplane pot capabilities");
         hl.add(null, false, 4, new int[]{-1}, "profiles", "pot profiles");
+        hl.add(null, false, 4, new int[]{-1}, "counters", "pot verification counters");
         hl.add(null, false, 2, new int[]{3}, "ipx", "ipx information");
         hl.add(null, false, 3, new int[]{4}, "route", "routing table entries");
         hl.add(null, false, 4, new int[]{5, -1}, "<name:vrf>", "name of routing table");
