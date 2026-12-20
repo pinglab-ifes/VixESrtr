@@ -1,104 +1,164 @@
 # ADR-0006: Proof of transit in the Common Message API
 
-- Status: proposed
+- Status: proposed. Decisions A, B and C were approved by the maintainer on 2026-12-20 and are written into sections 4, 5 and 6; the record becomes accepted when its pull request is merged.
 - Date: 2026-12-20
-- Issues: #14 (shared engine), #15 (DPDK), #16 (XDP), #17 (Tofino); review gate before any native code
+- Issues: #14 (Java messages and shared engine), #15 (DPDK), #16 (XDP), #17 (Tofino). Review gate: no native code before this record is integrated.
 
 ## Context
 
 freeRtr separates a distributed Java control plane from interchangeable dataplanes ("FreeRouter in a Nutshell", Figure 1). The Java process talks to every dataplane over one text protocol, the Common Message API (`servP4lang`/`servP4langConn` on the Java side):
 
 - the dataplane opens with `platform`, `capabilities <tokens>`, `portname`, `cpuport`, the id ranges and `nomore`;
-- Java then sends table updates as `<table>_<add|mod|del> <args>`;
+- Java sends table updates as `<table>_<add|mod|del> <args>`;
 - the dataplane reports counters as `<table>_cnt <args>`.
 
 The same vocabulary is implemented by the shared C engine (`p4emu_tab.h`, `p4emu_fwd.h`, `p4emu_msg.h`, built into the `p4full`, `p4huge`, `p4dbg`, `p4nocr` and `p4tiny` profiles and linked with the `p4pcap`, `p4dpdk`, `p4raw`, `p4map`, `p4xsk`, `p4urng`, `p4udp`, `p4bench` and `p4min` shells), by XDP (`p4xdp_msg.h` and BPF maps), by BMv2 (`forwarder.py`) and by Tofino (`bf_forwarder.py`, `rare/`).
 
 PolKA already uses it: `polkapoly` installs a port's CRC16 polynomial, `polkaidx` maps a decoded index to a next hop, and `polroute4/6` encapsulates at the headend (engine route command 9). The polynomial is also the CRC4EVER node identifier, so a CRC4EVER transit node needs no new routing state.
 
-PoT must reach every dataplane without a parallel protocol, without assuming that every target has the same capabilities, for CRC4EVER, PoT-PolKA (Shamir) and PathSec alike, and without ever forwarding an unverified packet because a dataplane could not do what was configured.
+Facts from the current code that this record relies on:
+
+- the shared engine sends an EtherType it does not handle, 0x88B5 included, to the punt path (`default:` in `p4emu_fwd.h`), and drops it when the punt budget is exhausted: it cannot forward a PoT packet as plain PolKA;
+- the Java dataplane is the reference implementation of every algorithm (`potAlgorithm`), checked by the golden vectors and the independent reference `misc/pot/potref.py` (#13);
+- the epoch is configured as 0 to 255 and carried in 8 bits.
 
 ## Decision
 
-### 1. Messages (Java to dataplane)
+### 1. Messages, Java to dataplane
 
-All follow the existing `<table>_<add|mod|del>` convention. Algorithm-specific values travel as opaque hex fields that Java computes with `potAlgorithm`, so the dataplane does not need to resolve paths or know the IGP.
+All follow the `<table>_<add|mod|del>` convention. Every message that installs PoT state carries an operation number `<op>` (section 5). Algorithm-specific values travel as opaque payloads computed by Java with `potAlgorithm` (section 6), so the dataplane needs neither the IGP nor path resolution.
 
 | Message | Arguments | Purpose |
 | --- | --- | --- |
-| `potport` | `<port> <alg>[,<alg>...]` | enable 0x88B5 on a port for the listed algorithms (`polka pot <algs>`); a port without it drops 0x88B5 |
-| `potkey` | `<vrf> <profile> <epoch> <alg> <hex>` | per-profile secret material for transit nodes: unused by CRC4EVER, the share and LPC for Shamir, the node key for PathSec |
-| `potprof` | `<vrf> <profile> <alg> <epoch> <policy> <routeid-hex> <verifier-hex>` | egress verifier; `verifier` is `potAlgorithm.egressExpected` (CRC4EVER: the expected proof); the routeID also marks the route as protected for the missing-header check |
-| `potroute4`, `potroute6` | the `polroute4/6` arguments, then `<profile> <alg> <epoch> <init-mode> <init-hex>` | headend encapsulation, a new route command next to 9 and 10; `init-mode` `static` writes `init-hex` (CRC4EVER seed), `random` and `sequence` are reserved for Shamir and PathSec |
+| `potport` | `<op> <port> <alg>[,<alg>...]` | enable 0x88B5 on a port for the listed algorithms (`polka pot <algs>`) |
+| `potkey` | `<op> <vrf> <profile> <alg> <epoch> <payload>` | per-profile material for transit nodes |
+| `potprof` | `<op> <vrf> <profile> <alg> <epoch> <policy> <routeid> <payload>` | egress verifier; the routeID also marks the route as protected for the missing-header check |
+| `potroute4`, `potroute6` | `<op>`, the `polroute4/6` arguments, then `<profile> <alg> <epoch> <init-mode> <payload>` | headend encapsulation, a new route command next to 9 and 10 |
 
-Secret material is never logged by either side and is masked in every show output; the p4lang channel is trusted (`security-model.md`).
+A port without `potport` drops or punts 0x88B5 as today; it never forwards it.
 
-### 2. Messages (dataplane to Java)
+### 2. Messages, dataplane to Java
 
 | Message | Arguments |
 | --- | --- |
+| `potstate` | `<table> <op> <vrf> <profile> <alg> <epoch> ok` or `... fail <reason>` (for `potport`: `<table> <op> <port> - - - ok\|fail`) |
 | `potport_cnt` | `<port> <transit> <ttl-expired> <malformed> <unsupported> <unknown-profile>` |
 | `potprof_cnt` | `<vrf> <profile> <pass> <fail> <route-mismatch> <stale-epoch> <alg-mismatch> <missing> <disabled>` |
-| `potstate` | `<table> <key> ok` or `<table> <key> fail <reason>`, once per installation attempt of `potport`, `potkey`, `potprof` or `potroute4/6` |
 
 Java adds the dataplane counters to `show polka pot counters`, with the dataplane named.
 
 ### 3. Three separate states
 
-Sharing the engine does not mean every backend is validated, and a validated backend may still fail to install a given profile. The three states are kept apart:
+Sharing the engine does not mean every backend is validated, and a validated backend may still fail to install a given profile. The states stay apart:
 
-| State | Meaning | Where it is decided | What it allows |
+| State | Meaning | Decided | Allows |
 | --- | --- | --- | --- |
-| implementation validated | this backend passed the golden vectors and the PoT self-tests for this algorithm | at build time, recorded in the repository | announcing the algorithm's token |
-| runtime ready | this dataplane instance announced `pot`, the algorithm token and, as needed, `pot-verify` and `pot-enforce` | at connection, from the `capabilities` line | sending `potport`, `potkey`, `potprof`, `potroute` |
-| profile installed | the dataplane answered `potstate ... ok` for every message the profile needs | per profile, per dataplane | exporting routes that use the profile |
+| implementation validated | this backend passed the golden vectors, the independent vectors and the PoT self-tests for this algorithm | at build time, recorded in the repository | announcing the algorithm's token |
+| runtime ready | this dataplane connection announced `pot-v1`, the algorithm token and, as needed, `pot-verify` and `pot-enforce` | per connection, from `capabilities` | sending PoT messages for that algorithm |
+| profile installed | the dataplane acknowledged, with `ok`, the latest operation of every message the profile needs on this connection | per profile, per algorithm, per epoch, per dataplane connection | exporting routes that use the profile |
 
-Validation per backend and per algorithm in the shared engine: the engine knows what it implements, and each I/O shell lists what it was validated for. A shell that does not declare anything validates nothing:
+Validation per backend and per algorithm in the shared engine: the engine lists what it implements, each I/O shell lists what it was validated for, and only the intersection is announced. A shell that declares nothing validates nothing:
 
 ```c
-// in p4emu_msg.h: algorithms the engine implements
+// p4emu_msg.h: algorithms the engine implements in this profile
 static const char *potEngineAlgs = "crc4ever-crc32c crc4ever-crc32c-rb";
-// in each shell, default "" through a weak definition in the engine
+// each shell; the engine provides a weak default of ""
 const char *potShellValidated = "crc4ever-crc32c crc4ever-crc32c-rb";
 ```
 
-The engine announces `pot`, `pot-verify`, `pot-enforce` and `pot-<alg>` only for algorithms in both lists. A shell joins the list only in a pull request that adds its conformance and self-test results, so validating `p4pcap` does not validate `p4dpdk`. Engine profiles that lack something an algorithm needs (crypto for HMAC-based PathSec in `p4nocr` and `p4tiny`) leave it out of `potEngineAlgs` at compile time. XDP, BMv2 and Tofino keep their own lists in their own sources.
+A shell joins its list only in a pull request that adds its conformance and self-test results, so validating `p4pcap` does not validate `p4dpdk`. Engine profiles that lack what an algorithm needs (crypto for the HMAC PathSec profile in `p4nocr` and `p4tiny`) leave it out of `potEngineAlgs` at compile time. XDP, BMv2 and Tofino keep their own lists in their own sources.
 
-### 4. Export rule and fail-closed behaviour
+### 4. Enforcement and software fallback (decision A)
 
-`potCapability.exportDecision` (#30) decides, per route and dataplane, between export, the software path (the Java process encapsulates or verifies, as `p4lang-polkapot01` shows), and a drop route. It is extended with the installation state:
+For each PoT route and dataplane, Java chooses one of three outcomes, never a fourth:
 
-1. Never export a PoT route as `polroute4/6` or any plain PolKA command.
-2. Export as `potroute` only when the dataplane is runtime ready for the algorithm and every needed `potstate` was `ok`.
-3. Until then, or after a `fail`: under monitor, the software path; under enforce, see decision point A.
-4. A `potprof` that failed to install leaves the routeID protected in Java's view: plain PolKA for that route that reaches Java is still counted as missing.
-5. A dataplane that receives a message it cannot apply answers `potstate ... fail` and keeps forwarding exactly as before the message, which for a PoT route means it is not installed. It must never fall back to plain forwarding.
-6. Removing a token or a `potstate fail` withdraws the export; the route returns to rule 3.
-7. Every refusal is counted and logged with the dataplane, profile and reason, and is visible in `show polka pot capabilities`.
+1. **Offload** (`potroute`), when the dataplane is runtime ready for the algorithm and the profile is installed.
+2. **Software path**, when the dataplane is not ready or the profile is not installed, but the packet reaches the Java dataplane, which applies exactly the same verification and policy as an offloading dataplane. This is guaranteed because Java is the reference implementation checked by the golden and independent vectors. Cases:
+   - headend: the tunnel is not exported; Java encapsulates (the slice 3 guard, `p4lang-polkapot01`);
+   - egress and transit on a dataplane that does not handle 0x88B5: the dataplane punts it to Java, which verifies or updates it.
+3. **Drop**, when the software path is not available: the punt path is rate limited or disabled, the packet cannot reach Java, or Java does not implement the algorithm. This holds under enforce and monitor alike, as a drop route or a dropped packet: monitor allows delivering a packet that was verified and failed, never one that was not verified at all.
 
-### 5. Validation evidence per backend
+On the software path Java applies the profile exactly as it does today, including its policy: under enforce a failed check drops; under monitor it is counted and delivered; an unresolved profile path counts as `unresolved` and follows the policy.
+
+Protected PolKA traffic is never downgraded to plain, unverified PolKA forwarding: a PoT route is never exported as `polroute4/6` or any plain PolKA command, and a failure in any state leads to outcome 2 or 3.
+
+Every fallback and every drop is accounted for:
+
+- per profile and dataplane: the current outcome (offload, software, drop) and its reason (`not-validated`, `not-ready`, `no-ack`, `ack-fail <reason>`, `stale`, `reconnected`, `capability-withdrawn`, `punt-unavailable`, `unresolved`), shown by `show polka pot capabilities`;
+- counters: `software` and `fallback-drop` per profile, next to the verification counters;
+- a log line on every change of outcome.
+
+### 5. Acknowledgements (decision B)
+
+Every installation message carries an operation number `<op>`, unique and increasing per dataplane connection. The dataplane answers each one with exactly one `potstate`, echoing `<table>`, `<op>`, and the key (`vrf`, `profile`, `alg`, `epoch`, or the port).
+
+Java keeps, per dataplane connection and per key, the last operation it sent and its state:
+
+| Situation | Handling |
+| --- | --- |
+| `ok` for the last operation, key matches | installed |
+| `fail <reason>` for the last operation | not installed; outcome 2 or 3 with reason `ack-fail <reason>` |
+| no answer within the timeout (default 5 seconds) | not installed, reason `no-ack`; the operation may be resent with a new number |
+| answer for an older operation, or a key that does not match | ignored as `stale`, counted; it never changes the state |
+| answer for an unknown operation | ignored, counted, logged |
+| new epoch or other change of a profile | new operation; the profile is not installed for the new epoch until its `ok`, and the export uses the software path meanwhile |
+| dataplane reconnects | every state of that connection is discarded (`reconnected`); readiness comes from the new `capabilities` line, then Java resends and waits for new answers |
+| capability withdrawn (a token missing after reconnection, or the connection lost) | every route that needed it leaves offload at once (`capability-withdrawn`) |
+| delete messages | acknowledged too; a route is only reported as removed after `ok` |
+
+A dataplane must answer `fail` for any message it cannot apply in full, and must then behave as if the message had not been sent: for a PoT route that means not installed, never a partial or plain installation.
+
+### 6. Versions and encoding (decision C)
+
+Three version spaces are independent and must not be confused:
+
+| Space | Where | Current | Rule |
+| --- | --- | --- | --- |
+| message set of the Common Message API | `capabilities` token `pot-v1` | 1 | Java sends PoT messages only to a dataplane that announced a version it supports; a later layout change adds `pot-v2`, and both sides use the highest common version |
+| on-wire PoT header | 4-bit version in the PoT common header (ADR-0001) | 1 | a packet with another version is malformed and dropped |
+| algorithm | one-byte algorithm ID in the header (ADR-0001), token `pot-<algorithm>` | 0x01, 0x02 implemented | a fixed body length per ID; an unknown ID is unsupported and dropped |
+
+Canonical encoding of the message fields:
+
+- `<op>`, `<port>`, `<vrf>`, `<profile>` (unsigned 32 bits), `<epoch>` (0 to 255): unsigned decimal, no sign, no leading zeros;
+- `<alg>`: two lowercase hex digits (`01`);
+- `<policy>`: `monitor` or `enforce` (an `off` profile is not installed);
+- `<routeid>`: exactly 32 lowercase hex digits (16 bytes);
+- `<payload>`: lowercase hex, even length, exactly the length the table below gives for the algorithm and the message, integers big endian; `-` where the table says the message carries none;
+- `<init-mode>`: `static`, `random` or `sequence`.
+
+The dataplane validates every field before applying anything: wrong count, wrong length, a character outside the alphabet, a value out of range, or a payload where none is defined (or none where one is) gives `potstate ... fail bad-<field>`, and nothing is installed. Nothing is truncated, padded or guessed.
+
+| Algorithm | `potkey` payload | `potprof` payload | `potroute` init-mode, payload |
+| --- | --- | --- | --- |
+| 0x01 crc4ever-crc32c | none (`-`) | 4 bytes: expected proof | `static`, 4 bytes: seed (0) |
+| 0x02 crc4ever-crc32c-rb | none (`-`) | 4 bytes: expected proof | `static`, 4 bytes: CRC-32C(profile \|\| routeID) |
+| 0x10 shamir-m31 | defined by the PoT-PolKA ADR (M4) | defined by the PoT-PolKA ADR | `random`, defined by the PoT-PolKA ADR |
+| 0x20, 0x21, 0x22 pathsec | defined by the PathSec ADR (M5) | defined by the PathSec ADR | `sequence`, defined by the PathSec ADR |
+
+An algorithm's token may not be announced before its row is defined in an accepted record and its vectors exist. Secret material (Shamir shares, PathSec keys) is never logged and is masked in every show output; the p4lang channel is trusted (`security-model.md`).
+
+### 7. Validation evidence per backend
 
 | Step | Shared engine | XDP | BMv2 | Tofino |
 | --- | --- | --- | --- | --- |
-| golden vectors | runner linked with `p4full`, like `p4bench` | same vectors through `BPF_PROG_TEST_RUN` | `simple_switch` with a Python runner | `tofino-model` with a PTF/bfrt runner |
-| self-tests | `p4lang-polkapot*` per shell (`p4lang5.ini` for `p4udp` in CI, `p4pcap` and `p4dpdk` on the test VM) | `p4lang4.ini` profile | `p4lang1.ini` | hardware profile |
+| golden and independent vectors | runner linked with `p4full`, like `p4bench` | `BPF_PROG_TEST_RUN` | `simple_switch` with a Python runner (can reuse `potref.py`) | `tofino-model`, PTF/bfrt runner |
+| self-tests | `p4lang-polkapot*` per shell: `p4udp` in CI, then `p4pcap`, then `p4dpdk` on the test VM | `p4lang4.ini` | `p4lang1.ini` | hardware profile |
+| acknowledgements | `potstate` for every message, including failures injected by the tests | same | same | same |
 | announce | per shell, per algorithm | per algorithm | per algorithm | per algorithm and per compiled node |
-
-## Decision points for the maintainer
-
-- **A. Enforce without an installed profile.** The security model (fail-closed rule 2) and `exportDecision` currently export a drop route. The slice 3 guard instead keeps the tunnel on the software path, which is verified but not offloaded, and `p4lang-polkapot01` passes with it. Recommendation: the software path where the Java process is on the packet's path (headend tunnels, egress delivery), a drop route where punting would be required at line rate (transit on a dataplane that cannot update the proof). Both options are fail-closed; the choice affects availability and the punt load.
-- **B. `potstate` acknowledgements** are new: no existing table is acknowledged per message. They are needed to tell "runtime ready" from "profile installed". The alternative, inferring success from the absence of errors, cannot detect a silently ignored message.
-- **C. Message version.** Recommendation: announce `pot-v1` with the framework token, so a later change of argument layout is negotiated rather than guessed.
 
 ## Consequences
 
 - One engine implementation serves every shell linked with `p4full` and its profiles; each shell is announced separately once validated.
 - XDP, BMv2 and Tofino implement the same messages in their own handlers, checked against the same vectors.
-- Java never needs to know which algorithm a dataplane can do beyond its tokens; adding Shamir or PathSec adds tokens, `potkey` content and `init-mode` values, not new messages.
-- The `potstate` reply adds a little traffic per installation.
+- Adding PoT-PolKA or PathSec adds tokens, payload definitions and `init-mode` values, not new messages.
+- `potstate` adds one line per installation, and Java keeps a small state per key and connection.
+- `security-model.md` (fail-closed rule 2) and `potCapability.exportDecision` are updated in the first implementation pull request to match section 4.
 
 ## Alternatives considered
 
 - A separate PoT control channel per dataplane: rejected, it duplicates the Common Message API and its connection, ordering and counter handling.
-- Dataplanes compute expected values from the path: rejected, it needs IGP state in the dataplane, cannot be done in hardware, and would give one more implementation to keep identical to Java.
+- Dataplanes computing expected values from the path: rejected, it needs IGP state in the dataplane, cannot be done in hardware, and would give one more implementation to keep identical to Java.
 - One capability token for all shells of the engine: rejected, sharing code does not validate an I/O path or a buffer layout (the DPDK headroom question in #34 is an example).
+- Inferring successful installation from the absence of errors: rejected, a silently ignored message would look installed.
+- Drop routes in every case of missing offload: rejected in favour of decision A, because the software path gives the same verification and enforcement where the packet reaches Java.
