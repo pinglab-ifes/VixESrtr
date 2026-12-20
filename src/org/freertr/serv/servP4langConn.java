@@ -2,6 +2,8 @@ package org.freertr.serv;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import org.freertr.addr.addrIP;
 import org.freertr.addr.addrIPv4;
 import org.freertr.addr.addrIPv6;
@@ -9,6 +11,7 @@ import org.freertr.addr.addrMac;
 import org.freertr.addr.addrPrefix;
 import org.freertr.cfg.cfgAll;
 import org.freertr.cfg.cfgIfc;
+import org.freertr.cfg.cfgPotProf;
 import org.freertr.clnt.clntAmt;
 import org.freertr.clnt.clntEoIp;
 import org.freertr.clnt.clntEtherIp;
@@ -35,6 +38,8 @@ import org.freertr.ip.ipIfc;
 import org.freertr.ip.ipMpls;
 import org.freertr.pipe.pipeSide;
 import org.freertr.pot.potCapability;
+import org.freertr.pot.potInstall;
+import org.freertr.pot.potMsg;
 import org.freertr.prt.prtGenServ;
 import org.freertr.prt.prtGre;
 import org.freertr.prt.prtIpIp;
@@ -175,6 +180,9 @@ public class servP4langConn implements Runnable {
         lower.capability = null;
         lower.capTokens = potCapability.parseTokens(null);
         lower.potLimits = null;
+        lower.potInst.reset();
+        lower.potSent.clear();
+        lower.potCounters.clear();
         lower.platform = null;
         lower.ifcRngBeg = -1;
         lower.ifcRngEnd = -2;
@@ -353,6 +361,32 @@ public class servP4langConn implements Runnable {
             lower.msgsGot++;
             keyword.update(lower.apiStatRx, s);
             s = cmd.word();
+            if (s.equals(potMsg.msgState)) {
+                potMsg.state st = potMsg.parseState(cmd.getRemaining());
+                if (st == null) {
+                    lower.potBadState++;
+                    if (debugger.servP4langErr) {
+                        logger.debug("got invalid pot answer: " + cmd.getOriginal());
+                    }
+                    continue;
+                }
+                int res = lower.potInst.ack(st);
+                if ((res != potInstall.ackApplied) && debugger.servP4langErr) {
+                    logger.debug("got unusable pot answer: " + cmd.getOriginal());
+                }
+                continue;
+            }
+            if (s.equals(potMsg.tabPort + "_cnt") || s.equals(potMsg.tabProf + "_cnt")) {
+                String a = cmd.getRemaining().trim();
+                int i = a.indexOf(" ");
+                if (s.equals(potMsg.tabProf + "_cnt") && (i > 0)) {
+                    i = a.indexOf(" ", i + 1);
+                }
+                if (i > 0) {
+                    lower.potCounters.put(s + " " + a.substring(0, i), a.substring(i + 1));
+                }
+                continue;
+            }
             if (s.equals("state")) {
                 servP4langIfc ntry = lower.findIfc(bits.str2num(cmd.word()));
                 if (ntry == null) {
@@ -1159,9 +1193,118 @@ public class servP4langConn implements Runnable {
         for (int i = lower.neighs.size() - 1; i >= 0; i--) {
             doNeighs(lower.neighs.get(i));
         }
+        doPot();
         lower.rndDoneLast = bits.getTime();
         lower.rndDoneTime = (int) (lower.rndDoneLast - tim);
         lower.rndDoneNum++;
+    }
+
+    /**
+     * proof of transit entries (ADR-0006): nothing at all unless the
+     * dataplane announced pot-v1; ports and egress profiles only, the
+     * headend keeps the software path until potroute is implemented
+     */
+    private void doPot() {
+        long now = bits.getTime();
+        lower.potInst.expire(now, servP4lang.potTimeout);
+        if (!lower.potReady()) {
+            return;
+        }
+        TreeMap<String, String[]> need = new TreeMap<String, String[]>();
+        for (int i = 0; i < lower.expIfc.size(); i++) {
+            servP4langIfc ifc = lower.expIfc.get(i);
+            if (ifc.ifc == null) {
+                continue;
+            }
+            int[] algs = ifc.ifc.polkaPotAlgs;
+            if ((algs == null) || (ifc.ifc.polkaPack == null)) {
+                continue;
+            }
+            List<Integer> ok = new ArrayList<Integer>();
+            for (int o = 0; o < algs.length; o++) {
+                String tok = potCapability.algToken(algs[o]);
+                if ((tok != null) && lower.hasCapability(tok)) {
+                    ok.add(algs[o]);
+                }
+            }
+            if (ok.size() < 1) {
+                continue;
+            }
+            int[] use = new int[ok.size()];
+            for (int o = 0; o < use.length; o++) {
+                use[o] = ok.get(o);
+            }
+            String key = potMsg.key(potMsg.tabPort, ifc.id, 0, 0, 0, 0);
+            String line = potMsg.encodePort(false, 0, ifc.id, use);
+            potNeed(need, potMsg.tabPort, key, line);
+        }
+        for (int i = 0; i < cfgAll.potProfs.size(); i++) {
+            cfgPotProf prf = cfgAll.potProfs.get(i);
+            if (prf == null) {
+                continue;
+            }
+            int vrf = lower.potFindVrf(prf.vrf);
+            if (vrf < 0) {
+                continue;
+            }
+            if (!lower.potCanVerify(prf.algorithm, prf.policy)) {
+                continue;
+            }
+            if (!prf.refresh()) {
+                continue;
+            }
+            String line = potMsg.encodeProf(false, 0, vrf, prf.id, prf.algorithm, prf.epoch, prf.policy, prf.expRouteId, prf.expBody);
+            if (line == null) {
+                continue;
+            }
+            String key = potMsg.key(potMsg.tabProf, 0, vrf, prf.id, prf.algorithm, prf.epoch);
+            potNeed(need, potMsg.tabProf, key, line);
+        }
+        for (Map.Entry<String, String[]> m : need.entrySet()) {
+            String[] nw = m.getValue();
+            String[] old = lower.potSent.get(m.getKey());
+            if (old == null) {
+                potSend(m.getKey(), nw, "add", now);
+                continue;
+            }
+            if (!old[1].equals(nw[1]) || !old[2].equals(nw[2])) {
+                potSend(m.getKey(), nw, "mod", now);
+                continue;
+            }
+            potInstall.entry e = lower.potInst.get(nw[0], nw[1]);
+            if ((e != null) && (e.state == potInstall.stNoAck) && ((now - e.sent) >= servP4lang.potRetry)) {
+                potSend(m.getKey(), nw, "mod", now);
+            }
+        }
+        String[] ids = lower.potSent.keySet().toArray(new String[0]);
+        for (int i = 0; i < ids.length; i++) {
+            if (need.containsKey(ids[i])) {
+                continue;
+            }
+            String[] old = lower.potSent.get(ids[i]);
+            potSend(ids[i], old, "del", now);
+        }
+    }
+
+    private static void potNeed(TreeMap<String, String[]> need, String table, String key, String line) {
+        if (line == null) {
+            return;
+        }
+        String args = line.substring(line.indexOf(" ") + 1);
+        args = args.substring(args.indexOf(" ") + 1);
+        String[] w = key.split(" ");
+        need.put(table + " " + w[0] + " " + w[1], new String[]{table, key, args});
+    }
+
+    private void potSend(String id, String[] ent, String act, long now) {
+        boolean del = act.equals("del");
+        long op = lower.potInst.send(ent[0], ent[1], del, now);
+        lower.sendLine(ent[0] + "_" + act + " " + op + " " + ent[2]);
+        if (del) {
+            lower.potSent.remove(id);
+        } else {
+            lower.potSent.put(id, ent);
+        }
     }
 
     private void doBckpln(int fwid) {

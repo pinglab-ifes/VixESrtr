@@ -25,6 +25,7 @@ import org.freertr.cfg.cfgLin;
 import org.freertr.cfg.cfgMtrack;
 import org.freertr.cfg.cfgObjnet;
 import org.freertr.cfg.cfgObjprt;
+import org.freertr.cfg.cfgPotProf;
 import org.freertr.cfg.cfgPrcss;
 import org.freertr.cfg.cfgPrfxlst;
 import org.freertr.cfg.cfgRoump;
@@ -65,6 +66,7 @@ import org.freertr.pack.packHolder;
 import org.freertr.pack.packLdpMp;
 import org.freertr.pack.packLdpPwe;
 import org.freertr.pipe.pipeSetting;
+import org.freertr.pot.potCapability;
 import org.freertr.prt.prtRedun;
 import org.freertr.rtr.rtrBabelNeigh;
 import org.freertr.rtr.rtrBgpGroup;
@@ -2463,6 +2465,33 @@ public class userShow {
                             continue;
                         }
                         lst.add(ntry.name + "|" + ntry.polkaPotPack.getAlgs() + "|" + ntry.polkaPotPack.getShow());
+                    }
+                    rdr.putStrTab(lst);
+                    return null;
+                }
+                if (a.equals("install")) {
+                    userFormat lst = new userFormat("|", "entry|server|table|key|state|operation|reason");
+                    List<String> rows = new ArrayList<String>();
+                    for (int i = 0; i < cfgAll.dmnP4lang.size(); i++) {
+                        cfgAll.dmnP4lang.get(i).getPotInstall(rows);
+                    }
+                    for (int i = 0; i < rows.size(); i++) {
+                        String[] r = rows.get(i).split("\\|");
+                        lst.add(r[1] + ":" + r[2] + "|" + rows.get(i));
+                    }
+                    rdr.putStrTab(lst);
+                    lst = new userFormat("|", "answers|ok|fail|no-ack|stale|unknown|mismatch|invalid");
+                    for (int i = 0; i < cfgAll.dmnP4lang.size(); i++) {
+                        lst.add(cfgAll.dmnP4lang.get(i).getPotAnswers());
+                    }
+                    rdr.putStrTab(lst);
+                    return null;
+                }
+                if (a.equals("enforceability")) {
+                    userFormat lst = new userFormat("|", "egress|policy|state|reason|dataplanes");
+                    for (int i = 0; i < cfgAll.potProfs.size(); i++) {
+                        cfgPotProf prf = cfgAll.potProfs.get(i);
+                        lst.add(prf.name + "|" + potCapability.policy2string(prf.policy) + "|" + potEgress(prf));
                     }
                     rdr.putStrTab(lst);
                     return null;
@@ -6602,6 +6631,44 @@ public class userShow {
             lst = userFilter.getSection(lst, userReader.filter2reg(a));
         }
         rdr.putStrArr(lst);
+    }
+
+
+    /**
+     * egress state of a profile on this node (ADR-0007 section 4): from the
+     * dataplanes that forward its vrf, or from the java dataplane when none
+     * does; local information only, never a statement about another node
+     *
+     * @param prf profile
+     * @return state, reason, dataplanes
+     */
+    private static String potEgress(cfgPotProf prf) {
+        if (prf.policy == potCapability.polOff) {
+            return "off|policy off|-";
+        }
+        if (!prf.refresh()) {
+            return "unenforceable|" + (prf.expConflict ? "routeid-conflict" : "unresolved: " + prf.expError) + "|-";
+        }
+        String dps = "";
+        String bad = null;
+        for (int i = 0; i < cfgAll.dmnP4lang.size(); i++) {
+            servP4lang srv = cfgAll.dmnP4lang.get(i);
+            String st = srv.potEgressState(prf);
+            if (st == null) {
+                continue;
+            }
+            dps += " " + srv.srvName + "=" + st;
+            if (!st.equals("enforceable") && (bad == null)) {
+                bad = srv.srvName + " " + st;
+            }
+        }
+        if (dps.length() < 1) {
+            return "enforceable|java dataplane|-";
+        }
+        if (bad != null) {
+            return "unenforceable|" + bad + "|" + dps.trim();
+        }
+        return "enforceable|dataplane installed|" + dps.trim();
     }
 
 }

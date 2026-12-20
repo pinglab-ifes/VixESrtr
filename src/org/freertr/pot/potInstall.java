@@ -88,7 +88,8 @@ public class potInstall {
     private final Map<String, entry> entries = new TreeMap<String, entry>();
 
     /**
-     * answers for an operation that is not the last one of its key
+     * answers for an operation that is not the last one of its key, or that
+     * was already answered
      */
     public long cntStale;
 
@@ -206,8 +207,6 @@ public class potInstall {
             cntStale++;
             return ackStale;
         }
-        opKeys.remove(st.op);
-        opTimes.remove(st.op);
         if (!st.ok) {
             cntFail++;
             e.state = stFailed;
@@ -298,6 +297,30 @@ public class potInstall {
         r.reason = e.reason;
         r.sent = e.sent;
         return r;
+    }
+
+    /**
+     * list the entries
+     *
+     * @return one row per entry: table, full key, state, operation, reason
+     */
+    public synchronized java.util.List<String[]> list() {
+        java.util.List<String[]> res = new java.util.ArrayList<String[]>();
+        for (Map.Entry<String, entry> m : entries.entrySet()) {
+            entry e = m.getValue();
+            String tab = m.getKey().split(" ")[0];
+            res.add(new String[]{tab, e.key, (e.delete && (e.state == stPending)) ? "deleting" : state2string(e.state), "" + e.op, e.reason.length() < 1 ? "-" : e.reason});
+        }
+        return res;
+    }
+
+    /**
+     * get the counters
+     *
+     * @return ok, fail, no-ack, stale, unknown, mismatch
+     */
+    public synchronized String getCounters() {
+        return cntOk + "|" + cntFail + "|" + cntNoAck + "|" + cntStale + "|" + cntUnknown + "|" + cntMismatch;
     }
 
     /**

@@ -3,6 +3,7 @@ package org.freertr.serv;
 import java.util.ArrayList;
 import org.freertr.util.keyword;
 import java.util.List;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import org.freertr.addr.addrIP;
 import org.freertr.addr.addrMac;
@@ -11,6 +12,7 @@ import org.freertr.cfg.cfgAll;
 import org.freertr.cfg.cfgBndl;
 import org.freertr.cfg.cfgBrdg;
 import org.freertr.cfg.cfgIfc;
+import org.freertr.cfg.cfgPotProf;
 import org.freertr.cfg.cfgPrfxlst;
 import org.freertr.cfg.cfgRoump;
 import org.freertr.cfg.cfgRouplc;
@@ -32,6 +34,8 @@ import org.freertr.pack.packHolder;
 import org.freertr.pipe.pipeLine;
 import org.freertr.pipe.pipeSide;
 import org.freertr.pot.potCapability;
+import org.freertr.pot.potInstall;
+import org.freertr.pot.potMsg;
 import org.freertr.prt.prtGenConn;
 import org.freertr.prt.prtServS;
 import org.freertr.tab.tabGen;
@@ -1181,6 +1185,139 @@ public class servP4lang extends servGeneric implements prtServS, servGenFwdr, if
      */
     public boolean hasCapability(String tok) {
         return capTokens.contains(tok);
+    }
+
+    /**
+     * proof of transit installation state; kept across connections so
+     * operation numbers keep increasing, cleared at each new connection
+     */
+    protected final potInstall potInst = new potInstall();
+
+    /**
+     * proof of transit entries sent on this connection: identity to table,
+     * full key and arguments
+     */
+    protected final TreeMap<String, String[]> potSent = new TreeMap<String, String[]>();
+
+    /**
+     * proof of transit counters reported by the dataplane
+     */
+    protected final TreeMap<String, String> potCounters = new TreeMap<String, String>();
+
+    /**
+     * invalid potstate lines received
+     */
+    protected long potBadState;
+
+    /**
+     * milliseconds to wait for a potstate answer
+     */
+    public final static int potTimeout = 5000;
+
+    /**
+     * milliseconds before an entry left without answer is sent again
+     */
+    public final static int potRetry = 30000;
+
+    /**
+     * check if the dataplane speaks the proof of transit messages
+     *
+     * @return true if pot-v1 and the framework were announced
+     */
+    public boolean potReady() {
+        return hasCapability(potMsg.tokVersion) && hasCapability(potCapability.tokFramework);
+    }
+
+    /**
+     * check if the dataplane may verify a profile
+     *
+     * @param alg algorithm
+     * @param policy policy
+     * @return true if every token needed was announced
+     */
+    public boolean potCanVerify(int alg, int policy) {
+        if (!potReady()) {
+            return false;
+        }
+        String tok = potCapability.algToken(alg);
+        if ((tok == null) || !hasCapability(tok) || !hasCapability(potCapability.tokVerify)) {
+            return false;
+        }
+        if (policy == potCapability.polEnforce) {
+            return hasCapability(potCapability.tokEnforce);
+        }
+        return policy == potCapability.polMonitor;
+    }
+
+    /**
+     * find the exported vrf of a configured vrf
+     *
+     * @param v vrf
+     * @return exported vrf id, -1 if not exported
+     */
+    public int potFindVrf(cfgVrf v) {
+        if (v == null) {
+            return -1;
+        }
+        for (int i = 0; i < expVrf.size(); i++) {
+            servP4langVrf ntry = expVrf.get(i);
+            if (ntry.vrf == v) {
+                return ntry.id;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * egress state of a profile on this dataplane (ADR-0007 section 4)
+     *
+     * @param prf profile, resolved
+     * @return null if this dataplane does not forward the profile's vrf,
+     * enforceable, or the reason it is not
+     */
+    public String potEgressState(cfgPotProf prf) {
+        int vrf = potFindVrf(prf.vrf);
+        if (vrf < 0) {
+            return null;
+        }
+        if (!potReady()) {
+            return "not-ready";
+        }
+        if (!potCanVerify(prf.algorithm, prf.policy)) {
+            return "not-ready";
+        }
+        String key = potMsg.key(potMsg.tabProf, 0, vrf, prf.id, prf.algorithm, prf.epoch);
+        if (potInst.installed(potMsg.tabProf, key)) {
+            return "enforceable";
+        }
+        potInstall.entry e = potInst.get(potMsg.tabProf, key);
+        if ((e == null) || !key.equals(e.key)) {
+            return "not-installed";
+        }
+        return potInstall.state2string(e.state);
+    }
+
+    /**
+     * get the proof of transit installation rows
+     *
+     * @param lst list to append to: server, table, key, state, operation,
+     * reason
+     */
+    public void getPotInstall(List<String> lst) {
+        List<String[]> l = potInst.list();
+        for (int i = 0; i < l.size(); i++) {
+            String[] r = l.get(i);
+            lst.add(srvName + "|" + r[0] + "|" + r[1].replaceAll(" ", ":") + "|" + r[2] + "|" + r[3] + "|" + r[4]);
+        }
+    }
+
+    /**
+     * get the proof of transit answer counters
+     *
+     * @return server, ok, fail, no-ack, stale, unknown, mismatch, invalid
+     */
+    public String getPotAnswers() {
+        return srvName + "|" + potInst.getCounters() + "|" + potBadState;
     }
 
     /**

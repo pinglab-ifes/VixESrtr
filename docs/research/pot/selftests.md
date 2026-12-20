@@ -43,6 +43,8 @@ r1 is the headend, r4 the egress. Reverse tunnels from r4 to r1 are legacy PolKA
 | mpls-polkapot08 | legacy compatibility: r3 without `polka pot`; PoT through r3; legacy through r3, through PoT-enabled r2, to an egress without `polka pot`; legacy on a protected route | PoT through or to r3 dropped and never seen at r4 as plain PolKA; legacy delivered; legacy on a protected route refused as missing |
 | mpls-polkapot09 | non-participating node: an Ethernet bridge between r2 and r3 | ping 100 and pass: CRC4EVER cannot see the bridge |
 | mpls-polkapot10 | two different paths with the same routeID: a domain of 512 polynomials in which nodes 2 14 1 and 158 2 14 1 share a routeID; both egress profiles are `routeid-conflict` | legacy on that route dropped as missing (counted by both profiles); PoT with one of the profiles dropped as unresolved, never forwarded plain; unrelated legacy delivered |
+| p4lang-potmock01 | Common Message API against `misc/pot/potmockdp.py`, a test dataplane that announces `pot-v1` and answers by profile ID: ok (101, 102), fail (901), no answer (801), ok twice (701), another epoch echoed (601) | installed, failed with its reason, no-ack without resending before 30 s; the duplicate answer counted stale, the mismatched one counted mismatch; enforceability follows the installation; exact answer counters |
+| p4lang-potmock02 | the test dataplane acknowledges profile 666, closes the connection, reconnects and no longer announces `pot-verify` | after the reconnection nothing of the old connection is installed, operation numbers continue, no `potprof` is sent, every profile is unenforceable (`not-ready`) |
 | p4lang-polkapot01 | offload prevention: p4lang-rout180 with PoT on the tunnels from the controlled router r1 to r3; the p4emu dataplane has no PoT support | pings from r4, r5, r6 through r1 succeed; r3 profiles pass with missing=0; the legacy tunnels stay offloaded (`dping`) |
 
 Unit checks (`test pot header|capability|crc4ever|profile`) cover the codec, the export rule, the arithmetic, and the collision search used in `crc4ever-limitations.md`.
@@ -54,6 +56,13 @@ On a Linux host with JDK 21 or later, from `src/` after `./d.sh && ./cj.sh && ./
 ```
 java -Xmx1024m -jar rtr.jar test tester mpls-polkapot retry 1 < <(sleep 3000)
 python3 ../.github/scripts/pot-expect.py --base . ../cfg/mpls-polkapot*.tst
+```
+
+The Common Message API tests need only Python 3:
+
+```
+java -Xmx1024m -jar rtr.jar test tester p4lang-potmock other p4lang-potmock.ini retry 1 < <(sleep 3000)
+python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-potmock*.tst
 ```
 
 The offload test needs the p4emu binaries (`misc/forward/c.sh`):
