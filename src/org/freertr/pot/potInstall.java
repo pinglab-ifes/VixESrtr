@@ -1,0 +1,326 @@
+package org.freertr.pot;
+
+import java.util.Map;
+import java.util.TreeMap;
+
+/**
+ * installation state of proof of transit entries on one dataplane
+ * connection, driven by potstate acknowledgements (ADR-0006 section 5)
+ *
+ * an entry is identified by its table and its port, or its vrf and profile;
+ * the algorithm and epoch are part of each operation, so an epoch change
+ * replaces the entry atomically (ADR-0006 section 10) and an answer must echo
+ * the full key of its operation
+ *
+ * an entry is installed only when the dataplane acknowledged the last
+ * operation sent for it with ok; anything else (no answer yet, a failure, a
+ * timeout, a reconnection) leaves it not installed, and the callers fall
+ * back to the software path or drop
+ *
+ * @author Everson
+ */
+public class potInstall {
+
+    /**
+     * sent, no answer yet
+     */
+    public final static int stPending = 1;
+
+    /**
+     * acknowledged with ok
+     */
+    public final static int stInstalled = 2;
+
+    /**
+     * acknowledged with fail
+     */
+    public final static int stFailed = 3;
+
+    /**
+     * no answer within the timeout
+     */
+    public final static int stNoAck = 4;
+
+    /**
+     * deletion acknowledged with ok
+     */
+    public final static int stDeleted = 5;
+
+    /**
+     * one entry
+     */
+    public static class entry {
+
+        /**
+         * last operation sent
+         */
+        public long op;
+
+        /**
+         * full key of the last operation
+         */
+        public String key;
+
+        /**
+         * true if the last operation deletes
+         */
+        public boolean delete;
+
+        /**
+         * state
+         */
+        public int state;
+
+        /**
+         * reason of a failure
+         */
+        public String reason = "";
+
+        /**
+         * time the last operation was sent
+         */
+        public long sent;
+
+    }
+
+    private long nextOp = 1;
+
+    private final Map<String, entry> entries = new TreeMap<String, entry>();
+
+    /**
+     * answers for an operation that is not the last one of its key
+     */
+    public long cntStale;
+
+    /**
+     * answers for an operation never sent on this connection
+     */
+    public long cntUnknown;
+
+    /**
+     * answers whose key does not match the operation
+     */
+    public long cntMismatch;
+
+    /**
+     * operations without answer within the timeout
+     */
+    public long cntNoAck;
+
+    /**
+     * operations answered with fail
+     */
+    public long cntFail;
+
+    /**
+     * operations answered with ok
+     */
+    public long cntOk;
+
+    private final Map<Long, String> opKeys = new TreeMap<Long, String>();
+
+    private final Map<Long, Long> opTimes = new TreeMap<Long, Long>();
+
+    private static String name(String table, String key) {
+        String[] w = key.split(" ");
+        if (w.length < 2) {
+            return table + " " + key;
+        }
+        return table + " " + w[0] + " " + w[1];
+    }
+
+    private static String full(String table, String key) {
+        return table + " " + key;
+    }
+
+    /**
+     * register an operation before it is sent
+     *
+     * @param table table
+     * @param key key, from potMsg.key
+     * @param delete true for a deletion
+     * @param now current time
+     * @return operation number to put in the message
+     */
+    public synchronized long send(String table, String key, boolean delete, long now) {
+        long op = nextOp++;
+        String n = name(table, key);
+        entry e = entries.get(n);
+        if (e == null) {
+            e = new entry();
+            entries.put(n, e);
+        }
+        e.op = op;
+        e.key = key;
+        e.delete = delete;
+        e.state = stPending;
+        e.reason = "";
+        e.sent = now;
+        opKeys.put(op, full(table, key));
+        opTimes.put(op, now);
+        return op;
+    }
+
+    /**
+     * result of an acknowledgement: applied to its entry
+     */
+    public final static int ackApplied = 0;
+
+    /**
+     * result of an acknowledgement: for an older operation, ignored
+     */
+    public final static int ackStale = 1;
+
+    /**
+     * result of an acknowledgement: unknown operation, ignored
+     */
+    public final static int ackUnknown = 2;
+
+    /**
+     * result of an acknowledgement: key does not match, ignored
+     */
+    public final static int ackMismatch = 3;
+
+    /**
+     * apply an acknowledgement
+     *
+     * @param st acknowledgement from potMsg.parseState
+     * @return ackApplied, ackStale, ackUnknown or ackMismatch
+     */
+    public synchronized int ack(potMsg.state st) {
+        String f = opKeys.get(st.op);
+        if (f == null) {
+            cntUnknown++;
+            return ackUnknown;
+        }
+        if (!f.equals(full(st.table, st.key))) {
+            cntMismatch++;
+            return ackMismatch;
+        }
+        entry e = entries.get(name(st.table, st.key));
+        if ((e == null) || (e.op != st.op)) {
+            cntStale++;
+            return ackStale;
+        }
+        if (e.state != stPending) {
+            cntStale++;
+            return ackStale;
+        }
+        opKeys.remove(st.op);
+        opTimes.remove(st.op);
+        if (!st.ok) {
+            cntFail++;
+            e.state = stFailed;
+            e.reason = st.reason;
+            return ackApplied;
+        }
+        cntOk++;
+        e.state = e.delete ? stDeleted : stInstalled;
+        return ackApplied;
+    }
+
+    /**
+     * expire operations without answer
+     *
+     * @param now current time
+     * @param timeout milliseconds to wait for an answer
+     * @return number of operations expired
+     */
+    public synchronized int expire(long now, long timeout) {
+        int n = 0;
+        for (entry e : entries.values()) {
+            if (e.state != stPending) {
+                continue;
+            }
+            if ((now - e.sent) < timeout) {
+                continue;
+            }
+            e.state = stNoAck;
+            e.reason = "no-ack";
+            cntNoAck++;
+            n++;
+        }
+        Long[] ops = opTimes.keySet().toArray(new Long[0]);
+        for (int i = 0; i < ops.length; i++) {
+            if ((now - opTimes.get(ops[i])) < timeout) {
+                continue;
+            }
+            opTimes.remove(ops[i]);
+            opKeys.remove(ops[i]);
+        }
+        return n;
+    }
+
+    /**
+     * forget everything, the connection was lost or restarted; operation
+     * numbers keep increasing, so an answer from the old connection can
+     * never match
+     */
+    public synchronized void reset() {
+        entries.clear();
+        opKeys.clear();
+        opTimes.clear();
+    }
+
+    /**
+     * check if an entry is installed
+     *
+     * @param table table
+     * @param key key
+     * @return true only if the last operation was an addition acknowledged
+     * with ok
+     */
+    public synchronized boolean installed(String table, String key) {
+        entry e = entries.get(name(table, key));
+        if (e == null) {
+            return false;
+        }
+        return (e.state == stInstalled) && !e.delete && key.equals(e.key);
+    }
+
+    /**
+     * get the state of an entry
+     *
+     * @param table table
+     * @param key key
+     * @return copy of the entry, null if never sent
+     */
+    public synchronized entry get(String table, String key) {
+        entry e = entries.get(name(table, key));
+        if (e == null) {
+            return null;
+        }
+        entry r = new entry();
+        r.op = e.op;
+        r.key = e.key;
+        r.delete = e.delete;
+        r.state = e.state;
+        r.reason = e.reason;
+        r.sent = e.sent;
+        return r;
+    }
+
+    /**
+     * name of a state
+     *
+     * @param st state
+     * @return name
+     */
+    public static String state2string(int st) {
+        switch (st) {
+            case stPending:
+                return "pending";
+            case stInstalled:
+                return "installed";
+            case stFailed:
+                return "failed";
+            case stNoAck:
+                return "no-ack";
+            case stDeleted:
+                return "deleted";
+            default:
+                return "unknown";
+        }
+    }
+
+}

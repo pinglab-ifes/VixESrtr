@@ -528,6 +528,107 @@ public class potTest {
         check("no routeid conflict: the other profile is unresolved", !potVerify.routeConflict(r1, p1, null, null));
     }
 
+    private void message() {
+        byte[] rid = new byte[16];
+        rid[15] = 0x1c;
+        byte[] four = {1, 2, 3, 4};
+        int crc = potHeader.algCrc4ever;
+        int rb = potHeader.algCrc4everRb;
+        int sh = potHeader.algShamirM31;
+        check("potport encoding", "potport_add 7 3 01,02".equals(potMsg.encodePort(false, 7, 3, new int[]{crc, rb})));
+        check("potport refused without algorithms", potMsg.encodePort(false, 7, 3, new int[0]) == null);
+        check("potkey for crc4ever carries no payload", "potkey_add 8 1 101 01 0 -".equals(potMsg.encodeKey(false, 8, 1, 101, crc, 0, null)));
+        check("potkey for crc4ever refuses a payload", potMsg.encodeKey(false, 8, 1, 101, crc, 0, four) == null);
+        String prf = potMsg.encodeProf(false, 9, 1, -1, rb, 255, potCapability.polEnforce, rid, four);
+        check("potprof encoding, largest profile and epoch: " + prf, "potprof_add 9 1 4294967295 02 255 enforce 0000000000000000000000000000001c 01020304".equals(prf));
+        check("potprof delete", potMsg.encodeProf(true, 10, 1, 101, crc, 0, potCapability.polMonitor, rid, four).startsWith("potprof_del 10 "));
+        check("potprof refused: profile 0", potMsg.encodeProf(false, 9, 1, 0, crc, 0, potCapability.polEnforce, rid, four) == null);
+        check("potprof refused: epoch 256", potMsg.encodeProf(false, 9, 1, 101, crc, 256, potCapability.polEnforce, rid, four) == null);
+        check("potprof refused: policy off is never installed", potMsg.encodeProf(false, 9, 1, 101, crc, 0, potCapability.polOff, rid, four) == null);
+        check("potprof refused: routeid of 15 bytes", potMsg.encodeProf(false, 9, 1, 101, crc, 0, potCapability.polEnforce, new byte[15], four) == null);
+        check("potprof refused: verifier of 3 bytes", potMsg.encodeProf(false, 9, 1, 101, crc, 0, potCapability.polEnforce, rid, new byte[3]) == null);
+        check("potprof refused: shamir-m31 payload not defined yet", potMsg.encodeProf(false, 9, 1, 101, sh, 0, potCapability.polEnforce, rid, new byte[8]) == null);
+        check("potroute tail", "101 01 0 static 00000000".equals(potMsg.encodeRouteTail(101, crc, 0, new byte[4])));
+        check("potroute tail refused: shamir-m31 init not defined yet", potMsg.encodeRouteTail(101, sh, 0, new byte[8]) == null);
+        check("decimal: 0", potMsg.parseDec("0", 255) == 0);
+        check("decimal: 4294967295", potMsg.parseDec("4294967295", 0xffffffffL) == 0xffffffffL);
+        String[] badDec = {"", "00", "07", "-1", "1a", "4294967296", "256"};
+        for (int i = 0; i < badDec.length; i++) {
+            check("decimal refused: '" + badDec[i] + "'", potMsg.parseDec(badDec[i], badDec[i].equals("256") ? 255 : 0xffffffffL) < 0);
+        }
+        check("hex: lowercase, exact length", potMsg.parseHex("01ab", 2) != null);
+        check("hex refused: uppercase", potMsg.parseHex("01AB", 2) == null);
+        check("hex refused: odd length", potMsg.parseHex("01a", 2) == null);
+        check("hex refused: wrong length", potMsg.parseHex("01ab", 3) == null);
+        check("payload valid: crc4ever potprof 4 bytes", potMsg.payloadValid(crc, potMsg.tabProf, "01020304"));
+        check("payload refused: crc4ever potkey must be -", !potMsg.payloadValid(crc, potMsg.tabKey, "01020304") && potMsg.payloadValid(crc, potMsg.tabKey, "-"));
+        check("payload refused: unknown algorithm", !potMsg.payloadValid(0x7f, potMsg.tabProf, "01020304"));
+        potMsg.state ok = potMsg.parseState("potprof 9 1 101 01 0 ok");
+        check("potstate ok", (ok != null) && ok.ok && (ok.op == 9) && ok.key.equals("1 101 01 0"));
+        potMsg.state fl = potMsg.parseState("potprof 9 1 101 01 0 fail bad-payload table full");
+        check("potstate fail with reason", (fl != null) && !fl.ok && fl.reason.equals("bad-payload table full"));
+        check("potstate for a port", potMsg.parseState("potport 4 3 - - - ok") != null);
+        String[] badSt = {"potprof 0 1 101 01 0 ok", "potprof 9 1 101 01 0 ok extra", "potprof 9 1 101 01 07 ok", "potprof 9 1 101 1 0 ok",
+            "potprof 9 1 101 01 0 fail", "potprof 9 1 0 01 0 ok", "nosuch 9 1 101 01 0 ok", "potport 4 3 1 - - ok", "potprof 9 1 101 01 0 maybe", "potprof 9 1 101 01"};
+        for (int i = 0; i < badSt.length; i++) {
+            check("potstate refused: " + badSt[i], potMsg.parseState(badSt[i]) == null);
+        }
+        String k1 = potMsg.key(potMsg.tabProf, 0, 1, 101, crc, 1);
+        String k2 = potMsg.key(potMsg.tabProf, 0, 1, 101, crc, 2);
+        potInstall t = new potInstall();
+        long o1 = t.send(potMsg.tabProf, k1, false, 0);
+        check("pending is not installed", !t.installed(potMsg.tabProf, k1));
+        check("ok installs", (t.ack(potMsg.parseState("potprof " + o1 + " " + k1 + " ok")) == potInstall.ackApplied) && t.installed(potMsg.tabProf, k1));
+        check("a duplicate answer is stale", t.ack(potMsg.parseState("potprof " + o1 + " " + k1 + " ok")) != potInstall.ackApplied);
+        long o2 = t.send(potMsg.tabProf, k2, false, 10);
+        check("epoch change: neither epoch installed until the answer", !t.installed(potMsg.tabProf, k1) && !t.installed(potMsg.tabProf, k2));
+        check("epoch change: answer echoing the old epoch is a mismatch", t.ack(potMsg.parseState("potprof " + o2 + " " + k1 + " ok")) == potInstall.ackMismatch);
+        check("epoch change: ok installs the new epoch only", (t.ack(potMsg.parseState("potprof " + o2 + " " + k2 + " ok")) == potInstall.ackApplied)
+                && t.installed(potMsg.tabProf, k2) && !t.installed(potMsg.tabProf, k1));
+        long o3 = t.send(potMsg.tabProf, k2, false, 20);
+        long o4 = t.send(potMsg.tabProf, k2, false, 30);
+        check("answer for an older operation is stale and changes nothing", (t.ack(potMsg.parseState("potprof " + o3 + " " + k2 + " ok")) == potInstall.ackStale)
+                && !t.installed(potMsg.tabProf, k2));
+        check("fail leaves it not installed, reason kept", (t.ack(potMsg.parseState("potprof " + o4 + " " + k2 + " fail bad-payload")) == potInstall.ackApplied)
+                && !t.installed(potMsg.tabProf, k2) && t.get(potMsg.tabProf, k2).reason.equals("bad-payload"));
+        check("unknown operation ignored", t.ack(potMsg.parseState("potprof 999 " + k2 + " ok")) == potInstall.ackUnknown);
+        long o5 = t.send(potMsg.tabProf, k2, false, 100);
+        check("no answer before the timeout: still pending", (t.expire(100 + 4999, 5000) == 0) && (t.get(potMsg.tabProf, k2).state == potInstall.stPending));
+        check("no answer within the timeout: no-ack, not installed", (t.expire(100 + 5000, 5000) == 1) && !t.installed(potMsg.tabProf, k2)
+                && (t.get(potMsg.tabProf, k2).state == potInstall.stNoAck));
+        check("a late ok after no-ack installs nothing", (t.ack(potMsg.parseState("potprof " + o5 + " " + k2 + " ok")) != potInstall.ackApplied) && !t.installed(potMsg.tabProf, k2));
+        long o6 = t.send(potMsg.tabProf, k2, false, 200);
+        t.ack(potMsg.parseState("potprof " + o6 + " " + k2 + " ok"));
+        long o7 = t.send(potMsg.tabProf, k2, true, 210);
+        check("delete: not installed as soon as it is sent", !t.installed(potMsg.tabProf, k2));
+        check("delete acknowledged", (t.ack(potMsg.parseState("potprof " + o7 + " " + k2 + " ok")) == potInstall.ackApplied)
+                && (t.get(potMsg.tabProf, k2).state == potInstall.stDeleted));
+        long o8 = t.send(potMsg.tabProf, k1, false, 300);
+        t.ack(potMsg.parseState("potprof " + o8 + " " + k1 + " ok"));
+        t.reset();
+        check("reconnection: nothing installed", !t.installed(potMsg.tabProf, k1) && (t.get(potMsg.tabProf, k1) == null));
+        check("reconnection: an answer from before is unknown", t.ack(potMsg.parseState("potprof " + o8 + " " + k1 + " ok")) == potInstall.ackUnknown);
+        long o9 = t.send(potMsg.tabProf, k1, false, 400);
+        check("reconnection: operation numbers keep increasing", o9 > o8);
+        String kp = potMsg.key(potMsg.tabPort, 3, 0, 0, 0, 0);
+        long op = t.send(potMsg.tabPort, kp, false, 500);
+        check("potport tracked by port", (t.ack(potMsg.parseState("potport " + op + " " + kp + " ok")) == potInstall.ackApplied) && t.installed(potMsg.tabPort, kp));
+        check("counters: ok, fail, stale, unknown, mismatch, no-ack all counted",
+                (t.cntOk > 0) && (t.cntFail > 0) && (t.cntStale > 0) && (t.cntUnknown > 0) && (t.cntMismatch > 0) && (t.cntNoAck > 0));
+    }
+
+    /**
+     * test the common message api encoding and the acknowledgement tracker
+     *
+     * @return result lines
+     */
+    public static List<String> testMessage() {
+        potTest t = new potTest();
+        t.message();
+        t.out.add("pot message: " + t.checks + " checks, " + t.fails + " failed");
+        return t.out;
+    }
+
     /**
      * test the golden vectors
      *

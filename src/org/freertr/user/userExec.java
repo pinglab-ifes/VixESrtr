@@ -3195,6 +3195,7 @@ public class userExec {
         hl.add(null, false, 3, new int[]{-1}, "crc4ever", "test the crc4ever arithmetic");
         hl.add(null, false, 3, new int[]{-1}, "profile", "test the pot profile configuration");
         hl.add(null, false, 3, new int[]{-1}, "golden", "test the pot golden vectors");
+        hl.add(null, false, 3, new int[]{-1}, "message", "test the pot message encoding and acknowledgements");
         hl.add(null, false, 3, new int[]{4}, "kat", "check the independent pot vectors");
         hl.add(null, false, 4, new int[]{-1}, "<str>", "file to read");
         hl.add(null, false, 3, new int[]{4}, "vectors", "generate the pot golden vectors");
