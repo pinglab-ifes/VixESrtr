@@ -1,6 +1,6 @@
 # ADR-0006: Proof of transit in the Common Message API
 
-- Status: accepted (2026-12-20). Decisions A, B and C, approved by the maintainer, are sections 4, 5 and 6; the maintainer's mandatory requirements are sections 8 to 11. The open issues at the end stay open until the maintainer decides them.
+- Status: accepted (2026-12-20). Decisions A, B and C, approved by the maintainer, are sections 4, 5 and 6; the maintainer's mandatory requirements are sections 8 to 11; the security decisions approved on 2026-12-20 that close open issues 1 and 2 are section 12. Open issue 3 awaits the maintainer.
 - Date: 2026-12-20
 - Issues: #14 (Java messages and shared engine), #15 (DPDK), #16 (XDP), #17 (Tofino). Review gate: no native code before this record is integrated.
 
@@ -163,10 +163,10 @@ A packet whose PoT header was removed arrives at its egress as plain 0x8842 with
 
 - **Protected route:** the pair (VRF, routeID) of an installed profile whose policy is not `off` and whose path resolves (`potprof` carries the routeID). Plain PolKA ending at the egress on a protected route counts as `missing` and is dropped under enforce, counted and delivered under monitor. This holds in Java (`potVerify.missing`) and in every dataplane that announces `pot-verify`.
 - **What the routeID identifies:** the path after the headend, from the first hop to the egress, not the headend. Two headends sending over the same downstream path use the same routeID, so a traditional tunnel from any headend over a protected downstream path is refused under enforce. Traditional and protected traffic to the same egress must use different paths, or the profile must be in monitor. This is the downgrade protection shown by `mpls-polkapot08`.
-- **Several profiles with the same routeID** in one VRF (the same path, different profile IDs) are allowed: PoT packets are matched by profile ID. For plain PolKA, every matching profile counts `missing`, and the packet is dropped if any of them is in enforce: the strictest policy wins and the result does not depend on configuration order. Different paths give different routeIDs; Java reports a configuration where two different resolved paths in one VRF give the same routeID as `routeid-conflict` and treats both profiles as unresolved, so an accidental CRT coincidence cannot silently protect, or unprotect, the wrong route.
+- **Several profiles with the same routeID** in one VRF (the same path, different profile IDs) are allowed: PoT packets are matched by profile ID. For plain PolKA, every matching profile counts `missing`, and the packet is dropped if any of them is in enforce: the strictest policy wins and the result does not depend on configuration order. Different paths almost always give different routeIDs, but not always: with 512 polynomials, nodes 2 14 1 and nodes 158 2 14 1 share routeID `...9337266ab55d`, because the longer path's constraints are all met by the shorter path's routeID. Java marks every profile whose resolved path shares its routeID with a different resolved path in the same VRF as `routeid-conflict`. Such a profile is invalid and fails closed: it never verifies (PoT packets count `unresolved` and follow the policy, so they are dropped under enforce), and it still protects its routeID (plain PolKA on it counts `missing` and is dropped if any matching profile is in enforce). A conflict therefore neither opens a route nor lets a protected tunnel fall back to traditional PolKA; traditional PolKA on other routes is unaffected (`mpls-polkapot10`).
 - **Transit nodes** cannot strip a header by accident: a node without `potport` cannot parse 0x88B5 and punts or drops it (section 4). A header can only be stripped deliberately, and that is detected at the egress as above.
-- **Java today** takes the first matching profile in `potVerify.missing` and does not detect `routeid-conflict`; both rules above are implemented in #14, with tests, before any dataplane implements `potprof`.
-- **An egress whose dataplane does not implement PoT** delivers plain PolKA that decodes to 0 locally, for every routeID, without consulting Java. Such a dataplane cannot detect a stripped header. See open issue 1.
+- **Java** implements both rules above (#38, first step of #14) before any dataplane implements `potprof`.
+- **An egress whose dataplane does not implement PoT** delivers plain PolKA that decodes to 0 locally, for every routeID, without consulting Java. Such a dataplane cannot detect a stripped header; section 12.1 decides what follows.
 
 ### 10. Ordering and stale state
 
@@ -187,7 +187,7 @@ Changes:
 Control connection loss and dataplane restarts:
 
 - **Java:** discards every state of the connection at once; every route that relied on it leaves offload (`reconnected`), and installation starts again after the new `capabilities` line.
-- **Dataplane:** a dataplane must not keep PoT state active without its control connection. On losing the connection it removes every PoT entry (routes, verifiers, keys, ports) before, or instead of, continuing to forward; a dataplane that exits loses its state by construction. A backend whose forwarding state survives the controlling process (XDP programs stay attached after the user process exits; BMv2 and Tofino tables stay in the switch) must also make PoT entries expire when the control process stops refreshing them, so a crashed process cannot leave them active. How each backend does this is part of its own validation (open issue 2).
+- **Dataplane:** a dataplane must not keep PoT state active without its control connection. On losing the connection it removes every PoT entry (routes, verifiers, keys, ports) before, or instead of, continuing to forward; a dataplane that exits loses its state by construction. A backend whose forwarding state survives the controlling process (XDP programs stay attached after the user process exits; BMv2 and Tofino tables stay in the switch) must also make PoT entries expire when the control process stops refreshing them, so a crashed process cannot leave them active. How each backend does this is part of its own validation (section 12.3).
 
 ### 11. Required regression tests
 
@@ -205,14 +205,67 @@ Every implementation pull request keeps these permanent and green, for each back
 | capability withdrawal | reconnection with fewer tokens takes routes out of offload | new in #14 and per backend |
 | epoch changes | atomic switch, no old epoch accepted after `ok`, `stale-epoch` in flight | new in #14 |
 | stripped headers | `missing` under enforce and monitor, same routeID from another headend | `mpls-polkapot06`, `07`, `08`, golden vectors `plain-*`; to add per dataplane |
+| routeID conflicts | two different paths with one routeID: both profiles invalid, fail closed, unrelated traditional PolKA unaffected | `mpls-polkapot10` (Java) |
+| egress enforceability | enforce profile not activated where the egress cannot verify; its tunnel traffic dropped, never plain; unknown state not enforceable | with the section 12 implementation |
+| stale state per backend | the scenarios of section 12.3 | per backend, before it announces `pot-verify` or `pot-enforce` |
 | conformance | golden and independent vectors | `test pot golden`, `test pot kat`, `potref.py check`; per backend runner |
 
 A test that cannot run on a backend is reported as skipped with the reason, never as passed.
 
+### 12. Security decisions of 2026-12-20
+
+#### 12.1 Egress enforceability
+
+An enforce profile is active only where its egress reliably verifies, stripped-header detection included. The egress is enforceable for a profile when either:
+
+- its dataplane is implementation validated and runtime ready for the algorithm with `pot-verify` and `pot-enforce`, and acknowledged the profile's `potprof` with `ok` (section 3); or
+- its forwarding for the profile's VRF is the Java dataplane itself, so every packet of the route, plain PolKA included, is guaranteed to reach Java: no offloading dataplane terminates PolKA for that VRF on that node.
+
+Otherwise the profile is `egress-unenforceable`:
+
+- the enforce profile is not activated;
+- the egress drops PoT packets for it, as for a disabled profile, and Java reports the state and its reason;
+- traffic of the affected PoT tunnel is not forwarded (the headend drops it, or installs a drop route, once it knows; section 12.2), and is never downgraded to traditional PolKA;
+- traditional PolKA on other routes keeps working unchanged.
+
+Unknown is never enforceable: a missing, stale or unconfirmed state counts as `egress-unenforceable`.
+
+#### 12.2 Headend knowledge of the remote egress
+
+The headend must know whether the remote egress is enforceable before it forwards an enforce tunnel, and the headend's own dataplane says nothing about a remote node. The mechanism is open issue 3; until it is approved and implemented, an enforce tunnel whose egress is another node is treated as unknown, and therefore not enforceable, wherever this rule is implemented. No implementation of the egress check at the headend starts before that decision.
+
+#### 12.3 Stale state after the control process
+
+XDP, BMv2 and Tofino may implement this differently, but each must give the same guarantee: no PoT entry stays active once its control process is gone or silent, and no entry outlives its replacement. Each backend demonstrates it, with permanent tests, under:
+
+- termination of the control process, including a kill without cleanup;
+- loss of the control connection;
+- heartbeat (or equivalent) timeout;
+- reconnection and full reinstallation;
+- epoch changes;
+- stale table entries left from an earlier session.
+
+Until a backend has implemented and validated its mechanism, it does not announce `pot-verify` or `pot-enforce`. The shared engine satisfies the guarantee by exiting with its control connection; its tests still cover the list above.
+
+#### 12.4 Compatibility
+
+Section 8 stands: PoT is an optional extension. Configurations, commands, message formats and forwarding of unprotected traffic do not change, and every rule above applies only to protected routes.
+
 ## Open issues
 
-1. **Stripped headers at an egress without PoT support.** Section 9 cannot be enforced on a node whose dataplane delivers plain PolKA locally without PoT support: the dataplane decides, and Java never sees the packet. Keeping traditional PolKA offloaded there (section 8) and detecting stripped headers there (section 9) conflict. Proposed resolution, pending the maintainer: Java refuses to activate an enforce profile whose egress is such a node; the profile is reported as `egress-unenforceable`, PoT packets for it are dropped as for a disabled profile, and traditional PolKA keeps working unchanged. Detecting stripped headers then requires the egress to run a dataplane announcing `pot-verify`, or the Java dataplane.
-2. **Stale state after a controlling process dies, per backend.** The shared engine exits with its process and is safe. XDP keeps its program and maps attached after `p4xdp_user` exits; BMv2 keeps its tables (`forwarder.py` does not stop on a closed connection); Tofino keeps its tables. Each of these needs an expiry mechanism (for example a heartbeat value refreshed by the control process and checked by the dataplane) before it may announce `pot-verify` or `pot-enforce`. Feasibility on Tofino and BMv2 is to be shown in their own issues (#17 and the BMv2 issue).
+1. Closed by section 12.1.
+2. Closed by section 12.3.
+3. **How the headend learns whether a remote egress is enforceable.** This is an architectural change and needs the maintainer's approval before any implementation. Alternatives:
+
+   | | Mechanism | Reliability | Cost and reach |
+   | --- | --- | --- | --- |
+   | a | operator statement in the headend configuration | none: it states, it does not check | trivial; cannot satisfy "unknown is not enforceable" alone |
+   | b | each egress advertises its enforceable profiles (profile, algorithm, epoch, state) in the IGP; first LSRP, later OSPF/IS-IS through opaque attributes | as good as IGP flooding; stale during convergence | one extension per routing protocol; does not test the actual path |
+   | c | in-band verified probe, BFD-like: the headend sends a probe through the PoT tunnel with the profile; the egress answers only if it verified the probe and is enforceable for the profile (section 12.1); the headend forwards only after an answer and stops after missed answers | checks the real path, the real verifier and the egress state together; a failure or silence means not enforceable | a new OAM payload and its timers; the egress answer comes from Java, whatever the dataplane; no routing protocol change |
+   | d | a separate signalling session between headend and egress (targeted, like LDP) | good, out of band | a new session protocol and its lifecycle; does not test the path |
+   | e | no headend knowledge; the egress alone enforces | does not satisfy 12.2: traffic is forwarded towards an egress that may not verify | none |
+
+   Recommendation: c, because it is the only option that checks what matters (the path, the verifier and the egress state) without changing routing protocols, and its absence of an answer is naturally fail-closed. b can be added later to learn the state faster. The probe format and timers would be a new ADR.
 
 ## Consequences
 
