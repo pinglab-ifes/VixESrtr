@@ -717,7 +717,7 @@ jobs:
         mkdir -p "$cap"
         for t in $(cd ../cfg && ls p4lang-polkahet*.tst | sed 's/\.tst$//'); do
           mkdir -p "$cap/$t"
-          sudo env "PATH=$PATH" P4VETH_PCAP="$cap/$t" ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester $t other p4lang-pcap.ini other p4lang-dpdk.ini other p4lang-xsk.ini other p4lang-xdp.ini retry 3 < <(sleep 86400 2>/dev/null) > "$cap/$t/tester.log" 2>&1
+          sudo env "PATH=$PATH" P4VETH_PCAP="$cap/$t" ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester $t other p4lang-pcap.ini other p4lang-dpdk.ini other p4lang-xsk.ini other p4lang-xdp.ini retry 3 < <(sleep 86400 2>/dev/null) > "$cap/$t/tester.log" 2>&1 || true
           cp ../binTmp/$t-r1-eth1.pcap ../binTmp/$t-r10-eth1.pcap ../binTmp/$t.pot "$cap/$t/" || true
           ../.github/scripts/tester-result.sh "$cap/$t/tester.log"
           grep -aoE "found 1 images for features [a-z]+ polka" "$cap/$t/tester.log" | sort | uniq -c
