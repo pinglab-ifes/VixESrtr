@@ -69,12 +69,29 @@ Against the M3 acceptance criteria:
 - **Each backend reproduces the vectors:** done for p4udp, p4pcap, p4dpdk and p4xsk (`p4potvec`, the shared engine) and for p4xdp (`p4xdpvec`, the eBPF program itself). Tofino is open (#17).
 - **TC-CAP-gate:** done. Only validated backends announce the tokens (`control-plane.md`); `p4xdp_krno` refuses PoT, and a refused route is punted.
 - **`p4lang-rout19x` on p4lang2/4/5:** replaced. p4lang2 and p4lang4 boot VM images, which the testbed cannot run (no KVM). The `p4lang-polkapot0x` tests run instead on the veth profiles `p4lang-pcap`, `-dpdk`, `-xsk` and `-xdp` and on `p4lang5`, in CI and on the VM. *To be confirmed by the maintainers.*
-- **TC-HET:** implemented for Java, p4pcap, p4dpdk, p4xsk and p4xdp (#51, PR #53): `p4lang-polkahet01`–`11` in one chain, every implementation as headend, transit and egress, negatives at each dataplane egress in enforce and monitor, every hop checked against `potref.py` from captures. Green in CI; the VM passes are in [evidence/tc-het/](evidence/tc-het/README.md). See [tc-het-proposal.md](tc-het-proposal.md), including two findings for the maintainers (segment routing past a dataplane headend; dataplane counters are totals).
+- **TC-HET:** done for Java, p4pcap, p4dpdk, p4xsk and p4xdp; merged in `integration/pot` with #53 (b0e90beb11), tracked in #51. Tofino is out until it has CRC4EVER (#17).
+  - **Tests:** `p4lang-polkahet01`–`11` in one chain. Every implementation is headend, transit and egress. Each dataplane egress also runs negatives in enforce and in monitor:
+    - stripped header;
+    - path deviation;
+    - corrupted proof;
+    - bypass of a node.
+  - **Checks:** every captured hop is checked against `potref.py`. The checks cover routeID, next hop, proof and TTL, plus the absence of punts, of software PoT and of unprotected measured traffic.
+  - **Results:** green in CI (job `selftest-heterogeneous`, not a required check). Two VM passes at 122c0217c7 both gave 11/11, 0 failed counter checks and 0 hop problems ([evidence/tc-het/](evidence/tc-het/README.md)).
+  - **Against the criterion:** the M3 criterion asks for "Java + p4emu + XDP". The run covers more than that: every role on every backend. *Whether it closes the criterion is for the maintainers to confirm.*
 - **DPDK multicore and benchmark (#15):** not done. Only the functional validation and the headroom part of #15 are done.
 
 Still open from M3 work:
 - **MTU, #34:** the behaviour above the tunnel MTU differs by I/O layer (silent drop with AF_PACKET; 4 bytes over the MTU with AF_XDP and XDP). The design decision is pending.
 - **Performance:** none of the backends is measured yet (M8). The p4xdp verifier count is a load-time cost, not a packet cost (`evidence/p4xdp/README.md`).
+- **Segment routing past a dataplane headend (found by TC-HET, #51):**
+  - **What happens:** a dataplane headend label-switches traffic that arrives with a segment-routing label, without the IP lookup that leads into its potroute. That traffic crosses the PoT path as plain MPLS.
+  - **In the tests:** they avoid it with unadvertised destinations and plain static routes.
+  - **Still open:** the design answer for deployments is for the maintainers. A Java headend receiving labelled traffic was not tested. See [tc-het-proposal.md](tc-het-proposal.md).
+- **Dataplane PoT counters are totals (found by TC-HET):**
+  - **What happens:** `clear polka pot counters` clears only the Java counters.
+  - **In the tests:** they check growth against a snapshot.
+  - **Still open:** making the clear reach the dataplanes would be a protocol change and is not decided.
+- **TC-HET as a required check:** whether `selftest-heterogeneous` becomes required on `integration/pot` is not decided.
 - **ADR-0007 (remote egress confirmation):** still pending, as decided.
 - **Tofino:** the PolKA work merged in `master` (#48) is not yet in `integration/pot`; it reaches it with the next `master` sync.
 
