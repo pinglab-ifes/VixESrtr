@@ -586,7 +586,8 @@ jobs:
       run: |
         cd misc/forward
         mkdir -p /tmp/vd
-        git show origin/integration/pot:misc/forward/p4xdp_kern.c > /tmp/vd/base.c
+        git fetch -q --depth=1 origin integration/pot
+        git show FETCH_HEAD:misc/forward/p4xdp_kern.c > /tmp/vd/base.c
         cp p4xdp_kern.c /tmp/vd/full.c
         sed 's/tmp = potReceive(ctx, bufP, prt, vrfk);/goto punt;/' p4xdp_kern.c > /tmp/vd/norx.c
         sed '/^    case 11: /,/^    case 7: /{/^    case 7: /!d;}' p4xdp_kern.c > /tmp/vd/nohead.c
