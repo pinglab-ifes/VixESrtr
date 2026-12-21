@@ -1,3 +1,8 @@
+> **VixESrtr note:** this directory is a frozen snapshot of the GEANT RARE repository, kept for its
+> history, lab models, `WEDGE100BF32X` platform files and SDE `profiles`. Its `p4src/` and
+> `bfrt_python/` are **outdated and have no M-PolKA**: the maintained Tofino P4 program and
+> `bf_forwarder.py` are in [`misc/p4bf/`](../../misc/p4bf/). Build and change the dataplane there.
+
 # Introduction
 
 _**RARE (Router for Academia, Research & Education)**_ focus is on determining if a routing software platform  solution can fit R&E use cases. The project aims to integrate different pieces of software related to these building blocks:

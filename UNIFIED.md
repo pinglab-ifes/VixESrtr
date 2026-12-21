@@ -7,7 +7,7 @@ Single tree for the VixESrtr control plane (based on freeRtr) plus the RARE/P4 d
 | Control plane (Java) | `src/` |
 | XDP / DPDK / other native dataplanes | `misc/forward/`, `misc/native/`, `misc/p4emu/` |
 | Tofino 1/2 P4 + BFRT control (`bf_forwarder.py`) | `misc/p4bf/` |
-| RARE (GEANT) snapshot, lab models, WEDGE100BF32X, SDE profiles | `third_party/rare/` (history preserved) |
+| RARE (GEANT) snapshot, lab models, WEDGE100BF32X, SDE profiles (its `p4src/` and `bfrt_python/` are outdated, without M-PolKA: use `misc/p4bf/`) | `third_party/rare/` (history preserved) |
 
 Remotes: `upstream-freertr` (mc36/freeRtr), `upstream-rare` (GEANT bitbucket).
 `make help` lists build targets; `tools/build-tofino.sh tofino2` builds for Tofino 2.
