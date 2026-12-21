@@ -1,10 +1,14 @@
 #!/bin/sh
-# run the p4pcap shell (binTmp/p4emu.bin, the shared engine with libpcap i/o) under the
-# freeRtr tester, which links its routers with udp: each dataplane port becomes a veth
-# pair, one end bridged to the tester's udp link by pcapInt, the other opened by p4pcap
+# run a dataplane shell that needs real interfaces under the freeRtr tester, which links
+# its routers with udp: each dataplane port becomes a veth pair, one end bridged to the
+# tester's udp link by pcapInt, the other opened by the shell
+#   pcap: binTmp/p4emu.bin, the shared engine with libpcap i/o
+#   dpdk: binTmp/p4dpdk.bin, the shared engine with dpdk i/o, through the af_packet poll mode
+#         driver on the veths (no pci device is used, the host's nics are not touched);
+#         hugepages are used when some are free, otherwise --no-huge
 #
-# usage, the arguments of p4udp.bin (see cfg/p4lang-pcap.ini):
-#   p4pcap-veth.sh <addr> <port> <cpuport> <laddr> <raddr> <lport0> <rport0> [<lportN> <rportN>]...
+# usage, the shell, then the arguments of p4udp.bin (see cfg/p4lang-pcap.ini, p4lang-dpdk.ini):
+#   p4veth.sh <pcap|dpdk> <addr> <port> <cpuport> <laddr> <raddr> <lport0> <rport0> [<lportN> <rportN>]...
 #
 # it needs CAP_NET_ADMIN and CAP_NET_RAW: run the whole tester in a user and network
 # namespace (misc/pot/netns-tester.sh), so the veths live and die with the namespace and
@@ -12,7 +16,9 @@
 
 set -e
 dir=$(dirname "$0")/../../binTmp
-[ $# -ge 9 ] || { echo "usage: $0 <addr> <port> <cpuport> <laddr> <raddr> <lport0> <rport0> <lport1> <rport1>..."; exit 1; }
+[ $# -ge 10 ] || { echo "usage: $0 <pcap|dpdk> <addr> <port> <cpuport> <laddr> <raddr> <lport0> <rport0> <lport1> <rport1>..."; exit 1; }
+shell=$1
+shift
 addr=$1
 port=$2
 cpu=$3
@@ -34,6 +40,7 @@ cleanup() {
 trap cleanup EXIT INT TERM
 i=0
 ports=""
+vdevs=""
 while [ $# -ge 2 ]; do
   a="p4v${tag}a$i"
   b="p4v${tag}b$i"
@@ -53,15 +60,29 @@ while [ $# -ge 2 ]; do
   ) < /dev/null > /dev/null 2>&1 &
   pids="$pids $!"
   ports="$ports $b"
+  vdevs="$vdevs --vdev=net_af_packet$i,iface=$b,qpairs=1"
   i=$((i + 1))
   shift 2
 done
 # the tester stops the dataplane by signalling this shell only: run p4pcap in the background
 # and wait, so the trap runs at once (a shell defers traps while a foreground child runs);
 # a watchdog cleans up too if this shell is killed without a trap
-# word splitting of the port list is intended
+# word splitting of the port and device lists is intended
 # shellcheck disable=SC2086
-"$dir/p4emu.bin" "$addr" "$port" "$cpu" $ports <&0 &
+case "$shell" in
+pcap)
+  "$dir/p4emu.bin" "$addr" "$port" "$cpu" $ports <&0 &
+  ;;
+dpdk)
+  huge="--no-huge -m 512"
+  if [ "$(awk '/^HugePages_Free/ {print $2}' /proc/meminfo)" -ge 256 ] 2>/dev/null; then huge="-m 512"; fi
+  "$dir/p4dpdk.bin" -l 0 --no-pci --in-memory --no-telemetry --iova-mode=va $huge --file-prefix "p4v$tag" $vdevs -- "$addr" "$port" "$cpu" <&0 &
+  ;;
+*)
+  echo "unknown shell $shell"
+  exit 1
+  ;;
+esac
 dp=$!
 pids="$dp $pids"
 (

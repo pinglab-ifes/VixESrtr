@@ -243,6 +243,49 @@ int fallbackChecks() {
     return failed;
 }
 
+// the pot headend must not write in front of the shell's headroom: an ipv4 frame arrives at
+// offset preBuff, its ethertype ends at preBuff + 14; polka and pot (32 bytes for crc4ever),
+// then ethernet and a vlan tag (18) must start at or after headMin
+int headroomChecks() {
+    int failed = 0;
+    struct {
+        char *name;
+        int min;
+        int expect; // 2 encapsulated, -1 dropped
+    } step[] = {
+        {"dpdk headroom (128 bytes) encapsulates", preBuff - 128, 2},
+        {"headroom exactly enough encapsulates", preBuff + 14 - 32 - 18, 2},
+        {"headroom one byte short drops", preBuff + 14 - 32 - 18 + 1, -1},
+    };
+    for (int i = 0; i < (int)(sizeof(step) / sizeof(step[0])); i++) {
+        initTables();
+        struct packetContext ctx;
+        ctx.stat = ifaceStat[0];
+        initContext(&ctx);
+        FILE *ans = fmemopen(ansBuf, sizeof(ansBuf), "w");
+        commandTx = ans;
+        docmd(&ctx, "portvrf_add 0 1");
+        docmd(&ctx, "portvrf_add 1 1");
+        docmd(&ctx, "neigh4_add 100 1.1.1.2 00:00:00:00:00:02 1 00:00:00:00:00:01 1");
+        docmd(&ctx, "potroute4_add 21 2.2.2.203/32 100 1.1.1.2 1 00000000000000000000000080048000 101 01 0 static 00000000");
+        unsigned char dst[4] = {2, 2, 2, 203};
+        headMin = step[i].min;
+        int prt = sendIp(&ctx, 0, dst);
+        headMin = minBuff;
+        int got = -1;
+        if ((prt == 1) && (outD[0][12] == 0x88) && (outD[0][13] == 0xb5)) got = 2;
+        else if (prt >= 0) got = 0;
+        if (got == step[i].expect) printf("ok   headroom: %s (frame start limit %i)\n", step[i].name, step[i].min);
+        else {
+            failed++;
+            printf("FAIL headroom: %s: expected %i, got %i\n", step[i].name, step[i].expect, got);
+        }
+        fclose(ans);
+        commandTx = stdout;
+    }
+    return failed;
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     if (argc < 2) err("usage: <vector file>");
@@ -266,6 +309,8 @@ int main(int argc, char **argv) {
     if (kat2 != 0xe7d5e38f) failed++;
     int fbFailed = fallbackChecks();
     failed += fbFailed;
+    int hrFailed = headroomChecks();
+    failed += hrFailed;
     for (;;) {
         char *lin = NULL;
         size_t len = 0;
@@ -447,6 +492,7 @@ int main(int argc, char **argv) {
     fclose(fil);
     commandTx = stdout;
     printf("pot fallback: %s\n", fbFailed == 0 ? "ok" : "FAIL");
+    printf("pot headroom: %s\n", hrFailed == 0 ? "ok" : "FAIL");
     printf("pot conformance: %i vectors, %i failed, %i skipped\n", total, failed, skipped);
     return (failed > 0) || (total < 1);
 }

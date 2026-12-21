@@ -1072,6 +1072,9 @@ void doFlood(struct packetContext *ctx, struct table_head *flood, int bufP, int 
         ethtyp = ETHERTYPE_POLKA;                                   \
         goto ethtyp_tx;                                             \
     case 12:                                                        \
+        /* the polka and pot headers, then ethernet and a vlan tag */ \
+        /* must fit the headroom of the shell (dpdk: 128 bytes)    */ \
+        if ((bufP - 28 - route_res->potLen - 18) < headMin) doDropper; \
         bufP -= 28 + route_res->potLen;                             \
         bufD[bufP + 0] = 0;                                         \
         bufD[bufP + 1] = ttl;                                       \

@@ -27,7 +27,7 @@ The shared engine implements CRC4EVER (`0x01` and `0x02`) for every shell linked
 | Shell | Status |
 | --- | --- |
 | p4udp | validated: golden vectors (62, 2 MPLS headends skipped), `p4lang-polkapot01` (headend), `p4lang-polkapot02` (transit, egress, negatives) |
-| p4pcap (`p4emu.bin`) | validated: the same engine and golden vectors, `p4lang-rout180`..`185` and `p4lang-polkapot01`..`03` over veth pairs (`misc/pot/p4pcap-veth.sh`, `cfg/p4lang-pcap.ini`); evidence in `../evidence/p4pcap/` |
+| p4pcap (`p4emu.bin`) | validated: the same engine and golden vectors, `p4lang-rout180`..`185` and `p4lang-polkapot01`..`03` over veth pairs (`misc/pot/p4veth.sh`, `cfg/p4lang-pcap.ini`); evidence in `../evidence/p4pcap/` |
 | p4dpdk | not announced yet: needs its own run; the mbuf headroom (`RTE_PKTMBUF_HEADROOM`, 128 bytes by default) is smaller than the engine's 512-byte `preBuff`, to be checked for the 32 bytes a CRC4EVER headend adds (#34) |
 | other shells | not announced |
 

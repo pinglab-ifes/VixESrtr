@@ -3753,6 +3753,7 @@ void doConsoleCommand_policer(void* buffer, int fixed) {
 const char *potValidated[][2] = {
     {"udp", "crc4ever-crc32c crc4ever-crc32c-rb"},
     {"pcap", "crc4ever-crc32c crc4ever-crc32c-rb"},
+    {"dpdk", "crc4ever-crc32c crc4ever-crc32c-rb"},
 };
 
 void potTokens(char *name, char *buf, int max) {

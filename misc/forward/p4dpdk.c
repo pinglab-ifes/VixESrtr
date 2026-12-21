@@ -312,6 +312,10 @@ int main(int argc, char **argv) {
     if (connect(commandSock, (struct sockaddr*)&addr, sizeof(addr)) < 0) err("failed to connect socket");
     cpuPort = atoi(argv[3]);
     printf("cpu port is #%i of %i...\n", cpuPort, dataPorts);
+    // frames start preBuff bytes into the engine's view of an mbuf (mbuf2mybuf), but only
+    // RTE_PKTMBUF_HEADROOM bytes in front of them belong to the mbuf data buffer
+    headMin = preBuff - RTE_PKTMBUF_HEADROOM;
+    printf("mbuf headroom is %i, frames may start at offset %i...\n", RTE_PKTMBUF_HEADROOM, headMin);
 
     int port2rx[RTE_MAX_ETHPORTS];
     int port2tx[RTE_MAX_ETHPORTS];

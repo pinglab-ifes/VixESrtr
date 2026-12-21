@@ -13,6 +13,7 @@
 int punts = 0;
 int dataPorts;
 int cpuPort;
+int headMin = minBuff;
 char *ifaceName[maxPorts];
 struct ifaceStat_entry *ifaceStat[maxPorts];
 
