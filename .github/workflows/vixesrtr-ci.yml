@@ -375,6 +375,11 @@ jobs:
         ../.github/scripts/tester-result.sh tester-pcap-pot.log
         python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-polkapot*.tst
 
+    - name: Measure the MTU limits through the dataplane (issue #34, not a gate)
+      run: |
+        misc/pot/mtu/run.sh p4lang-pcap | tee src/mtu-p4pcap.txt
+        { echo '### MTU limits over p4pcap (issue #34)'; echo '```'; cat src/mtu-p4pcap.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
     - name: Keep p4pcap proof of transit evidence
       if: always()
       uses: actions/upload-artifact@v7
@@ -384,6 +389,7 @@ jobs:
           binTmp/p4lang-polkapot*.pot
           binTmp/p4lang-polkapot*.pcap
           src/tester-pcap*.log
+          src/mtu-p4pcap.txt
         if-no-files-found: ignore
         retention-days: 30
 
@@ -443,6 +449,11 @@ jobs:
         ../.github/scripts/tester-result.sh tester-dpdk-pot.log
         python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-polkapot*.tst
 
+    - name: Measure the MTU limits through the dataplane (issue #34, not a gate)
+      run: |
+        misc/pot/mtu/run.sh p4lang-dpdk | tee src/mtu-p4dpdk.txt
+        { echo '### MTU limits over p4dpdk (issue #34)'; echo '```'; cat src/mtu-p4dpdk.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
     - name: Keep p4dpdk proof of transit evidence
       if: always()
       uses: actions/upload-artifact@v7
@@ -452,6 +463,7 @@ jobs:
           binTmp/p4lang-polkapot*.pot
           binTmp/p4lang-polkapot*.pcap
           src/tester-dpdk*.log
+          src/mtu-p4dpdk.txt
         if-no-files-found: ignore
         retention-days: 30
 

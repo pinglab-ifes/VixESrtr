@@ -9,6 +9,8 @@ description p4lang: polka proof of transit is verified and forwarded by the data
 !  tun13 carries profile 113, whose path (r5, r1) is not the route: route-mismatch, dropped
 !  tun14 is plain polka on the route profile 111 protects: missing, dropped
 ! legacy polka keeps working: r1 tunnels to r4, r5, r6 and r6 through r1 to r5
+! full size (issue #34): inner packets of 1468 bytes, which fill a 1500 byte link with polka and
+! pot, pass the dataplane transit, egress and headend
 ! expected: positives succeed, negatives fail, r1 shows the dataplane counters, and r1 (java)
 ! verifies nothing in the measured phase: every verdict and transit is the dataplane's
 
@@ -753,6 +755,9 @@ r4 sync
 r3 tping 100 10 2.2.2.214 vrf v1 sou lo1
 r4 tping 100 10 2.2.2.203 vrf v1 sou lo1
 r4 tping 100 10 4321::203 vrf v1 sou lo1
+r3 tping 100 10 2.2.2.214 vrf v1 sou lo1 size 1468
+r4 tping 100 10 2.2.2.203 vrf v1 sou lo1 size 1468
+r4 tping 100 10 4321::203 vrf v1 sou lo1 size 1468
 r3 tping 0 10 2.2.2.211 vrf v1 sou lo1
 r3 tping 0 10 2.2.2.212 vrf v1 sou lo1
 sleep 3000
