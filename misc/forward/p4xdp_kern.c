@@ -632,33 +632,33 @@ static __always_inline int potImplemented(__u32 alg) {
 // removes the 32 bytes of headers), or (neighbor << 2) | 3 to send the transit frame on; neighbor
 // ids are below 2^30 (neirange)
 __attribute__((noinline)) __u32 potReceive(struct xdp_md *ctx, __u32 ofs, __u32 port, __u32 vrf) {
-    __u8* bufE;
-    __u8* bufD;
-    __u32 bufP = ofs;
-    if (bufP > 256) return 0;
+    if (ofs > 256) return 0;
     __u32 prt = port;
     __u32 tmp;
     __s32 ttl;
     struct potport_res *potp = bpf_map_lookup_elem(&potports, &prt);
     if (potp == NULL) return 1;
-    bufE = (__u8*)(__u64)ctx->data_end;
-    bufD = (__u8*)(__u64)ctx->data;
-    if (((__u64)bufD + (__u64)bufP + 28) > (__u64)bufE) {
+    __u8* bufE = (__u8*)(__u64)ctx->data_end;
+    __u8* bufD = (__u8*)(__u64)ctx->data;
+    // one pointer to the polka header, every access a constant offset from it: the verifier
+    // proves the bounds once for all of them
+    __u8* hdr = bufD + ofs;
+    if (hdr + 28 > bufE) {
         __sync_fetch_and_add(&potp->malformed, 1);
         return 0;
     }
-    if ((bufD[bufP + 0] != 0) || (bufD[bufP + 20] != 0x10)) {
+    if ((hdr[0] != 0) || (hdr[20] != 0x10)) {
         __sync_fetch_and_add(&potp->malformed, 1);
         return 0;
     }
-    __u32 potAlg = bufD[bufP + 21];
+    __u32 potAlg = hdr[21];
     int potLen = potBodyLen(potAlg);
     if (potLen < 0) {
         __sync_fetch_and_add(&potp->unsupported, 1);
         return 0;
     }
-    tmp = get32msb(bufD, bufP + 24);
-    if ((bufD[bufP + 22] != potLen) || (tmp == 0) || (((__u64)bufD + (__u64)bufP + 28 + potLen) > (__u64)bufE)) {
+    tmp = get32msb(hdr, 24);
+    if ((hdr[22] != potLen) || (tmp == 0) || ((__u64)hdr + 28 + potLen > (__u64)bufE)) {
         __sync_fetch_and_add(&potp->malformed, 1);
         return 0;
     }
@@ -671,24 +671,24 @@ __attribute__((noinline)) __u32 potReceive(struct xdp_md *ctx, __u32 ofs, __u32 
         __sync_fetch_and_add(&potp->unsupported, 1);
         return 0;
     }
-    if (((__u64)bufD + (__u64)bufP + 32) > (__u64)bufE) return 0;
-    ttl = bufD[bufP + 1];
+    if (hdr + 32 > bufE) return 0;
+    ttl = hdr[1];
     if ((ttl & 0xff) <= 1) {
         __sync_fetch_and_add(&potp->ttl, 1);
         return 0;
     }
     ttl--;
-    bufD[bufP + 1] = ttl;
+    hdr[1] = ttl;
     struct polpol_res *potl = bpf_map_lookup_elem(&polpols, &prt);
     if (potl == NULL) return 0;
     potl->pack++;
     potl->byte += bufE - bufD;
-    crc16calc(tmp, potl->tab, bufD, bufP + 4, 14);
-    tmp ^= get16msb(bufD, bufP + 18);
+    crc16calc(tmp, potl->tab, hdr, 4, 14);
+    tmp ^= get16msb(hdr, 18);
     if (tmp == 0) {
         struct potprof_key potk = {};
         potk.vrf = vrf;
-        potk.profile = get32msb(bufD, bufP + 24);
+        potk.profile = get32msb(hdr, 24);
         struct potprof_res *potf = bpf_map_lookup_elem(&potprofs, &potk);
         if (potf == NULL) {
             __sync_fetch_and_add(&potp->unknown, 1);
@@ -696,10 +696,10 @@ __attribute__((noinline)) __u32 potReceive(struct xdp_md *ctx, __u32 ofs, __u32 
         }
         tmp = 1;
         if (potAlg != potf->alg) __sync_fetch_and_add(&potf->algmis, 1);
-        else if (bufD[bufP + 23] != potf->epoch) __sync_fetch_and_add(&potf->stale, 1);
-        else if ((get32msb(bufD, bufP + 4) != get32msb(potf->rid, 0)) || (get32msb(bufD, bufP + 8) != get32msb(potf->rid, 4)) ||
-                 (get32msb(bufD, bufP + 12) != get32msb(potf->rid, 8)) || (get32msb(bufD, bufP + 16) != get32msb(potf->rid, 12))) __sync_fetch_and_add(&potf->route, 1);
-        else if (get32msb(bufD, bufP + 28) != get32msb(potf->verifier, 0)) __sync_fetch_and_add(&potf->fail, 1);
+        else if (hdr[23] != potf->epoch) __sync_fetch_and_add(&potf->stale, 1);
+        else if ((get32msb(hdr, 4) != get32msb(potf->rid, 0)) || (get32msb(hdr, 8) != get32msb(potf->rid, 4)) ||
+                 (get32msb(hdr, 12) != get32msb(potf->rid, 8)) || (get32msb(hdr, 16) != get32msb(potf->rid, 12))) __sync_fetch_and_add(&potf->route, 1);
+        else if (get32msb(hdr, 28) != get32msb(potf->verifier, 0)) __sync_fetch_and_add(&potf->fail, 1);
         else {
             __sync_fetch_and_add(&potf->pass, 1);
             tmp = 0;
@@ -707,9 +707,9 @@ __attribute__((noinline)) __u32 potReceive(struct xdp_md *ctx, __u32 ofs, __u32 
         if ((tmp != 0) && (potf->enforce != 0)) return 0;
         return 2;
     }
-    __u32 potNew = get32msb(bufD, bufP + 28);
+    __u32 potNew = get32msb(hdr, 28);
     potNew = potHop(potNew, potl->poly, tmp);
-    put32msb(bufD, bufP + 28, potNew);
+    put32msb(hdr, 28, potNew);
     struct polidx_key polk = {};
     polk.vrf = vrf;
     polk.idx = tmp;
