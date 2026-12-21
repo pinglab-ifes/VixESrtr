@@ -26,6 +26,8 @@ roles (H headend, T transit, E egress); every implementation takes every role:
   polkahet05: H xsk, T dpdk pcap, E java r1
   polkahet06: H java r1, T pcap, E dpdk
   polkahet07: H java r10, T xdp, E xsk
+ADR-0008 phase 1 reproducers, the bypass of a dataplane headend by segment routing labels:
+  polkahet12: H pcap, polkahet13: H dpdk, polkahet14: H xsk, polkahet15: H xdp
 negatives, one dataplane egress each, route A in enforce and route B in monitor:
   polkahet08: E pcap, polkahet09: E dpdk, polkahet10: E xsk, polkahet11: E xdp
   scenarios: correct proof, stripped pot header (plain polka on a protected route), path
@@ -366,15 +368,23 @@ def path_ports(hops):
     return [(rname(k), port) for k in hops[1:-1]]
 
 
-def role_test(name, desc, hops, base, first, last, comments):
+def role_test(name, desc, hops, base, first, last, comments, sr=False):
     """the measured traffic from the loopback lo1 of java end 'first' to a loopback of java end
-    'last' that only the pot tunnels reach crosses a pot path from hops[0] to hops[-1]"""
+    'last' that only the pot tunnels reach crosses a pot path from hops[0] to hops[-1]; with sr,
+    the headend also routes lo1 of 'last' into the pot tunnels, a destination that the igp
+    advertises with a segment routing label: the traffic to it reaches the headend labelled
+    (ADR-0008 phase 1: the bypass is expected and asserted)"""
     plan = Plan(name)
     head, tail = rname(hops[0]), rname(hops[-1])
     src = rname(first)
     near4, near6, far4, far6 = lo(first, 2), lo(first, 2, True), "3.3.3.1", "4321:3::1"
     plan.loops[rname(last)] = [("lo3", far4, far6)]
     pot_path(plan, head, tail, base, hops, near4, near6, far4, far6)
+    sr4, sr6 = lo(last, 2), lo(last, 2, True)
+    if sr:
+        plan.add(head, "ipv4 route v1 %s 255.255.255.255 1.1.11.2\nipv6 route v1 %s ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff 1234:12::2\n" % (sr4, sr6))
+        for (a, b) in ((near4, sr4), (near6, sr6)):
+            plan.measured.append({"src": a, "dst": b, "region": list(hops), "expect": "bypass"})
     toward(plan, first, hops[0], far4, far6)
     toward(plan, hops[-1], last, far4, far6)
     toward(plan, last, hops[-1], near4, near6)
@@ -394,6 +404,9 @@ def role_test(name, desc, hops, base, first, last, comments):
     if is_dp(hops[0]):
         pre += ["%s@pre potroute4:1:%d:01:0:%s/32 state=installed" % (head, base, far4),
                 "%s@pre potroute6:1:%d:01:0:%s/128 state=installed" % (head, base + 1, far6)]
+        if sr:
+            pre += ["%s@pre potroute4:1:%d:01:0:%s/32 state=installed" % (head, base, sr4),
+                    "%s@pre potroute6:1:%d:01:0:%s/128 state=installed" % (head, base + 1, sr6)]
     if is_dp(hops[-1]):
         pre += ["%s@pre potprof:1:%d:01:0 state=installed" % (tail, base),
                 "%s@pre potprof:1:%d:01:0 state=installed" % (tail, base + 1),
@@ -405,6 +418,10 @@ def role_test(name, desc, hops, base, first, last, comments):
         s += "%s tping 100 10 %s vrf v1 sou lo1\n" % (src, d)
     for d in (far4, far6):
         s += "%s tping 100 10 %s vrf v1 sou lo1 size 1468\n" % (src, d)
+    if sr:
+        # delivered, but past the headend's pot route: pothop.py asserts it crossed as mpls
+        for d in (sr4, sr6):
+            s += "%s tping 100 10 %s vrf v1 sou lo1\n" % (src, d)
     s += "sleep 3000\n"
     exp = pre
     if is_dp(hops[0]):
@@ -412,6 +429,11 @@ def role_test(name, desc, hops, base, first, last, comments):
                 "%s potroute6:1:%d:01:0:%s/128 state=installed" % (head, base + 1, far6),
                 "%s !potroute4:1:%s/32" % (head, far4),
                 "%s !potroute6:1:%s/128" % (head, far6)]
+        if sr:
+            exp += ["%s potroute4:1:%d:01:0:%s/32 state=installed" % (head, base, sr4),
+                    "%s potroute6:1:%d:01:0:%s/128 state=installed" % (head, base + 1, sr6),
+                    "%s !potroute4:1:%s/32" % (head, sr4),
+                    "%s !potroute6:1:%s/128" % (head, sr6)]
     if is_dp(hops[-1]):
         exp += ["%s potprof:1:%d:01:0 state=installed" % (tail, base),
                 "%s potprof:1:%d:01:0 state=installed" % (tail, base + 1),
@@ -500,6 +522,39 @@ def het07():
                          "verifies it against the potprof r6 exported and routes the inner packet on to r1",
                          "expected: r6's dataplane profiles count pass and nothing else, its java profiles zero;",
                          "r9 counts transit on port 2"])
+
+
+# ---- ADR-0008 phase 1: labelled traffic past a dataplane headend
+
+SR_COMMENTS = [
+    "ADR-0008 phase 1, a reproducer: no forwarding change, the bypass is asserted as it is today",
+    "the headend also routes lo1 of the far java end into the pot tunnels (a potroute, installed);",
+    "the igp advertises that address with a segment routing label (node sid of the far end), so",
+    "the traffic to it reaches the headend labelled and the dataplane switches the label without",
+    "the ip lookup that leads into the potroute: it crosses the pot path as mpls, unverified",
+    "control in the same run: the traffic to the unadvertised loopback, routed by ip up to the",
+    "headend, enters pot; misc/pot/pothop.py checks both (expect bypass for the labelled one)",
+    "when ADR-0008 phase 2 steers the labels, this test inverts: the labelled traffic must be pot"]
+
+
+def het12():
+    return role_test("p4lang-polkahet12", "segment routing labels past a pcap pot headend (ADR-0008 reproducer)",
+                     [2, 3, 4, 5], 1201, 1, 6, ["TC-HET (issue #51): the topology of p4lang-polkahet01, roles of polkahet02"] + SR_COMMENTS, sr=True)
+
+
+def het13():
+    return role_test("p4lang-polkahet13", "segment routing labels past a dpdk pot headend (ADR-0008 reproducer)",
+                     [3, 4, 5, 6], 1301, 1, 6, ["TC-HET (issue #51): the topology of p4lang-polkahet01, roles of polkahet04"] + SR_COMMENTS, sr=True)
+
+
+def het14():
+    return role_test("p4lang-polkahet14", "segment routing labels past an xsk pot headend (ADR-0008 reproducer)",
+                     [4, 3, 2, 1], 1401, 6, 1, ["TC-HET (issue #51): the topology of p4lang-polkahet01, roles of polkahet05"] + SR_COMMENTS, sr=True)
+
+
+def het15():
+    return role_test("p4lang-polkahet15", "segment routing labels past an xdp pot headend (ADR-0008 reproducer)",
+                     [5, 4, 3, 2], 1501, 6, 1, ["TC-HET (issue #51): the topology of p4lang-polkahet01, roles of polkahet03"] + SR_COMMENTS, sr=True)
 
 
 # ---- negatives
@@ -678,7 +733,8 @@ def het11():
     return neg_test(11, 5)
 
 
-GENERATORS = (het01, het02, het03, het04, het05, het06, het07, het08, het09, het10, het11)
+GENERATORS = (het01, het02, het03, het04, het05, het06, het07, het08, het09, het10, het11,
+              het12, het13, het14, het15)
 
 
 def plans():
