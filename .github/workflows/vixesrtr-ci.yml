@@ -539,6 +539,132 @@ jobs:
         if-no-files-found: ignore
         retention-days: 30
 
+  selftest-p4xdp:
+    name: PolKA dataplane self-tests (p4xdp)
+    needs: [ changes ]
+    if: needs.changes.outputs.java == 'true' || needs.changes.outputs.native == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v6
+
+    - name: Setup java
+      uses: actions/setup-java@v5
+      with:
+        distribution: 'temurin'
+        java-version: '25'
+
+    - name: Install native dependencies
+      run: |
+        sudo apt-get -y update
+        sudo apt-get -y install clang llvm libpcap-dev libssl-dev iproute2 libbpf-dev libxdp-dev
+
+    - name: Build router, p4xdp and pcapInt
+      run: |
+        cd src
+        ./d.sh
+        ./cj.sh
+        ./cp.sh
+        cd ../misc/forward
+        ./c.sh
+        cd ../iface
+        ./c.sh || true
+        test -s ../../binTmp/p4xdp_kern.bin
+        test -s ../../binTmp/p4xdp_user.bin
+        test -s ../../binTmp/p4xdpvec.bin
+        test -s ../../binTmp/pcapInt.bin
+
+    - name: Check the namespace
+      run: |
+        # loading the ebpf program needs root: the tests run as root in a network namespace
+        # (misc/pot/netns-tester.sh), so the runner's own network is not touched
+        sudo misc/pot/netns-tester.sh ip -br link
+
+    - name: Verifier statistics (upstream program and this one)
+      run: |
+        # instructions the kernel's verifier processes, limit 1000000: the upstream p4xdp
+        # program, then this one with proof of transit (evidence for the xdp target)
+        cd misc/forward
+        mkdir -p /tmp/vd
+        git fetch -q --depth=1 origin integration/pot
+        git show FETCH_HEAD:misc/forward/p4xdp_kern.c > /tmp/vd/upstream.c
+        cp p4xdp_kern.c /tmp/vd/pot.c
+        for v in upstream pot; do clang -O3 -target bpf -Wall -c -g -I . -I /usr/include/x86_64-linux-gnu -o /tmp/vd/$v.o /tmp/vd/$v.c; done
+        cat > /tmp/vd/ld.c <<'EOF2'
+        #include <stdio.h>
+        #include <string.h>
+        #include <bpf/libbpf.h>
+        static char buf[1 << 24];
+        int main(int c, char **v) {
+            for (int i = 1; i < c; i++) {
+                struct bpf_object *o = bpf_object__open_file(v[i], NULL);
+                struct bpf_program *p;
+                bpf_object__for_each_program(p, o) {
+                    bpf_program__set_type(p, BPF_PROG_TYPE_XDP);
+                    bpf_program__set_log_level(p, 4);
+                    bpf_program__set_log_buf(p, buf, sizeof(buf));
+                }
+                buf[0] = 0;
+                int r = bpf_object__load(o);
+                char *s = strstr(buf, "processed");
+                printf("%s: %s; %.*s\n", v[i], r ? "refused" : "loaded", s ? (int)strcspn(s, "\n") : 0, s ? s : "");
+                bpf_object__close(o);
+            }
+            return 0;
+        }
+        EOF2
+        clang -O2 -o /tmp/vd/ld /tmp/vd/ld.c -lbpf
+        uname -r > ../../src/verifier.txt
+        sudo /tmp/vd/ld /tmp/vd/upstream.o /tmp/vd/pot.o 2>&1 | grep -v "^libbpf" | tee -a ../../src/verifier.txt "$GITHUB_STEP_SUMMARY"
+        # the router uses most of the budget: warn early, before a change pushes it over the limit
+        n=$(grep '^/tmp/vd/pot.o' ../../src/verifier.txt | grep -oE 'processed [0-9+]+' | grep -oE '[0-9]+' | awk '{s += $1} END {print s + 0}')
+        echo "verifier: $n instructions processed with proof of transit (limit 1000000)"
+        if [ "${n:-0}" -gt 850000 ]; then echo "::warning title=p4xdp verifier budget::$n of 1000000 instructions (over 85%)"; fi
+
+    - name: Run the golden vectors through the verified ebpf program
+      run: |
+        # BPF_PROG_TEST_RUN on binTmp/p4xdp_kern.bin, configured with the controller's messages;
+        # p4xdp_krno.bin (older kernels) must refuse proof of transit
+        uname -r
+        sudo binTmp/p4xdpvec.bin misc/forward/pot_vectors_crc4ever.txt binTmp/p4xdp_kern.bin binTmp/p4xdp_krno.bin | tee src/p4xdpvec.txt
+        grep -q '^pot conformance (ebpf): [0-9]* vectors, 0 failed' src/p4xdpvec.txt
+        grep -q '^pot fallback: ok' src/p4xdpvec.txt
+
+    - name: Run p4lang PolKA self-tests over p4xdp (ebpf on veth)
+      working-directory: src
+      run: |
+        # p4xdp_kern.bin on veth pairs in native xdp mode (misc/pot/p4veth.sh xdp); the mpolka tests are skipped, p4xdp has no mpolka
+        sudo env "PATH=$PATH" ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-rout18 other p4lang-xdp.ini discard 'p4lang-rout18[6-9]\.tst' retry 3 < <(sleep 86400) 2>&1 | tee tester-xdp.log
+        ../.github/scripts/tester-result.sh tester-xdp.log
+
+    - name: Run proof of transit tests over p4xdp (ebpf on veth)
+      working-directory: src
+      run: |
+        sudo env "PATH=$PATH" ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-polkapot other p4lang-xdp.ini retry 3 < <(sleep 86400) 2>&1 | tee tester-xdp-pot.log
+        ../.github/scripts/tester-result.sh tester-xdp-pot.log
+        python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-polkapot*.tst
+
+    - name: Measure the MTU limits through the dataplane (issue #34, not a gate)
+      run: |
+        sudo env "PATH=$PATH" misc/pot/mtu/run.sh p4lang-xdp | tee src/mtu-p4xdp.txt
+        { echo '### MTU limits over p4xdp (issue #34)'; echo '```'; cat src/mtu-p4xdp.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Keep p4xdp proof of transit evidence
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: pot-p4xdp-evidence
+        path: |
+          binTmp/p4lang-polkapot*.pot
+          binTmp/p4lang-polkapot*.pcap
+          src/tester-xdp*.log
+          src/mtu-p4xdp.txt
+          src/p4xdpvec.txt
+          src/verifier.txt
+        if-no-files-found: ignore
+        retention-days: 30
+
   bmv2-compile:
     name: BMv2 P4 compile
     needs: [ changes ]

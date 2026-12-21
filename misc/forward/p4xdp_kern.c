@@ -152,6 +152,27 @@ struct {
     __uint(max_entries, 512);
 } polidxs SEC(".maps");
 
+struct {
+    __uint(type, BPF_MAP_TYPE_HASH);
+    __type(key, __u32);
+    __type(value, struct potport_res);
+    __uint(max_entries, maxPorts);
+} potports SEC(".maps");
+
+struct {
+    __uint(type, BPF_MAP_TYPE_HASH);
+    __type(key, struct potprof_key);
+    __type(value, struct potprof_res);
+    __uint(max_entries, potMaxProfs);
+} potprofs SEC(".maps");
+
+struct {
+    __uint(type, BPF_MAP_TYPE_HASH);
+    __type(key, struct potprot_key);
+    __type(value, struct potprot_res);
+    __uint(max_entries, potMaxProfs);
+} potprots SEC(".maps");
+
 
 
 
@@ -159,6 +180,102 @@ struct {
     bufE = (__u8*)(__u64)ctx->data_end;                             \
     bufD = (__u8*)(__u64)ctx->data;                                 \
     if (((__u64)bufD + (__u64)size) > (__u64)bufE) goto drop;
+
+
+
+// proof of transit (ADR-0006), the same order of checks as the java reference and the c engine
+
+// crc-32c (castagnoli, reflected 0x82f63b78) table, the c engine's potCrcTab: constant data, so
+// the verifier sees one bounded load per byte and no branch
+static const __u32 potCrcTab[256] = {
+    0x00000000, 0xf26b8303, 0xe13b70f7, 0x1350f3f4, 0xc79a971f, 0x35f1141c,
+    0x26a1e7e8, 0xd4ca64eb, 0x8ad958cf, 0x78b2dbcc, 0x6be22838, 0x9989ab3b,
+    0x4d43cfd0, 0xbf284cd3, 0xac78bf27, 0x5e133c24, 0x105ec76f, 0xe235446c,
+    0xf165b798, 0x030e349b, 0xd7c45070, 0x25afd373, 0x36ff2087, 0xc494a384,
+    0x9a879fa0, 0x68ec1ca3, 0x7bbcef57, 0x89d76c54, 0x5d1d08bf, 0xaf768bbc,
+    0xbc267848, 0x4e4dfb4b, 0x20bd8ede, 0xd2d60ddd, 0xc186fe29, 0x33ed7d2a,
+    0xe72719c1, 0x154c9ac2, 0x061c6936, 0xf477ea35, 0xaa64d611, 0x580f5512,
+    0x4b5fa6e6, 0xb93425e5, 0x6dfe410e, 0x9f95c20d, 0x8cc531f9, 0x7eaeb2fa,
+    0x30e349b1, 0xc288cab2, 0xd1d83946, 0x23b3ba45, 0xf779deae, 0x05125dad,
+    0x1642ae59, 0xe4292d5a, 0xba3a117e, 0x4851927d, 0x5b016189, 0xa96ae28a,
+    0x7da08661, 0x8fcb0562, 0x9c9bf696, 0x6ef07595, 0x417b1dbc, 0xb3109ebf,
+    0xa0406d4b, 0x522bee48, 0x86e18aa3, 0x748a09a0, 0x67dafa54, 0x95b17957,
+    0xcba24573, 0x39c9c670, 0x2a993584, 0xd8f2b687, 0x0c38d26c, 0xfe53516f,
+    0xed03a29b, 0x1f682198, 0x5125dad3, 0xa34e59d0, 0xb01eaa24, 0x42752927,
+    0x96bf4dcc, 0x64d4cecf, 0x77843d3b, 0x85efbe38, 0xdbfc821c, 0x2997011f,
+    0x3ac7f2eb, 0xc8ac71e8, 0x1c661503, 0xee0d9600, 0xfd5d65f4, 0x0f36e6f7,
+    0x61c69362, 0x93ad1061, 0x80fde395, 0x72966096, 0xa65c047d, 0x5437877e,
+    0x4767748a, 0xb50cf789, 0xeb1fcbad, 0x197448ae, 0x0a24bb5a, 0xf84f3859,
+    0x2c855cb2, 0xdeeedfb1, 0xcdbe2c45, 0x3fd5af46, 0x7198540d, 0x83f3d70e,
+    0x90a324fa, 0x62c8a7f9, 0xb602c312, 0x44694011, 0x5739b3e5, 0xa55230e6,
+    0xfb410cc2, 0x092a8fc1, 0x1a7a7c35, 0xe811ff36, 0x3cdb9bdd, 0xceb018de,
+    0xdde0eb2a, 0x2f8b6829, 0x82f63b78, 0x709db87b, 0x63cd4b8f, 0x91a6c88c,
+    0x456cac67, 0xb7072f64, 0xa457dc90, 0x563c5f93, 0x082f63b7, 0xfa44e0b4,
+    0xe9141340, 0x1b7f9043, 0xcfb5f4a8, 0x3dde77ab, 0x2e8e845f, 0xdce5075c,
+    0x92a8fc17, 0x60c37f14, 0x73938ce0, 0x81f80fe3, 0x55326b08, 0xa759e80b,
+    0xb4091bff, 0x466298fc, 0x1871a4d8, 0xea1a27db, 0xf94ad42f, 0x0b21572c,
+    0xdfeb33c7, 0x2d80b0c4, 0x3ed04330, 0xccbbc033, 0xa24bb5a6, 0x502036a5,
+    0x4370c551, 0xb11b4652, 0x65d122b9, 0x97baa1ba, 0x84ea524e, 0x7681d14d,
+    0x2892ed69, 0xdaf96e6a, 0xc9a99d9e, 0x3bc21e9d, 0xef087a76, 0x1d63f975,
+    0x0e330a81, 0xfc588982, 0xb21572c9, 0x407ef1ca, 0x532e023e, 0xa145813d,
+    0x758fe5d6, 0x87e466d5, 0x94b49521, 0x66df1622, 0x38cc2a06, 0xcaa7a905,
+    0xd9f75af1, 0x2b9cd9f2, 0xff56bd19, 0x0d3d3e1a, 0x1e6dcdee, 0xec064eed,
+    0xc38d26c4, 0x31e6a5c7, 0x22b65633, 0xd0ddd530, 0x0417b1db, 0xf67c32d8,
+    0xe52cc12c, 0x1747422f, 0x49547e0b, 0xbb3ffd08, 0xa86f0efc, 0x5a048dff,
+    0x8ecee914, 0x7ca56a17, 0x6ff599e3, 0x9d9e1ae0, 0xd3d3e1ab, 0x21b862a8,
+    0x32e8915c, 0xc083125f, 0x144976b4, 0xe622f5b7, 0xf5720643, 0x07198540,
+    0x590ab964, 0xab613a67, 0xb831c993, 0x4a5a4a90, 0x9e902e7b, 0x6cfbad78,
+    0x7fab5e8c, 0x8dc0dd8f, 0xe330a81a, 0x115b2b19, 0x020bd8ed, 0xf0605bee,
+    0x24aa3f05, 0xd6c1bc06, 0xc5914ff2, 0x37faccf1, 0x69e9f0d5, 0x9b8273d6,
+    0x88d28022, 0x7ab90321, 0xae7367ca, 0x5c18e4c9, 0x4f48173d, 0xbd23943e,
+    0xf36e6f75, 0x0105ec76, 0x12551f82, 0xe03e9c81, 0x34f4f86a, 0xc69f7b69,
+    0xd5cf889d, 0x27a40b9e, 0x79b737ba, 0x8bdcb4b9, 0x988c474d, 0x6ae7c44e,
+    0xbe2da0a5, 0x4c4623a6, 0x5f16d052, 0xad7d5351,
+};
+
+// one byte into a crc-32c
+#define potCrcByte(crc, val)                                        \
+    crc = potCrcTab[(crc ^ (val)) & 0xff] ^ (crc >> 8);
+
+// crc4ever hop: crc-32c(nodeid(4) next(2) prev(4)), big endian
+static __always_inline __u32 potHop(__u32 prev, __u32 node, __u32 next) {
+    __u32 crc = 0xffffffff;
+    potCrcByte(crc, node >> 24);
+    potCrcByte(crc, node >> 16);
+    potCrcByte(crc, node >> 8);
+    potCrcByte(crc, node);
+    potCrcByte(crc, next >> 8);
+    potCrcByte(crc, next);
+    potCrcByte(crc, prev >> 24);
+    potCrcByte(crc, prev >> 16);
+    potCrcByte(crc, prev >> 8);
+    potCrcByte(crc, prev);
+    return crc ^ 0xffffffff;
+}
+
+// body length of an algorithm id, -1 if unknown (ADR-0001)
+static __always_inline int potBodyLen(__u32 alg) {
+    switch (alg) {
+    case 0x01:
+    case 0x02:
+        return 4;
+    case 0x10:
+    case 0x2f:
+        return 8;
+    case 0x20:
+        return 12;
+    case 0x21:
+    case 0x22:
+        return 16;
+    default:
+        return -1;
+    }
+}
+
+// algorithms this program implements
+static __always_inline int potImplemented(__u32 alg) {
+    return (alg == 0x01) || (alg == 0x02);
+}
 
 
 
@@ -211,6 +328,27 @@ struct {
         __builtin_memcpy(&bufD[bufP + 4], res->srv, 16);            \
         neik = res->nexthop;                                        \
         ethtyp = ETHERTYPE_POLKA;                                   \
+        goto ethtyp_tx;                                             \
+    case 11:                                                        \
+        /* polka, then the pot common header and the crc4ever body */ \
+        bufP -= 4 * sizeof(macaddr);                                \
+        if (bpf_xdp_adjust_head(ctx, bufP) != 0) goto drop;         \
+        bufP = 4 * sizeof(macaddr);                                 \
+        revalidatePacket(4 * sizeof(macaddr));                      \
+        bufP -= 32;                                                 \
+        bufD[bufP + 0] = 0;                                         \
+        bufD[bufP + 1] = ttl;                                       \
+        put16msb(bufD, bufP + 2, ethtyp);                           \
+        __builtin_memcpy(&bufD[bufP + 4], res->srv, 16);            \
+        bufD[bufP + 20] = 0x10;                                     \
+        bufD[bufP + 21] = res->potAlg;                              \
+        bufD[bufP + 22] = 4;                                        \
+        bufD[bufP + 23] = res->potEpoch;                            \
+        tmp = res->potProf;                                         \
+        put32msb(bufD, bufP + 24, tmp);                             \
+        __builtin_memcpy(&bufD[bufP + 28], res->potBody, 4);        \
+        neik = res->nexthop;                                        \
+        ethtyp = ETHERTYPE_POLKA_POT;                               \
         goto ethtyp_tx;                                             \
     case 7:                                                         \
         bufP -= sizeof(macaddr) + 60;                               \
@@ -528,6 +666,102 @@ struct {
 
 
 
+// the receive side of proof of transit (0x88b5), the same order of checks as the java reference
+// and the c engine; a function of its own, so the verifier checks it once and not once per round
+// of the router's loop. returns 0 to drop, 1 to punt, 2 when verified at the egress (the caller
+// removes the 32 bytes of headers), or (neighbor << 2) | 3 to send the transit frame on; neighbor
+// ids are below 2^30 (neirange)
+__attribute__((noinline)) __u32 potReceive(struct xdp_md *ctx, __u32 ofs, __u32 port, __u32 vrf) {
+    if (ofs > 256) return 0;
+    __u32 prt = port;
+    __u32 tmp;
+    __s32 ttl;
+    struct potport_res *potp = bpf_map_lookup_elem(&potports, &prt);
+    if (potp == NULL) return 1;
+    __u8* bufE = (__u8*)(__u64)ctx->data_end;
+    __u8* bufD = (__u8*)(__u64)ctx->data;
+    // one pointer to the polka header, every access a constant offset from it: the verifier
+    // proves the bounds once for all of them
+    __u8* hdr = bufD + ofs;
+    if (hdr + 28 > bufE) {
+        __sync_fetch_and_add(&potp->malformed, 1);
+        return 0;
+    }
+    if ((hdr[0] != 0) || (hdr[20] != 0x10)) {
+        __sync_fetch_and_add(&potp->malformed, 1);
+        return 0;
+    }
+    __u32 potAlg = hdr[21];
+    int potLen = potBodyLen(potAlg);
+    if (potLen < 0) {
+        __sync_fetch_and_add(&potp->unsupported, 1);
+        return 0;
+    }
+    tmp = get32msb(hdr, 24);
+    if ((hdr[22] != potLen) || (tmp == 0) || ((__u64)hdr + 28 + potLen > (__u64)bufE)) {
+        __sync_fetch_and_add(&potp->malformed, 1);
+        return 0;
+    }
+    if ((potp->algs & (1ULL << (potAlg & 63))) == 0) {
+        __sync_fetch_and_add(&potp->unsupported, 1);
+        return 0;
+    }
+    // a port accepts only implemented algorithms (potport), all with a 4 byte body
+    if (!potImplemented(potAlg)) {
+        __sync_fetch_and_add(&potp->unsupported, 1);
+        return 0;
+    }
+    if (hdr + 32 > bufE) return 0;
+    ttl = hdr[1];
+    if ((ttl & 0xff) <= 1) {
+        __sync_fetch_and_add(&potp->ttl, 1);
+        return 0;
+    }
+    ttl--;
+    hdr[1] = ttl;
+    struct polpol_res *potl = bpf_map_lookup_elem(&polpols, &prt);
+    if (potl == NULL) return 0;
+    potl->pack++;
+    potl->byte += bufE - bufD;
+    crc16calc(tmp, potl->tab, hdr, 4, 14);
+    tmp ^= get16msb(hdr, 18);
+    if (tmp == 0) {
+        struct potprof_key potk = {};
+        potk.vrf = vrf;
+        potk.profile = get32msb(hdr, 24);
+        struct potprof_res *potf = bpf_map_lookup_elem(&potprofs, &potk);
+        if (potf == NULL) {
+            __sync_fetch_and_add(&potp->unknown, 1);
+            return 0;
+        }
+        tmp = 1;
+        if (potAlg != potf->alg) __sync_fetch_and_add(&potf->algmis, 1);
+        else if (hdr[23] != potf->epoch) __sync_fetch_and_add(&potf->stale, 1);
+        else if ((get32msb(hdr, 4) != get32msb(potf->rid, 0)) || (get32msb(hdr, 8) != get32msb(potf->rid, 4)) ||
+                 (get32msb(hdr, 12) != get32msb(potf->rid, 8)) || (get32msb(hdr, 16) != get32msb(potf->rid, 12))) __sync_fetch_and_add(&potf->route, 1);
+        else if (get32msb(hdr, 28) != get32msb(potf->verifier, 0)) __sync_fetch_and_add(&potf->fail, 1);
+        else {
+            __sync_fetch_and_add(&potf->pass, 1);
+            tmp = 0;
+        }
+        if ((tmp != 0) && (potf->enforce != 0)) return 0;
+        return 2;
+    }
+    __u32 potNew = get32msb(hdr, 28);
+    potNew = potHop(potNew, potl->poly, tmp);
+    put32msb(hdr, 28, potNew);
+    struct polidx_key polk = {};
+    polk.vrf = vrf;
+    polk.idx = tmp;
+    __u32 *nei = bpf_map_lookup_elem(&polidxs, &polk);
+    if (nei == NULL) return 0;
+    if (*nei >= (1U << 30)) return 0;
+    __sync_fetch_and_add(&potp->transit, 1);
+    return (*nei << 2) | 3;
+}
+
+
+
 SEC("p4xdp_router")
 __u32 xdp_router(struct xdp_md *ctx) {
 
@@ -586,6 +820,7 @@ __u32 xdp_router(struct xdp_md *ctx) {
             struct pppoe_key pppk;
             struct nsh_key nshk;
             struct polidx_key polk;
+            struct potprot_key pott;
             struct bridge_key brdk;
         } u = {};
 
@@ -955,6 +1190,14 @@ nsh_rx:
             crc16calc(tmp, polr->tab, bufD, bufP + 4, 14);
             tmp ^= get16msb(bufD, bufP + 18);
             if (tmp == 0) {
+                // plain polka ending here on a route a pot profile protects: the header was stripped
+                u.pott.vrf = vrfk;
+                __builtin_memcpy(u.pott.rid, &bufD[bufP + 4], 16);
+                struct potprot_res *potr = bpf_map_lookup_elem(&potprots, &u.pott);
+                if (potr != NULL) {
+                    __sync_fetch_and_add(&potr->missing, 1);
+                    if (potr->enforce > 0) goto drop;
+                }
                 ethtyp = get16msb(bufD, bufP + 2);
                 bufP += 20;
                 bufP -= 2;
@@ -971,6 +1214,31 @@ nsh_rx:
             ethtyp = ETHERTYPE_POLKA;
             neik = *res;
             goto ethtyp_tx;
+        case ETHERTYPE_POLKA_POT:
+            if (vrfp == NULL) goto drop;
+            tmp = potReceive(ctx, bufP, prt, vrfk);
+            switch (tmp & 3) {
+            case 0:
+                goto drop;
+            case 1:
+                goto punt;
+            case 2:
+                // verified at the egress: on with the inner packet, as plain polka does
+                revalidatePacket(bufP + 32);
+                ethtyp = get16msb(bufD, bufP + 2);
+                bufP += 32;
+                bufP -= 2;
+                put16msb(bufD, bufP, ethtyp);
+                bufP -= sizeof(macaddr);
+                __builtin_memcpy(&bufD[bufP], &macaddr[0], sizeof(macaddr));
+                if (bpf_xdp_adjust_head(ctx, bufP) != 0) goto drop;
+                continue;
+            default:
+                revalidatePacket(bufP + 32);
+                neik = tmp >> 2;
+                ethtyp = ETHERTYPE_POLKA_POT;
+                goto ethtyp_tx;
+            }
         case ETHERTYPE_ROUTEDMAC:
             if (vrfp == NULL) goto drop;
             if (vrfp->cmd != 2) goto drop;

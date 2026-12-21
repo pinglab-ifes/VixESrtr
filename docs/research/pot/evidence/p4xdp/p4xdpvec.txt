@@ -1,0 +1,74 @@
+ok   gating: binTmp/p4xdp_krno.bin has no pot maps
+ok   gating: potport and potroute4 answered fail no-pot
+ok   gating: the refused potroute4 is punted
+loaded binTmp/p4xdp_kern.bin, proof of transit enabled
+ok   fallback: covering route forwards (1)
+ok   fallback: rejected potroute4 punts its prefix (answer fail, verdict 2)
+ok   fallback: a rejected deletion removes the punt (1)
+ok   v01-p1-headend
+ok   v01-p1-transit-n2 forward/transit
+ok   v01-p1-transit-n3 forward/transit
+ok   v01-p1-egress-n4 deliver/pass
+ok   v01-p2-headend
+ok   v01-p2-transit-n2 forward/transit
+ok   v01-p2-egress-n3 deliver/pass
+skip v01-p3-headend: inner 8847 is not routed by this runner
+ok   v01-p3-transit-n5 forward/transit
+ok   v01-p3-transit-n7 forward/transit
+ok   v01-p3-transit-n1 forward/transit
+ok   v01-p3-transit-n9 forward/transit
+ok   v01-p3-egress-n3 deliver/pass
+ok   v02-p1-headend
+ok   v02-p1-transit-n2 forward/transit
+ok   v02-p1-transit-n3 forward/transit
+ok   v02-p1-egress-n4 deliver/pass
+ok   v02-p2-headend
+ok   v02-p2-transit-n2 forward/transit
+ok   v02-p2-egress-n3 deliver/pass
+skip v02-p3-headend: inner 8847 is not routed by this runner
+ok   v02-p3-transit-n5 forward/transit
+ok   v02-p3-transit-n7 forward/transit
+ok   v02-p3-transit-n1 forward/transit
+ok   v02-p3-transit-n9 forward/transit
+ok   v02-p3-egress-n3 deliver/pass
+ok   v01-p1-fail drop/fail
+ok   v01-p1-fail-monitor deliver/fail
+ok   v01-p1-route-mismatch drop/route-mismatch
+ok   v01-p1-route-mismatch-monitor deliver/route-mismatch
+ok   v01-p1-stale-epoch drop/stale-epoch
+ok   v01-p1-alg-mismatch drop/alg-mismatch
+ok   v01-p1-unresolved drop/unknown-profile
+ok   v01-p1-disabled drop/unknown-profile
+ok   v01-p1-unknown-profile drop/unknown-profile
+ok   v01-p1-ttl-expired-egress drop/ttl-expired
+ok   v01-p1-not-accepted drop/unsupported
+ok   v02-p1-fail drop/fail
+ok   v02-p1-fail-monitor deliver/fail
+ok   v02-p1-route-mismatch drop/route-mismatch
+ok   v02-p1-route-mismatch-monitor deliver/route-mismatch
+ok   v02-p1-stale-epoch drop/stale-epoch
+ok   v02-p1-alg-mismatch drop/alg-mismatch
+ok   v02-p1-unresolved drop/unknown-profile
+ok   v02-p1-disabled drop/unknown-profile
+ok   v02-p1-unknown-profile drop/unknown-profile
+ok   v02-p1-ttl-expired-egress drop/ttl-expired
+ok   v02-p1-not-accepted drop/unsupported
+ok   parse-polka-version drop/malformed
+ok   parse-pot-version drop/malformed
+ok   parse-pot-flags drop/malformed
+ok   parse-body-length drop/malformed
+ok   parse-profile-zero drop/malformed
+ok   parse-algorithm-unknown drop/unsupported
+ok   parse-truncated-common drop/malformed
+ok   parse-truncated-body drop/malformed
+ok   parse-truncated-polka drop/malformed
+ok   parse-ttl-expired-transit drop/ttl-expired
+ok   plain-transit-n2 forward/transit
+ok   plain-protected-enforce drop/missing
+ok   plain-protected-monitor deliver/missing
+ok   plain-protected-off deliver/plain
+ok   plain-unprotected deliver/plain
+ok   plain-no-profile deliver/plain
+pot gating: ok
+pot fallback: ok
+pot conformance (ebpf): 62 vectors, 0 failed, 2 skipped

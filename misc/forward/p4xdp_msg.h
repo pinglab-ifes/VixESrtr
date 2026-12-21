@@ -31,6 +31,143 @@ void crc16mktab(int *tab, int poly) {
     }
 }
 
+// proof of transit messages (ADR-0006): the same strict validation as the c engine
+// (p4emu_msg.h), nothing applied on error, one potstate answer per message
+
+FILE *commandTx; // the answers and the counters share one stream, so lines never interleave
+int potEnabled = 0; // the loaded program has the pot maps (p4xdp_kern, not p4xdp_krno)
+int potport_fd = -1;
+int potprof_fd = -1;
+int potprot_fd = -1;
+
+int potDec(char *str, long long max, long long *res) {
+    int len = strlen(str);
+    if ((len < 1) || (len > 10)) return 1;
+    if ((len > 1) && (str[0] == '0')) return 1;
+    long long v = 0;
+    for (int i = 0; i < len; i++) {
+        if ((str[i] < '0') || (str[i] > '9')) return 1;
+        v = (v * 10) + (str[i] - '0');
+    }
+    if (v > max) return 1;
+    *res = v;
+    return 0;
+}
+
+int potHex(char *str, int len, unsigned char *res) {
+    if ((len < 0) || ((int)strlen(str) != (len * 2))) return 1;
+    for (int i = 0; i < len * 2; i++) {
+        char c = str[i];
+        int d;
+        if ((c >= '0') && (c <= '9')) d = c - '0';
+        else if ((c >= 'a') && (c <= 'f')) d = c - 'a' + 10;
+        else return 1;
+        if ((i & 1) == 0) res[i / 2] = d << 4;
+        else res[i / 2] |= d;
+    }
+    return 0;
+}
+
+int potAlgStr(char *str) {
+    unsigned char b[1];
+    if (potHex(str, 1, b) != 0) return -1;
+    return b[0];
+}
+
+// body length of an algorithm id, -1 if unknown (ADR-0001)
+int potBodyLenU(int alg) {
+    switch (alg) {
+    case 0x01:
+    case 0x02:
+        return 4;
+    case 0x10:
+    case 0x2f:
+        return 8;
+    case 0x20:
+        return 12;
+    case 0x21:
+    case 0x22:
+        return 16;
+    default:
+        return -1;
+    }
+}
+
+// algorithms the ebpf program implements
+int potImplementedU(int alg) {
+    return (alg == 0x01) || (alg == 0x02);
+}
+
+void potState(char *table, char *op, char *k1, char *k2, char *k3, char *k4, char *err) {
+    if (err == NULL) fprintf(commandTx, "potstate %s %s %s %s %s %s ok\r\n", table, op, k1, k2, k3, k4);
+    else fprintf(commandTx, "potstate %s %s %s %s %s %s fail %s\r\n", table, op, k1, k2, k3, k4, err);
+    fflush(commandTx);
+}
+
+// validate the common fields of potprof and potroute: vrf profile alg epoch
+char* potKeyCheck(char *vrf, char *prof, char *alg, char *epoch, long long *v, long long *p, int *a, long long *e) {
+    if (potDec(vrf, 4294967295LL, v) != 0) return "bad-vrf";
+    if ((potDec(prof, 4294967295LL, p) != 0) || (*p < 1)) return "bad-profile";
+    *a = potAlgStr(alg);
+    if (*a < 0) return "bad-alg";
+    if (!potImplementedU(*a)) return "unsupported-alg";
+    if (potDec(epoch, 255, e) != 0) return "bad-epoch";
+    return NULL;
+}
+
+// count the profiles that protect a routeid, by policy
+void potProtUpdate(__u32 vrf, __u8 *rid, int enforce, int add) {
+    struct potprot_key key;
+    memset(&key, 0, sizeof(key));
+    key.vrf = vrf;
+    memcpy(key.rid, rid, sizeof(key.rid));
+    struct potprot_res res;
+    if (bpf_map_lookup_elem(potprot_fd, &key, &res) != 0) {
+        if (add <= 0) return;
+        memset(&res, 0, sizeof(res));
+    }
+    if (enforce) res.enforce += add;
+    else res.monitor += add;
+    if ((res.enforce <= 0) && (res.monitor <= 0)) {
+        bpf_map_delete_elem(potprot_fd, &key);
+        return;
+    }
+    if (bpf_map_update_elem(potprot_fd, &key, &res, BPF_ANY) != 0) warn("error setting entry");
+}
+
+void potReportCounters(FILE *commands) {
+    if (!potEnabled) return;
+    __u32 i = -1;
+    __u32 o;
+    struct potport_res prt;
+    for (;;) {
+        if (bpf_map_get_next_key(potport_fd, &i, &o) != 0) break;
+        i = o;
+        if (bpf_map_lookup_elem(potport_fd, &i, &prt) != 0) continue;
+        fprintf(commands, "potport_cnt %i %li %li %li %li %li\r\n", i, (long)prt.transit, (long)prt.ttl, (long)prt.malformed, (long)prt.unsupported, (long)prt.unknown);
+    }
+    struct potprof_key fk;
+    struct potprof_key fn;
+    struct potprof_key *fp = NULL;
+    struct potprof_res prf;
+    for (;;) {
+        if (bpf_map_get_next_key(potprof_fd, fp, &fn) != 0) break;
+        fk = fn;
+        fp = &fk;
+        if (bpf_map_lookup_elem(potprof_fd, &fk, &prf) != 0) continue;
+        struct potprot_key tk;
+        memset(&tk, 0, sizeof(tk));
+        tk.vrf = fk.vrf;
+        memcpy(tk.rid, prf.rid, sizeof(tk.rid));
+        struct potprot_res tr;
+        long missing = 0;
+        if (bpf_map_lookup_elem(potprot_fd, &tk, &tr) == 0) missing = tr.missing;
+        fprintf(commands, "potprof_cnt %i %u %li %li %li %li %li %li 0\r\n", fk.vrf, (unsigned int)fk.profile, (long)prf.pass, (long)prf.fail, (long)prf.route, (long)prf.stale, (long)prf.algmis, missing);
+    }
+}
+
+
+
 void doStatRound(FILE *commands, int round) {
     __u32 i = 1;
     __u32 o = 10;
@@ -60,6 +197,8 @@ void doStatRound(FILE *commands, int round) {
         if (bpf_map_lookup_elem(bundles_fd, &i, bunp) != 0) continue;
         fprintf(commands, "counter %i 0 0 %li %li 0 0\r\n", i, (long)bunp->pack, (long)bunp->byte);
     }
+    // every second: the pot tables are small and the controller shows them as verdicts
+    potReportCounters(commands);
     if ((round % 150) != 0) {
         fflush(commands);
         return;
@@ -856,6 +995,155 @@ int doOneCommand(unsigned char* buf) {
         }
         return 0;
     }
+    if (strcmp(arg[0], "potport") == 0) {
+        long long op;
+        long long port;
+        long long algs = 0;
+        char *err = NULL;
+        if (!potEnabled) err = "no-pot";
+        else if ((potDec(arg[2], 4294967295LL, &op) != 0) || (op < 1)) err = "bad-op";
+        else if ((potDec(arg[3], maxPorts - 1, &port) != 0)) err = "bad-port";
+        else if (arg[5][0] != 0) err = "bad-count";
+        else {
+            char *a = arg[4];
+            int n = 0;
+            for (;;) {
+                char tmp[3];
+                if ((a[0] == 0) || (a[1] == 0)) {
+                    err = "bad-alg";
+                    break;
+                }
+                tmp[0] = a[0];
+                tmp[1] = a[1];
+                tmp[2] = 0;
+                int v = potAlgStr(tmp);
+                if ((v < 0) || !potImplementedU(v)) {
+                    err = "bad-alg";
+                    break;
+                }
+                algs |= 1LL << (v & 63);
+                n++;
+                a += 2;
+                if (a[0] == 0) break;
+                if (a[0] != ',') {
+                    err = "bad-alg";
+                    break;
+                }
+                a++;
+            }
+            if ((err == NULL) && (n < 1)) err = "bad-alg";
+        }
+        potState("potport", arg[2], arg[3], "-", "-", "-", err);
+        if (err != NULL) return 0;
+        i = port;
+        if (del == 0) {
+            bpf_map_delete_elem(potport_fd, &i);
+            return 0;
+        }
+        struct potport_res potp;
+        if (bpf_map_lookup_elem(potport_fd, &i, &potp) != 0) memset(&potp, 0, sizeof(potp));
+        potp.algs = algs;
+        if (bpf_map_update_elem(potport_fd, &i, &potp, BPF_ANY) != 0) warn("error setting entry");
+        return 0;
+    }
+    if (strcmp(arg[0], "potprof") == 0) {
+        long long op, vrf, prof, epoch;
+        int alg = -1;
+        char *err = NULL;
+        unsigned char rid[16];
+        unsigned char ver[16];
+        if (!potEnabled) err = "no-pot";
+        if ((err == NULL) && ((potDec(arg[2], 4294967295LL, &op) != 0) || (op < 1))) err = "bad-op";
+        if (err == NULL) err = potKeyCheck(arg[3], arg[4], arg[5], arg[6], &vrf, &prof, &alg, &epoch);
+        if ((err == NULL) && (strcmp(arg[7], "enforce") != 0) && (strcmp(arg[7], "monitor") != 0)) err = "bad-policy";
+        if ((err == NULL) && (potHex(arg[8], 16, rid) != 0)) err = "bad-routeid";
+        if ((err == NULL) && (potHex(arg[9], potBodyLenU(alg), ver) != 0)) err = "bad-payload";
+        if ((err == NULL) && (arg[10][0] != 0)) err = "bad-count";
+        potState("potprof", arg[2], arg[3], arg[4], arg[5], arg[6], err);
+        if (err != NULL) return 0;
+        struct potprof_key fk;
+        memset(&fk, 0, sizeof(fk));
+        fk.vrf = vrf;
+        fk.profile = prof;
+        struct potprof_res prf;
+        int old = bpf_map_lookup_elem(potprof_fd, &fk, &prf) == 0;
+        if (old) {
+            potProtUpdate(fk.vrf, prf.rid, prf.enforce, -1);
+            if (del == 0) {
+                bpf_map_delete_elem(potprof_fd, &fk);
+                return 0;
+            }
+        } else {
+            if (del == 0) return 0;
+            memset(&prf, 0, sizeof(prf));
+        }
+        prf.alg = alg;
+        prf.epoch = epoch;
+        prf.enforce = strcmp(arg[7], "enforce") == 0;
+        memcpy(prf.rid, rid, sizeof(prf.rid));
+        memcpy(prf.verifier, ver, sizeof(prf.verifier));
+        if (bpf_map_update_elem(potprof_fd, &fk, &prf, BPF_ANY) != 0) warn("error setting entry");
+        potProtUpdate(fk.vrf, prf.rid, prf.enforce, +1);
+        return 0;
+    }
+    if ((strcmp(arg[0], "potroute4") == 0) || (strcmp(arg[0], "potroute6") == 0)) {
+        int ipv4 = strcmp(arg[0], "potroute4") == 0;
+        long long op, vrf = 0, prof, epoch, mask, hop;
+        int alg = -1;
+        char *err = NULL;
+        unsigned char rid[16];
+        unsigned char body[16];
+        unsigned char adr[16];
+        memset(body, 0, sizeof(body));
+        memset(adr, 0, sizeof(adr));
+        if ((potDec(arg[2], 4294967295LL, &op) != 0) || (op < 1)) err = "bad-op";
+        if ((err == NULL) && (inet_pton(ipv4 ? AF_INET : AF_INET6, arg[3], adr) != 1)) err = "bad-prefix";
+        if ((err == NULL) && (potDec(arg[4], ipv4 ? 32 : 128, &mask) != 0)) err = "bad-prefix";
+        int pfxok = err == NULL;
+        if ((err == NULL) && !potEnabled) err = "no-pot";
+        if ((err == NULL) && (potDec(arg[5], 4294967295LL, &hop) != 0)) err = "bad-nexthop";
+        if (err == NULL) err = potKeyCheck(arg[7], arg[9], arg[10], arg[11], &vrf, &prof, &alg, &epoch);
+        if ((err == NULL) && (potHex(arg[8], 16, rid) != 0)) err = "bad-routeid";
+        if ((err == NULL) && (strcmp(arg[12], "static") != 0)) err = "bad-mode";
+        if ((err == NULL) && (potHex(arg[13], potBodyLenU(alg), body) != 0)) err = "bad-payload";
+        if ((err == NULL) && (arg[14][0] != 0)) err = "bad-count";
+        potState(arg[0], arg[2], arg[7], arg[9], arg[10], arg[11], err);
+        long long pvrf = vrf;
+        if (err != NULL) {
+            // fail closed (ADR-0006 section 4): a rejected route must not leave its prefix to a
+            // less specific route, which would forward it as plain ip; an addition or change
+            // punts the prefix to the controller (the java software path), a deletion removes it
+            if ((pfxok == 0) || (potDec(arg[7], 4294967295LL, &pvrf) != 0)) return 0;
+        }
+        if (ipv4) {
+            rou4.vrf = pvrf;
+            memcpy(rou4.addr, adr, sizeof(rou4.addr));
+            rou4.bits = routes_bits + mask;
+        } else {
+            rou6.vrf = pvrf;
+            memcpy(rou6.addr, adr, sizeof(rou6.addr));
+            rou6.bits = routes_bits + mask;
+        }
+        if (err != NULL) {
+            rour.cmd = 2;
+        } else {
+            rour.cmd = 11;
+            rour.nexthop = hop;
+            memcpy(rour.srv, rid, sizeof(rour.srv));
+            rour.potProf = prof;
+            rour.potAlg = alg;
+            rour.potEpoch = epoch;
+            memcpy(rour.potBody, body, sizeof(rour.potBody));
+        }
+        int fd = ipv4 ? route4_fd : route6_fd;
+        void *key = ipv4 ? (void*)&rou4 : (void*)&rou6;
+        if (del == 0) {
+            bpf_map_delete_elem(fd, key);
+        } else {
+            if (bpf_map_update_elem(fd, key, &rour, BPF_ANY) != 0) warn("error setting entry");
+        }
+        return 0;
+    }
     if (strcmp(arg[0], "polroute4") == 0) {
         inet_pton(AF_INET, arg[2], buf2);
         rou4.vrf = atoi(arg[6]);
@@ -1176,6 +1464,7 @@ int doOneCommand(unsigned char* buf) {
         i = atoi(arg[2]);
         o = atoi(arg[3]);
         crc16mktab(polp.tab, o);
+        polp.poly = o;
         if (del == 0) {
             if (bpf_map_delete_elem(polpol_fd, &i) != 0) warn("error removing entry");
         } else {

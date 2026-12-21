@@ -44,11 +44,15 @@ struct route6_key {
 };
 
 struct routes_res {
-    __u32 cmd; // 1=route, 2=cpu, 3=mpls1, 4=mpls2, 5=drop, 6=polka, 7=srv6, 8=mysrv4, 9=mysrv6, 10=brsrv
+    __u32 cmd; // 1=route, 2=cpu, 3=mpls1, 4=mpls2, 5=drop, 6=polka, 7=srv6, 8=mysrv4, 9=mysrv6, 10=brsrv, 11=polka with pot
     __u32 nexthop;
     __u32 label1;
     __u32 label2;
     __u8 srv[16];
+    __u32 potProf; // proof of transit headend (cmd 11): profile, algorithm, epoch and initial body
+    __u8 potAlg;
+    __u8 potEpoch;
+    __u8 potBody[4];
     __u64 pack;
     __u64 byte;
 };
@@ -171,6 +175,7 @@ struct nsh_res {
 
 struct polpol_res {
     int tab[256];
+    __u32 poly; // the node's polynomial, the node id of the crc4ever hop
     long pack;
     long byte;
 };
@@ -178,4 +183,51 @@ struct polpol_res {
 struct polidx_key {
     int vrf;
     int idx;
+};
+
+
+// proof of transit (ADR-0006): only crc4ever, whose body is 4 bytes, is implemented here
+
+#ifndef ETHERTYPE_POLKA_POT
+#define ETHERTYPE_POLKA_POT 0x88b5
+#endif
+
+#define potMaxProfs 512
+
+struct potport_res { // key: port index
+    __u64 algs; // bit per accepted algorithm id
+    __u64 transit;
+    __u64 ttl;
+    __u64 malformed;
+    __u64 unsupported;
+    __u64 unknown;
+};
+
+struct potprof_key {
+    __u32 vrf;
+    __u32 profile;
+};
+
+struct potprof_res {
+    __u32 alg;
+    __u32 epoch;
+    __u32 enforce;
+    __u8 rid[16];
+    __u8 verifier[4];
+    __u64 pass;
+    __u64 fail;
+    __u64 route;
+    __u64 stale;
+    __u64 algmis;
+};
+
+struct potprot_key { // a routeid some profile of the vrf protects: plain polka ending on it lost its header
+    __u32 vrf;
+    __u8 rid[16];
+};
+
+struct potprot_res {
+    __s32 enforce; // profiles in enforce and in monitor on this routeid
+    __s32 monitor;
+    __u64 missing;
 };
