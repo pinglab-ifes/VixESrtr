@@ -1,7 +1,7 @@
 #!/bin/bash
 # run the dataplane mtu probe (issue #34) over one tester profile and print the results
-# usage, from the repository root after building: misc/pot/mtu/run.sh <p4lang5|p4lang-pcap|p4lang-dpdk>
-# the pcap and dpdk profiles run the tester in a user and network namespace (misc/pot/netns-tester.sh)
+# usage, from the repository root after building: misc/pot/mtu/run.sh <p4lang5|p4lang-pcap|p4lang-dpdk|p4lang-xsk> (p4lang-xsk with sudo)
+# the pcap, dpdk and xsk profiles run the tester in a network namespace (misc/pot/netns-tester.sh)
 set -e
 ini=$1
 root=$(cd "$(dirname "$0")/../../.." && pwd)

@@ -6,17 +6,20 @@
 #   dpdk: binTmp/p4dpdk.bin, the shared engine with dpdk i/o, through the af_packet poll mode
 #         driver on the veths (no pci device is used, the host's nics are not touched);
 #         hugepages are used when some are free, otherwise --no-huge
+#   xsk:  binTmp/p4xsk.bin, the shared engine with af_xdp sockets on the veths, in native
+#         (driver) xdp mode, or generic with P4VETH_XDP=skb; it loads an xdp program, so it
+#         needs real root: run the tester with sudo (see netns-tester.sh)
 #
 # usage, the shell, then the arguments of p4udp.bin (see cfg/p4lang-pcap.ini, p4lang-dpdk.ini):
-#   p4veth.sh <pcap|dpdk> <addr> <port> <cpuport> <laddr> <raddr> <lport0> <rport0> [<lportN> <rportN>]...
+#   p4veth.sh <pcap|dpdk|xsk> <addr> <port> <cpuport> <laddr> <raddr> <lport0> <rport0> [<lportN> <rportN>]...
 #
-# it needs CAP_NET_ADMIN and CAP_NET_RAW: run the whole tester in a user and network
+# it needs CAP_NET_ADMIN and CAP_NET_RAW (xsk: root): run the whole tester in a network
 # namespace (misc/pot/netns-tester.sh), so the veths live and die with the namespace and
 # the host is not touched
 
 set -e
 dir=$(dirname "$0")/../../binTmp
-[ $# -ge 10 ] || { echo "usage: $0 <pcap|dpdk> <addr> <port> <cpuport> <laddr> <raddr> <lport0> <rport0> <lport1> <rport1>..."; exit 1; }
+[ $# -ge 10 ] || { echo "usage: $0 <pcap|dpdk|xsk> <addr> <port> <cpuport> <laddr> <raddr> <lport0> <rport0> <lport1> <rport1>..."; exit 1; }
 shell=$1
 shift
 addr=$1
@@ -77,6 +80,9 @@ dpdk)
   huge="--no-huge -m 512"
   if [ "$(awk '/^HugePages_Free/ {print $2}' /proc/meminfo)" -ge 256 ] 2>/dev/null; then huge="-m 512"; fi
   "$dir/p4dpdk.bin" -l 0 --no-pci --in-memory --no-telemetry --iova-mode=va $huge --file-prefix "p4v$tag" $vdevs -- "$addr" "$port" "$cpu" <&0 &
+  ;;
+xsk)
+  "$dir/p4xsk.bin" "$addr" "$port" "$cpu" "${P4VETH_XDP:-drv}" $ports <&0 &
   ;;
 *)
   echo "unknown shell $shell"
