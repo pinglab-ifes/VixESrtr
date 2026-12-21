@@ -115,7 +115,7 @@ Each phase is its own pull request to `integration/pot`, with tests, evidence an
 - **External dataplanes:** TC-HET variants with the segment routing labels left in place (no plain static routes up to the headend), with pcap, dpdk, xsk and xdp each as headend. `pothop.py` reports the unprotected measured traffic.
 - **The tests assert the bypass as it exists today.** They pass in CI and on the VM, and they document the failure. Their runs (captures, `pothop.txt`, counters) are kept in `docs/research/pot/evidence/` as the original failing evidence.
 
-Phase 1 status: implemented in PR (feature/pot-adr0008-phase1), see the evidence in [docs/research/pot/evidence/adr-0008-phase1/](../research/pot/evidence/adr-0008-phase1/README.md). The Java headend reproduces the bypass for every variant (node SID IPv4 and IPv6, label stack, adjacency SID), so the expectation of the context section is now verified.
+Phase 1 status: implemented in PR #57. CI and two VM passes with the real backends are green (16 of 16 each, 8 bypasses reproduced per pass); see the evidence in [docs/research/pot/evidence/adr-0008-phase1/](../research/pot/evidence/adr-0008-phase1/README.md). The Java headend reproduces the bypass for every variant (node SID IPv4 and IPv6, label stack, adjacency SID), so the expectation of the context section is now verified.
 
 **Phase 2: implement and validate.**
 - Implement sections 1 to 3.

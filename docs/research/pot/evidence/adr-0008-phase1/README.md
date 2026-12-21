@@ -33,7 +33,7 @@ The Java headend therefore behaves as the dataplanes do. The record had only exp
 
 | File | What |
 | --- | --- |
-| `run1.tar.xz`, `run2.tar.xz` | two VM passes with the real backends, complete, with `SHA256SUMS` (added after they run) |
+| `run1.tar.xz`, `run2.tar.xz` | two VM passes with the real backends, complete, with `SHA256SUMS` (463 files each) |
 | `run1/`, `run2/` | their text results: `env.txt`, `pot-expect.txt`, `pothop.txt`, `hops.csv`, `mplscheck.txt`, `SHA256SUMS` |
 
 They are produced by `docs/research/pot/evidence/tc-het/pass.sh`. It runs every `p4lang-polkahet*` test with captures, then `mpls-polkapot11`, then `pot-expect.py`, `pothop.py` and `mplscheck.py`. On the VM, as root:
@@ -46,4 +46,31 @@ CI runs the same tests: `selftest-heterogeneous` for polkahet12–15, and the Ja
 
 ## Results
 
-*Pending: CI and the two VM passes.*
+Every result below is at commit `c82402e982` with a clean tree. The phase changes no forwarding, so every test asserts the bypass as it is today.
+
+**CI (PR #57).** All checks passed.
+- `selftest-heterogeneous`: the 15 heterogeneous tests ran and passed. polkahet12–15 closed 130, 112, 112 and 130 checks with 0 failed, and `pothop.py` returned "15 tests, ok".
+- Java PolKA job: `mpls-polkapot11` closed 31 checks with 0 failed, and `mplscheck.py` returned "ok".
+
+**VM passes, real backends (pcap, dpdk, xsk, xdp).**
+
+| | run 1 | run 2 |
+| --- | --- | --- |
+| date (UTC) | 2026-12-21 19:44 | 2026-12-21 23:17 |
+| tests passed | 16 of 16 | 16 of 16 |
+| pot counters (`pot-expect.py`) | 16 tests, 0 failed | 16 tests, 0 failed |
+| hop by hop (`pothop.py`) | 15 tests, 0 problems, 0 unprotected | 15 tests, 0 problems, 0 unprotected |
+| expected bypasses reproduced | 8 | 8 |
+| label stacks (`mplscheck.py`) | ok | ok |
+| cpu ports | 0 punts, controllers sent only injected frames | same |
+
+- **Counters:**
+  - polkahet01–11 closed the same counts as the TC-HET passes (106 to 161 checks), so the new tooling changes nothing there.
+  - polkahet12–15 closed 130, 112, 112 and 130 checks.
+  - `mpls-polkapot11` closed 31.
+- **Bypass:** the 8 bypasses are the 4 headends times 2 address families. In each, the labelled flow crossed the protected region as MPLS in 30 frames per direction. In the same tests the IP-routed control was PoT on every hop, with the reference proofs. For example, polkahet15 (xdp headend) gives 00000000, 79fe474c and a9c24796.
+- **Java (`mplscheck.py`):**
+  - On r2 > r3: node SID IPv4 16004 (6 frames) and IPv6 17004 (5), stack [16003, 16004] exactly 1, adjacency stack popped to [16004] exactly 1, control 0x88B5 (5).
+  - At r4: both echoes with 16004 and both replies from 9.9.9.4.
+
+**Conclusion.** The bypass that ADR-0008 describes is reproduced on the Java reference and on all four external dataplanes as headends: node SIDs (IPv4 and IPv6), a multi-label stack and an adjacency SID. In those same runs, IP-routed traffic to the same tunnel stays protected. This is the original failing evidence for requirement 10. Phase 2 inverts these assertions.
