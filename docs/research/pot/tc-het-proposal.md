@@ -1,6 +1,6 @@
 # TC-HET: heterogeneous end-to-end interoperability test (proposed)
 
-Status: **Proposed**, for maintainer review. Nothing here is implemented. It needs no architectural change: it uses the tester and the dataplane profiles that already exist.
+Status: **Proposed**, for maintainer review, tracked in #51. Nothing here is implemented. It needs no architectural change: it uses the tester and the dataplane profiles that already exist.
 
 ## Goal
 
