@@ -589,10 +589,12 @@ jobs:
         git fetch -q --depth=1 origin integration/pot
         git show FETCH_HEAD:misc/forward/p4xdp_kern.c > /tmp/vd/base.c
         cp p4xdp_kern.c /tmp/vd/full.c
-        sed 's/tmp = potReceive(ctx, bufP, prt, vrfk);/goto punt;/' p4xdp_kern.c > /tmp/vd/norx.c
-        sed '/^    case 11: /,/^    case 7: /{/^    case 7: /!d;}' p4xdp_kern.c > /tmp/vd/nohead.c
-        grep -c 'case 11:' /tmp/vd/nohead.c || true
-        for v in base full norx nohead; do clang -O3 -target bpf -Wall -c -g -I . -I /usr/include/x86_64-linux-gnu -o /tmp/vd/$v.o /tmp/vd/$v.c; done
+        sed 's/potNew = potHop(potNew, potl->poly, tmp);/potNew ^= potl->poly ^ tmp;/' p4xdp_kern.c > /tmp/vd/nohop.c
+        sed 's/crc16calc(tmp, potl->tab, hdr, 4, 14);/tmp = get16msb(hdr, 4);/' p4xdp_kern.c > /tmp/vd/nocrc16.c
+        sed 's/^static __always_inline __u32 potHop(/__attribute__((noinline)) __u32 potHop(/' p4xdp_kern.c > /tmp/vd/hopfn.c
+        sed 's/potNew = potHop(potNew, potl->poly, tmp);/potNew ^= potl->poly ^ tmp;/; s/crc16calc(tmp, potl->tab, hdr, 4, 14);/tmp = get16msb(hdr, 4);/' p4xdp_kern.c > /tmp/vd/neither.c
+        for v in base full nohop nocrc16 hopfn neither; do grep -c 'potHop(potNew\|crc16calc(tmp, potl\|noinline)) __u32 potHop' /tmp/vd/$v.c || true; done
+        for v in base full nohop nocrc16 hopfn neither; do clang -O3 -target bpf -Wall -c -g -I . -I /usr/include/x86_64-linux-gnu -o /tmp/vd/$v.o /tmp/vd/$v.c; done
         cat > /tmp/vd/ld.c <<'EOF2'
         #include <stdio.h>
         #include <string.h>
@@ -617,7 +619,7 @@ jobs:
         }
         EOF2
         clang -O2 -o /tmp/vd/ld /tmp/vd/ld.c -lbpf
-        sudo /tmp/vd/ld /tmp/vd/base.o /tmp/vd/norx.o /tmp/vd/nohead.o /tmp/vd/full.o 2>&1 | grep -v "^libbpf" | tee -a "$GITHUB_STEP_SUMMARY"
+        sudo /tmp/vd/ld /tmp/vd/base.o /tmp/vd/full.o /tmp/vd/nohop.o /tmp/vd/nocrc16.o /tmp/vd/hopfn.o /tmp/vd/neither.o 2>&1 | grep -v "^libbpf" | tee -a "$GITHUB_STEP_SUMMARY"
 
     - name: Run the golden vectors through the verified ebpf program
       run: |
