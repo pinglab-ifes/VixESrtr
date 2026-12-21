@@ -581,20 +581,16 @@ jobs:
         # (misc/pot/netns-tester.sh), so the runner's own network is not touched
         sudo misc/pot/netns-tester.sh ip -br link
 
-    - name: Verifier statistics (temporary diagnostic)
-      continue-on-error: true
+    - name: Verifier statistics (upstream program and this one)
       run: |
+        # instructions the kernel's verifier processes, limit 1000000: the upstream p4xdp
+        # program, then this one with proof of transit (evidence for the xdp target)
         cd misc/forward
         mkdir -p /tmp/vd
         git fetch -q --depth=1 origin integration/pot
-        git show FETCH_HEAD:misc/forward/p4xdp_kern.c > /tmp/vd/base.c
-        cp p4xdp_kern.c /tmp/vd/full.c
-        sed 's/potNew = potHop(potNew, potl->poly, tmp);/potNew ^= potl->poly ^ tmp;/' p4xdp_kern.c > /tmp/vd/nohop.c
-        sed 's/crc16calc(tmp, potl->tab, hdr, 4, 14);/tmp = get16msb(hdr, 4);/' p4xdp_kern.c > /tmp/vd/nocrc16.c
-        sed 's/^static __always_inline __u32 potHop(/__attribute__((noinline)) __u32 potHop(/' p4xdp_kern.c > /tmp/vd/hopfn.c
-        sed 's/potNew = potHop(potNew, potl->poly, tmp);/potNew ^= potl->poly ^ tmp;/; s/crc16calc(tmp, potl->tab, hdr, 4, 14);/tmp = get16msb(hdr, 4);/' p4xdp_kern.c > /tmp/vd/neither.c
-        for v in base full nohop nocrc16 hopfn neither; do grep -c 'potHop(potNew\|crc16calc(tmp, potl\|noinline)) __u32 potHop' /tmp/vd/$v.c || true; done
-        for v in base full nohop nocrc16 hopfn neither; do clang -O3 -target bpf -Wall -c -g -I . -I /usr/include/x86_64-linux-gnu -o /tmp/vd/$v.o /tmp/vd/$v.c; done
+        git show FETCH_HEAD:misc/forward/p4xdp_kern.c > /tmp/vd/upstream.c
+        cp p4xdp_kern.c /tmp/vd/pot.c
+        for v in upstream pot; do clang -O3 -target bpf -Wall -c -g -I . -I /usr/include/x86_64-linux-gnu -o /tmp/vd/$v.o /tmp/vd/$v.c; done
         cat > /tmp/vd/ld.c <<'EOF2'
         #include <stdio.h>
         #include <string.h>
@@ -619,7 +615,8 @@ jobs:
         }
         EOF2
         clang -O2 -o /tmp/vd/ld /tmp/vd/ld.c -lbpf
-        sudo /tmp/vd/ld /tmp/vd/base.o /tmp/vd/full.o /tmp/vd/nohop.o /tmp/vd/nocrc16.o /tmp/vd/hopfn.o /tmp/vd/neither.o 2>&1 | grep -v "^libbpf" | tee -a "$GITHUB_STEP_SUMMARY"
+        uname -r > ../../src/verifier.txt
+        sudo /tmp/vd/ld /tmp/vd/upstream.o /tmp/vd/pot.o 2>&1 | grep -v "^libbpf" | tee -a ../../src/verifier.txt "$GITHUB_STEP_SUMMARY"
 
     - name: Run the golden vectors through the verified ebpf program
       run: |
@@ -660,6 +657,7 @@ jobs:
           src/tester-xdp*.log
           src/mtu-p4xdp.txt
           src/p4xdpvec.txt
+          src/verifier.txt
         if-no-files-found: ignore
         retention-days: 30
 
