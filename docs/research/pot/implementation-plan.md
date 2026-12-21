@@ -86,7 +86,7 @@ Still open from M3 work:
 - **Segment routing past a dataplane headend (found by TC-HET, #51):**
   - **What happens:** a dataplane headend label-switches traffic that arrives with a segment-routing label, without the IP lookup that leads into its potroute. That traffic crosses the PoT path as plain MPLS.
   - **In the tests:** they avoid it with unadvertised destinations and plain static routes.
-  - **Still open:** the design answer for deployments is for the maintainers. A Java headend receiving labelled traffic was not tested. See [tc-het-proposal.md](tc-het-proposal.md).
+  - **Still open:** [ADR-0008](../../adr/0008-pot-labelled-traffic-steering.md) is accepted in principle with requirements and is under final review. It will be implemented in phases: reproduce first, then steer. Egress protection is #56, a future ADR. The remaining bypass scenarios are in [security-model.md](security-model.md). A Java headend receiving labelled traffic was not tested. See [tc-het-proposal.md](tc-het-proposal.md).
 - **Dataplane PoT counters are totals (found by TC-HET):**
   - **What happens:** `clear polka pot counters` clears only the Java counters.
   - **In the tests:** they check growth against a snapshot.

@@ -12,3 +12,6 @@ Each record has: Status (proposed, accepted, superseded), Date, Context, Decisio
 | [0004](0004-pot-mpolka-out-of-scope.md) | PoT out of scope for mPolKA | accepted |
 | [0005](0005-pot-profile-cli.md) | Named PoT profile object and CLI shape | accepted |
 | [0006](0006-pot-common-message-api.md) | Proof of transit in the Common Message API | accepted |
+| [0008](0008-pot-labelled-traffic-steering.md) | Steering labelled traffic into proof of transit tunnels | accepted in principle, final review before implementation |
+
+0007 (remote egress confirmation) is reserved and pending.
