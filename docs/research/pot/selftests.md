@@ -101,7 +101,14 @@ The AF_XDP shell (`p4xsk.bin`) runs with `cfg/p4lang-xsk.ini`. `p4veth.sh xsk` o
 sudo env "PATH=$PATH" ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-polkapot other p4lang-xsk.ini retry 1 < <(sleep 3000)
 ```
 
-To measure the largest inner packet each path carries (#34), run `misc/pot/mtu/run.sh <p4lang5|p4lang-pcap|p4lang-dpdk|p4lang-xsk>` from the repository root (with sudo for p4lang-xsk). It prints the result for each size. CI runs it for p4pcap, p4dpdk and p4xsk as a step that does not fail the job. Results: `../evidence/p4dpdk/`.
+The eBPF dataplane (`p4xdp`) runs with `cfg/p4lang-xdp.ini`, also with sudo. `p4veth.sh xdp` attaches `p4xdp_kern.bin` in native mode, and `p4xdp_pass.bin` to the tester side of each veth. The profile has p4xdp's own feature list, so the tester reports the mPolKA tests as not applicable. Its conformance runner needs root too:
+
+```
+sudo binTmp/p4xdpvec.bin misc/forward/pot_vectors_crc4ever.txt binTmp/p4xdp_kern.bin binTmp/p4xdp_krno.bin
+sudo env "PATH=$PATH" ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-polkapot other p4lang-xdp.ini retry 1 < <(sleep 3000)
+```
+
+To measure the largest inner packet each path carries (#34), run `misc/pot/mtu/run.sh <p4lang5|p4lang-pcap|p4lang-dpdk|p4lang-xsk|p4lang-xdp>` from the repository root (with sudo for p4lang-xsk and p4lang-xdp). It prints the result for each size. CI runs it for p4pcap, p4dpdk, p4xsk and p4xdp as a step that does not fail the job. Results: `../evidence/p4dpdk/`.
 
 Evidence is written to `binTmp/`:
 

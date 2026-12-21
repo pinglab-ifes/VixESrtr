@@ -1,0 +1,55 @@
+commit 7a174bd2fca38fcab8631089e1364f976f6eabc5
+7.0.0-30-generic
+libbpf 1.6.3 libxdp 1.6.2
+Mon Dec 21 12:09:09 PM UTC 2026
+
+upstream p4xdp_kern (integration/pot): loaded; processed 459114 insns (limit 1000000) max_states_per_insn 32 total_states 20392 peak_states 2299 mark_read 0
+binTmp/p4xdp_kern.bin: loaded; processed 630203 insns (limit 1000000) max_states_per_insn 25 total_states 27950 peak_states 2637 mark_read 0
+
+ok   gating: binTmp/p4xdp_krno.bin has no pot maps
+ok   gating: potport and potroute4 answered fail no-pot
+ok   gating: the refused potroute4 is punted
+ok   fallback: covering route forwards (1)
+ok   fallback: rejected potroute4 punts its prefix (answer fail, verdict 2)
+ok   fallback: a rejected deletion removes the punt (1)
+skip v01-p3-headend: inner 8847 is not routed by this runner
+skip v02-p3-headend: inner 8847 is not routed by this runner
+pot gating: ok
+pot fallback: ok
+pot conformance (ebpf): 62 vectors, 0 failed, 2 skipped
+pot conformance: 62 vectors, 0 failed, 2 skipped
+
+ * ../cfg/p4lang-rout180.tst;p4lang-rout180.tst;success;p4lang: polka
+ * ../cfg/p4lang-rout181.tst;p4lang-rout181.tst;success;p4lang: vlan polka
+ * ../cfg/p4lang-rout182.tst;p4lang-rout182.tst;not applicable;p4lang: mpolka core
+ * ../cfg/p4lang-rout183.tst;p4lang-rout183.tst;not applicable;p4lang: mpolka vlan core
+ * ../cfg/p4lang-rout184.tst;p4lang-rout184.tst;not applicable;p4lang: mpolka edge
+ * ../cfg/p4lang-rout185.tst;p4lang-rout185.tst;not applicable;p4lang: mpolka vlan edge
+ - summary: 2026-12-21 12:10:10, took 00:00:47, with 1 workers, on 6 cases, 0 failed, 0 traces, 0 retries
+ * ../cfg/p4lang-polkapot01.tst;p4lang-polkapot01.tst;success;p4lang: polka proof of transit tunnels are offloaded only as verified potroute
+ * ../cfg/p4lang-polkapot02.tst;p4lang-polkapot02.tst;success;p4lang: polka proof of transit is verified and forwarded by the dataplane
+ * ../cfg/p4lang-polkapot03.tst;p4lang-polkapot03.tst;success;p4lang: a polka proof of transit route the dataplane does not install is punted, never left to a covering route
+ - summary: 2026-12-21 12:11:38, took 00:01:26, with 1 workers, on 3 cases, 0 failed, 0 traces, 0 retries
+
+ok   p4lang-polkapot01: 29 checks, 0 failed
+ok   p4lang-polkapot02: 64 checks, 0 failed
+ok   p4lang-polkapot03: 34 checks, 0 failed
+pot counters: 3 tests, 0 failed
+
+p4lang-xdp: success
+r4 to 2.2.2.203 size 1468  100.0% 5/5/0/0
+r4 to 2.2.2.203 size 1469  100.0% 5/5/0/0
+r4 to 2.2.2.203 size 1472  100.0% 5/5/0/0
+r4 to 2.2.2.203 size 1473  0.0% 0/5/5/0
+r4 to 4321::203 size 1468  100.0% 5/5/0/0
+r4 to 4321::203 size 1469  100.0% 5/5/0/0
+r4 to 4321::203 size 1472  100.0% 5/5/0/0
+r4 to 4321::203 size 1473  0.0% 0/5/5/0
+r5 to 2.2.2.206 size 1480  100.0% 5/5/0/0
+r5 to 2.2.2.206 size 1481  0.0% 0/5/5/0
+r5 to 2.2.2.206 size 1484  0.0% 0/5/5/0
+r5 to 2.2.2.206 size 1485  0.0% 0/5/5/0
+r5 to 4321::206 size 1480  100.0% 5/5/0/0
+r5 to 4321::206 size 1481  0.0% 0/5/5/0
+r5 to 4321::206 size 1484  0.0% 0/5/5/0
+r5 to 4321::206 size 1485  0.0% 0/5/5/0
