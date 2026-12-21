@@ -1,6 +1,6 @@
 # TC-HET: heterogeneous end-to-end interoperability test
 
-Status: **Implemented** in PR #53 (tracked in #51). CI runs it with the real backends. The two VM passes are recorded in [evidence/tc-het/](evidence/tc-het/README.md). It needs no architectural change: it uses the tester, the dataplane profiles, the counters and the captures that already exist, plus test-only tooling.
+Status: **Implemented** and merged in `integration/pot` with PR #53 (b0e90beb11), tracked in #51. CI runs it with the real backends. The two VM passes are recorded in [evidence/tc-het/](evidence/tc-het/README.md). It needs no architectural change: it uses the tester, the dataplane profiles, the counters and the captures that already exist, plus test-only tooling.
 
 The first version of this page was the proposal (PR #52). The sections below describe what was built and where it differs from the proposal.
 

@@ -20,7 +20,8 @@ Targets: native Java (reference and functional forwarding), libpcap and DPDK (sh
 | D7 to D10, D13 | open, see [implementation-plan.md](implementation-plan.md) |
 | Baseline build and self-tests | in CI: `mpls-polka*` 21/21, `p4lang-rout180`..`185` over p4emu 6/6, native build; full M0 baseline still open (#2) |
 | Code | CRC4EVER in Java (#12), golden vectors (#13), Common Message API (ADR-0006); CRC4EVER validated and announced on p4udp, p4pcap (#14), p4dpdk (#15), p4xsk (AF_XDP) and p4xdp (native eBPF) (#16); Tofino open (#17); see the status of 2026-12-21 in [implementation-plan.md](implementation-plan.md) and the table in [control-plane.md](control-plane.md); BMv2 PolKA merged in #25 |
-| Next | TC-HET heterogeneous interoperability test, implemented ([tc-het-proposal.md](tc-het-proposal.md), PR #53), VM evidence in [evidence/tc-het/](evidence/tc-het/README.md); MTU design for #34; ADR-0007 pending |
+| TC-HET | done for Java, p4pcap, p4dpdk, p4xsk and p4xdp, merged with #53. Every implementation is headend, transit and egress; negatives run in enforce and in monitor; every hop is checked against the independent reference. Green in CI and in two VM passes ([tc-het-proposal.md](tc-het-proposal.md), [evidence/tc-het/](evidence/tc-het/README.md)) |
+| Next | maintainer decisions from TC-HET (segment routing past a dataplane headend, clearing dataplane counters, required check, M3 closure); MTU design for #34; Tofino CRC4EVER (#17); ADR-0007 pending |
 
 Labels used in these documents: **Verified** (checked in source at commit 51a6284f56 or measured), **Paper**, **Reference code** (public nerds-ufes repositories), **Proposed** (needs approval), **Assumption** / **Open**.
 
