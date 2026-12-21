@@ -77,8 +77,8 @@ int tun2
  vrf for v1
  ipv6 addr 1234:12::1 ffff:ffff::
  exit
-ipv4 route v1 2.2.2.206 255.255.255.255 1.1.11.2
-ipv6 route v1 4321::206 ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff 1234:12::2
+ipv4 route v1 3.3.3.1 255.255.255.255 1.1.11.2
+ipv6 route v1 4321:3::1 ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff 1234:12::2
 !
 
 addrouter r2
@@ -474,6 +474,11 @@ int lo1
  ipv4 addr 2.2.2.206 255.255.255.255
  ipv6 addr 4321::206 ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
  exit
+int lo3
+ vrf for v1
+ ipv4 addr 3.3.3.1 255.255.255.255
+ ipv6 addr 4321:3::1 ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+ exit
 router lsrp4 1
  vrf v1
  router 4.4.4.6
@@ -614,8 +619,13 @@ r1 tping 100 10 1234:12::2 vrf v1
 r10 tping 100 10 1.1.11.1 vrf v1
 r10 tping 100 10 1234:12::1 vrf v1
 sleep 3000
-r1 tping 100 10 2.2.2.206 vrf v1 sou lo1
-r1 tping 100 10 4321::206 vrf v1 sou lo1
+r1 tping 100 10 3.3.3.1 vrf v1 sou lo1
+r1 tping 100 10 4321:3::1 vrf v1 sou lo1
+r2 output show polka pot install
+r4 output show polka pot install
+r6 output show polka pot install
+r8 output show polka pot install
+r10 output show polka pot counters
 
 r1 send clear polka pot counters
 r2 send clear polka pot counters
@@ -629,14 +639,18 @@ r4 sync
 r6 sync
 r8 sync
 r10 sync
+r1 pcap eth1 ../binTmp/p4lang-polkahet01-r1-eth1.pcap
+r1 sync
 r10 pcap eth1 ../binTmp/p4lang-polkahet01-r10-eth1.pcap
 r10 sync
-r1 tping 100 10 2.2.2.206 vrf v1 sou lo1
-r1 tping 100 10 4321::206 vrf v1 sou lo1
-r1 tping 100 10 2.2.2.206 vrf v1 sou lo1 size 1468
-r1 tping 100 10 4321::206 vrf v1 sou lo1 size 1468
+r1 send packet inject ethernet1 00 00 00 00 12 12 00 00 00 00 01 01 88 b6 74 63 2d 68 65 74 20 6d 65 61 73 75 72 65 64 20 70 68 61 73 65 20 70 34 6c 61 6e 67 2d 70 6f 6c 6b 61 68 65 74 30 31 00 00 00 00 00 00 00
+r10 send packet inject ethernet1 00 00 00 00 15 15 00 00 00 00 06 06 88 b6 74 63 2d 68 65 74 20 6d 65 61 73 75 72 65 64 20 70 68 61 73 65 20 70 34 6c 61 6e 67 2d 70 6f 6c 6b 61 68 65 74 30 31 00 00 00 00 00 00 00
+r1 tping 100 10 3.3.3.1 vrf v1 sou lo1
+r1 tping 100 10 4321:3::1 vrf v1 sou lo1
+r1 tping 100 10 3.3.3.1 vrf v1 sou lo1 size 1468
+r1 tping 100 10 4321:3::1 vrf v1 sou lo1 size 1468
 sleep 3000
-r10 output show polka pot counters
+
 r2 output show polka pot counters
 r2 output show polka pot install
 r4 output show polka pot counters
@@ -645,39 +659,63 @@ r6 output show polka pot counters
 r6 output show polka pot install
 r8 output show polka pot counters
 r8 output show polka pot install
+r1 output show polka pot counters
+r10 output show polka pot counters
 
 output ../binTmp/p4lang-polkahet01.pot
 pot-test p4lang-polkahet01
+pot-expect r10@pre e4 pass>0
+pot-expect r10@pre e6 pass>0
 pot-expect r10 e4 pass>0 fail=0 route-mismatch=0 stale-epoch=0 alg-mismatch=0 unresolved=0 disabled=0 missing=0
 pot-expect r10 e6 pass>0 fail=0 route-mismatch=0 stale-epoch=0 alg-mismatch=0 unresolved=0 disabled=0 missing=0
-pot-expect r2 port:1 transit>0 ttl-expired=0 malformed=0 unsupported=0
-pot-expect r2 sdn1 transit=0 ttl-expired=0 malformed=0 unsupported=0 unknown-profile=0
+pot-expect r2 port:1 d:transit>0 ttl-expired=0 malformed=0 unsupported=0
+pot-expect r2 port:2 transit=0 ttl-expired=0 malformed=0 unsupported=0
 pot-expect r2 potport:1:-:-:- state=installed
-pot-expect r2 p4 fail=0 no-ack=0 stale=0 unknown=0 mismatch=0 invalid=0
-pot-expect r4 port:1 transit>0 ttl-expired=0 malformed=0 unsupported=0
-pot-expect r4 sdn1 transit=0 ttl-expired=0 malformed=0 unsupported=0 unknown-profile=0
+pot-expect r4 port:1 d:transit>0 ttl-expired=0 malformed=0 unsupported=0
+pot-expect r4 port:2 transit=0 ttl-expired=0 malformed=0 unsupported=0
 pot-expect r4 potport:1:-:-:- state=installed
-pot-expect r4 p4 fail=0 no-ack=0 stale=0 unknown=0 mismatch=0 invalid=0
-pot-expect r6 port:1 transit>0 ttl-expired=0 malformed=0 unsupported=0
-pot-expect r6 sdn1 transit=0 ttl-expired=0 malformed=0 unsupported=0 unknown-profile=0
+pot-expect r6 port:1 d:transit>0 ttl-expired=0 malformed=0 unsupported=0
+pot-expect r6 port:2 transit=0 ttl-expired=0 malformed=0 unsupported=0
 pot-expect r6 potport:1:-:-:- state=installed
-pot-expect r6 p4 fail=0 no-ack=0 stale=0 unknown=0 mismatch=0 invalid=0
-pot-expect r8 port:1 transit>0 ttl-expired=0 malformed=0 unsupported=0
-pot-expect r8 sdn1 transit=0 ttl-expired=0 malformed=0 unsupported=0 unknown-profile=0
+pot-expect r8 port:1 d:transit>0 ttl-expired=0 malformed=0 unsupported=0
+pot-expect r8 port:2 transit=0 ttl-expired=0 malformed=0 unsupported=0
 pot-expect r8 potport:1:-:-:- state=installed
+pot-expect r2 sdn1 transit=0 ttl-expired=0 malformed=0 unsupported=0 unknown-profile=0
+pot-expect r2 sdn2 transit=0 ttl-expired=0 malformed=0 unsupported=0 unknown-profile=0
+pot-expect r2 p4 fail=0 no-ack=0 stale=0 unknown=0 mismatch=0 invalid=0
+pot-expect r4 sdn1 transit=0 ttl-expired=0 malformed=0 unsupported=0 unknown-profile=0
+pot-expect r4 sdn2 transit=0 ttl-expired=0 malformed=0 unsupported=0 unknown-profile=0
+pot-expect r4 p4 fail=0 no-ack=0 stale=0 unknown=0 mismatch=0 invalid=0
+pot-expect r6 sdn1 transit=0 ttl-expired=0 malformed=0 unsupported=0 unknown-profile=0
+pot-expect r6 sdn2 transit=0 ttl-expired=0 malformed=0 unsupported=0 unknown-profile=0
+pot-expect r6 p4 fail=0 no-ack=0 stale=0 unknown=0 mismatch=0 invalid=0
+pot-expect r8 sdn1 transit=0 ttl-expired=0 malformed=0 unsupported=0 unknown-profile=0
+pot-expect r8 sdn2 transit=0 ttl-expired=0 malformed=0 unsupported=0 unknown-profile=0
 pot-expect r8 p4 fail=0 no-ack=0 stale=0 unknown=0 mismatch=0 invalid=0
-pot-router r10
+pot-router r2@pre
 <!>show:0
-pot-router r2
+pot-router r4@pre
 <!>show:1
+pot-router r6@pre
 <!>show:2
-pot-router r4
+pot-router r8@pre
 <!>show:3
+pot-router r10@pre
 <!>show:4
-pot-router r6
+pot-router r2
 <!>show:5
 <!>show:6
-pot-router r8
+pot-router r4
 <!>show:7
 <!>show:8
+pot-router r6
+<!>show:9
+<!>show:10
+pot-router r8
+<!>show:11
+<!>show:12
+pot-router r1
+<!>show:13
+pot-router r10
+<!>show:14
 !

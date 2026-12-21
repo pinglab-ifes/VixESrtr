@@ -17,6 +17,12 @@
 # usage, the shell, then the arguments of p4udp.bin (see cfg/p4lang-pcap.ini, p4lang-dpdk.ini):
 #   p4veth.sh <pcap|dpdk|xsk|xdp> <addr> <port> <cpuport> <laddr> <raddr> <lport0> <rport0> [<lportN> <rportN>]...
 #
+# with P4VETH_PCAP=<dir> (an existing directory), every port is also captured with tcpdump to
+# <dir>/<shell>-port<N>-tx.pcap and -rx.pcap, N the dataplane port (0 the cpu port, whose frames
+# carry the 4 byte port number first, then the ports the controller exports); a test of
+# docs/research/pot/tc-het-proposal.md has one dataplane of each shell, so the names are unique;
+# <shell>:<label> names the files after the label instead (a dry run with one shell for all)
+#
 # it needs CAP_NET_ADMIN and CAP_NET_RAW (xsk and xdp: root): run the whole tester in a network
 # namespace (misc/pot/netns-tester.sh), so the veths live and die with the namespace and
 # the host is not touched
@@ -24,7 +30,8 @@
 set -e
 dir=$(dirname "$0")/../../binTmp
 [ $# -ge 10 ] || { echo "usage: $0 <pcap|dpdk|xsk|xdp> <addr> <port> <cpuport> <laddr> <raddr> <lport0> <rport0> <lport1> <rport1>..."; exit 1; }
-shell=$1
+shell=${1%%:*}
+label=${1#*:}
 shift
 addr=$1
 port=$2
@@ -66,6 +73,16 @@ while [ $# -ge 2 ]; do
     done
   ) < /dev/null > /dev/null 2>&1 &
   pids="$pids $!"
+  # evidence: with P4VETH_PCAP=<dir>, record every frame of this port on the tester side of
+  # the veth, one file per direction: -tx what the dataplane sent (received by the tester
+  # end), -rx what it was given; the tester end has no xdp program that consumes frames
+  # (p4xdp_pass passes them), so both directions reach the capture
+  if [ -n "$P4VETH_PCAP" ] && command -v tcpdump > /dev/null 2>&1; then
+    for d in tx:in rx:out; do
+      tcpdump -Z root -i "$a" -Q "${d#*:}" -U -s 0 -w "$P4VETH_PCAP/$label-port$i-${d%:*}.pcap" < /dev/null > /dev/null 2>&1 &
+      pids="$pids $!"
+    done
+  fi
   ports="$ports $b"
   vdevs="$vdevs --vdev=net_af_packet$i,iface=$b,qpairs=1"
   i=$((i + 1))

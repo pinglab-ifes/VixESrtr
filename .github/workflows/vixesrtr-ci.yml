@@ -684,7 +684,7 @@ jobs:
     - name: Install native dependencies
       run: |
         sudo apt-get -y update
-        sudo apt-get -y install clang llvm libpcap-dev libssl-dev iproute2 dpdk-dev libbpf-dev libxdp-dev
+        sudo apt-get -y install clang llvm libpcap-dev libssl-dev iproute2 dpdk-dev libbpf-dev libxdp-dev tcpdump
 
     - name: Build router and every dataplane
       run: |
@@ -700,22 +700,44 @@ jobs:
 
     - name: Check the generated tests
       run: |
-        # cfg/p4lang-polkahet0x.tst come from misc/pot/genhet.py and must not be edited by hand
+        # cfg/p4lang-polkahet*.tst come from misc/pot/genhet.py and must not be edited by hand
         mkdir -p /tmp/het && python3 misc/pot/genhet.py /tmp/het
         for f in /tmp/het/*.tst; do diff -u "cfg/$(basename "$f")" "$f"; done
+        test "$(ls /tmp/het/*.tst | wc -l)" -eq "$(ls cfg/p4lang-polkahet*.tst | wc -l)"
+        python3 misc/pot/potref.py selftest
 
     - name: Run the heterogeneous proof of transit tests
       working-directory: src
       run: |
         # one chain java - pcap - dpdk - xsk - xdp - java (misc/pot/genhet.py); every image in one
-        # run, as root in a network namespace, because p4xsk and p4xdp load xdp programs
-        sudo env "PATH=$PATH" ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-polkahet other p4lang-pcap.ini other p4lang-dpdk.ini other p4lang-xsk.ini other p4lang-xdp.ini retry 3 < <(sleep 86400) 2>&1 | tee tester-het.log
-        ../.github/scripts/tester-result.sh tester-het.log
-        python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-polkahet*.tst
+        # run, as root in a network namespace, because p4xsk and p4xdp load xdp programs; one
+        # tester run per test, so that the captures of every dataplane port (P4VETH_PCAP) and of
+        # the java ends are kept per test, for misc/pot/pothop.py
+        cap=$PWD/../binTmp/het-capture
+        mkdir -p "$cap"
+        for t in $(cd ../cfg && ls p4lang-polkahet*.tst | sed 's/\.tst$//'); do
+          mkdir -p "$cap/$t"
+          sudo env "PATH=$PATH" P4VETH_PCAP="$cap/$t" ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester $t other p4lang-pcap.ini other p4lang-dpdk.ini other p4lang-xsk.ini other p4lang-xdp.ini retry 3 < <(sleep 86400 2>/dev/null) > "$cap/$t/tester.log" 2>&1
+          cp ../binTmp/$t-r1-eth1.pcap ../binTmp/$t-r10-eth1.pcap ../binTmp/$t.pot "$cap/$t/" || true
+          ../.github/scripts/tester-result.sh "$cap/$t/tester.log"
+          grep -aoE "found 1 images for features [a-z]+ polka" "$cap/$t/tester.log" | sort | uniq -c
+        done
+        python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-polkahet*.tst | tee "$cap/pot-expect.txt"
         # every test must have run: a missing image would make one not applicable
-        ran=$(grep -aoE ';p4lang-polkahet[0-9]+\.tst;success;' tester-het.log | sort -u | wc -l)
+        ran=$(cat "$cap"/*/tester.log | grep -aoE ';p4lang-polkahet[0-9]+\.tst;success;' | sort -u | wc -l)
         echo "heterogeneous tests that ran and passed: $ran"
         test "$ran" -eq "$(ls ../cfg/p4lang-polkahet*.tst | wc -l)"
+
+    - name: Check every hop against the independent reference
+      working-directory: src
+      run: |
+        # routeid, next hop, proof and ttl of every captured polka and pot frame, recomputed with
+        # misc/pot/potref.py; no plain ip across a protected region, no punt or software pot
+        cap=$PWD/../binTmp/het-capture
+        rc=0
+        python3 ../misc/pot/pothop.py --csv "$cap/hops.csv" "$cap"/p4lang-polkahet* > "$cap/pothop.txt" || rc=$?
+        grep -E "^(== |ok  |FAIL)|BAD|cpu ports|traced|hop by hop" "$cap/pothop.txt"
+        exit $rc
 
     - name: Keep the heterogeneous evidence
       if: always()
@@ -723,9 +745,7 @@ jobs:
       with:
         name: pot-heterogeneous-evidence
         path: |
-          binTmp/p4lang-polkahet*.pot
-          binTmp/p4lang-polkahet*.pcap
-          src/tester-het.log
+          binTmp/het-capture
         if-no-files-found: ignore
         retention-days: 30
 
