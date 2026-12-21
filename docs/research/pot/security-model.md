@@ -36,8 +36,35 @@ Only the keyed PathSec profiles resist a deliberate on-path forger. CRC4EVER det
 | Key compromise | per-node, per-epoch keys; rotation via epoch; a compromised node can forge its own hop and, with stolen keys, others’ (paper Sec. II-B) |
 | Unauthorized configuration | out of scope (trusted control plane); secrets masked in show/log/debug, encrypted in config |
 | Secrets in Git | test configs use clearly fake keys; no real experimental keys committed |
+| Traffic never steered into the PoT tunnel (labelled traffic switched past the headend) | **partial**: ADR-0008 (accepted in principle, not implemented) steers the top label that covers a protected prefix; the remaining scenarios are below |
+
+### Bypass scenarios: traffic that never enters proof of transit
+
+**What PoT covers.** PoT proves the path of packets that travel in a PoT tunnel. It does not decide which packets enter the tunnel. A packet that never enters it is never verified, so no egress policy (`enforce` included) applies to it, and no counter records it.
+
+**What TC-HET showed (#51).** Traffic labelled by segment routing was switched by dataplane headends past their potroute.
+
+**What ADR-0008 does about it.** It is accepted in principle and not implemented. It steers only the label on top of the stack, and only when that label covers a protected prefix.
+
+The following scenarios remain open with ADR-0008 implemented as accepted. They are not detected, and nothing fails closed for them:
+
+| Scenario | Why it bypasses | Status |
+| --- | --- | --- |
+| Steering opted out in a VRF | labelled traffic to its protected prefixes is switched as before | documented impact of the opt-out (ADR-0008 section 2); listed in `show polka pot install` |
+| Adjacency SID at the headend | an adjacency SID names a link, not a prefix; it is not steered | open; #56 |
+| Label stack whose top label is not steered (e.g. a node SID beyond the protected router, then a label back) | only the top label is looked at; the traffic is forwarded by label | open; #56 |
+| Steered label with further labels below it | after the pop the next label is handled by the label table, without IP lookup | open, to be measured in ADR-0008 phase 2; #56 |
+| Labels from sources not covered (to be confirmed for LDP and BGP labels) | the steering rule may not cover their class | to be validated in ADR-0008 phase 2 |
+| Traffic that does not reach the headend at all | another path to the destination that avoids H | out of scope of headend steering; #56 |
+| Before ADR-0008 is implemented | every labelled packet to a protected prefix is switched past a dataplane headend (observed); a Java headend expectedly too (not yet tested) | current state |
+
+**Deployment rule, whatever else is used.** Place the PoT headend at the ingress of the labelled domain, or route by IP (no labels) between the ingress and the headend. Then the headend's IP lookup sees all the protected traffic. The TC-HET tests follow this rule (`misc/pot/genhet.py`).
+
+**No universal guarantee.** No configuration of this platform guarantees that all traffic to a protected destination is proven, or fails closed. That holds especially against a node that constructs MPLS label stacks deliberately. The fail-closed rules below apply to PolKA and PoT packets: packets that are in a tunnel, or claim to be. Results and papers must state this scope.
 
 ### Fail-closed rules
+
+These rules apply to PolKA and PoT packets. They say nothing about traffic that is never put into a PoT tunnel (see the bypass scenarios above).
 
 1. Enforce + any non-PASS result → drop and count by reason.
 2. Dataplane lacks the capability, or the profile is not installed (no `potstate ok`): the software path when the packet reaches the Java dataplane, which applies the same verification and policy; otherwise a drop route or a dropped packet, under any policy. The reason is counted and logged. Never plain forwarding (ADR-0006 section 4).
