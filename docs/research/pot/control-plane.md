@@ -8,6 +8,23 @@ The Java control plane stays the single source of configuration. Dataplanes get 
 
 The dataplane appends tokens to its existing `capabilities` line (`p4emu_msg.h:3474`, `p4xdp_user.c:81`, the Tofino and BMv2 forwarders): `pot` (framework present), then one token per profile (`pot-crc4ever-crc32c`, `pot-shamir-m31`, `pot-pathsec-hsip24-t32`, ...), plus `pot-enforce`, `pot-replay`, `pot-verify` (can act as egress). Capacity and widths come in a new hello line, `potlimits <profiles> <shares> <keys>`. Java parses tokens instead of storing the line only as text (`servP4langConn.java:263`).
 
+#### Which dataplanes announce CRC4EVER (verified 2026-12-21)
+
+A dataplane announces `pot`, `pot-v1` and the CRC4EVER tokens only once it has its own conformance and self-test results. Java offloads proof of transit only to a dataplane that announced them; any other dataplane keeps legacy PolKA, and PoT traffic goes through the Java software path.
+
+| Dataplane | Announces CRC4EVER | Gate in the code | Evidence |
+| --- | --- | --- | --- |
+| p4udp (`p4udp.bin`, shared engine) | yes | `potValidated` "udp" in `p4emu_msg.h` | `../evidence/engine-crc4ever/` |
+| p4pcap (`p4emu.bin`, shared engine, libpcap) | yes | `potValidated` "pcap" | `../evidence/p4pcap/` |
+| p4dpdk (shared engine, DPDK) | yes | `potValidated` "dpdk" | `../evidence/p4dpdk/` |
+| p4xsk (shared engine, AF_XDP sockets) | yes | `potValidated` "xsk" | `../evidence/p4xsk/` |
+| p4xdp (native eBPF, `p4xdp_kern.bin`) | yes | the loaded program has the PoT maps (`p4xdp_user.c`) | `../evidence/p4xdp/` |
+| p4xdp on kernels before 6.5 (`p4xdp_krno.bin`) | no: answers `fail no-pot` and punts the prefix | no PoT maps in the program | `p4xdpvec` gating check |
+| other shared-engine shells (raw, map, urng, ...) | no | not in `potValidated` | — |
+| BMv2, Tofino | no | no PoT code | — |
+
+`misc/pot/potmockdp.py` also announces the tokens, but it is the mock dataplane of the Java tests, not a backend.
+
 ### New p4lang messages (control plane → dataplane)
 
 | Message | Purpose | Roles |

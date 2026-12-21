@@ -617,6 +617,10 @@ jobs:
         clang -O2 -o /tmp/vd/ld /tmp/vd/ld.c -lbpf
         uname -r > ../../src/verifier.txt
         sudo /tmp/vd/ld /tmp/vd/upstream.o /tmp/vd/pot.o 2>&1 | grep -v "^libbpf" | tee -a ../../src/verifier.txt "$GITHUB_STEP_SUMMARY"
+        # the router uses most of the budget: warn early, before a change pushes it over the limit
+        n=$(grep '^/tmp/vd/pot.o' ../../src/verifier.txt | grep -oE 'processed [0-9+]+' | grep -oE '[0-9]+' | awk '{s += $1} END {print s + 0}')
+        echo "verifier: $n instructions processed with proof of transit (limit 1000000)"
+        if [ "${n:-0}" -gt 850000 ]; then echo "::warning title=p4xdp verifier budget::$n of 1000000 instructions (over 85%)"; fi
 
     - name: Run the golden vectors through the verified ebpf program
       run: |

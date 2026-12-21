@@ -69,3 +69,20 @@ The cutoff at 1473 matches this: 1472 + 32 = 1504 bytes. A real NIC or the next 
 The legacy probe's reply comes back through a Java router (r6), which is the likely 1480 limit. So that row does not isolate the dataplane.
 
 For #34: above the limit, packets are not only dropped silently. On AF_XDP some of them are sent oversized.
+
+## Reproduce
+
+CI, job `PolKA dataplane self-tests (p4xsk)` of `.github/workflows/vixesrtr-ci.yml`: run 50783721882 (code at `e983d354f0`) and the final run of PR #49.
+
+On a Linux host with clang, libbpf and libxdp, from the repository root:
+
+```
+(cd src && ./d.sh && ./cj.sh && ./cp.sh) && (cd misc/forward && ./c.sh) && (cd misc/iface && ./c.sh)
+cd src
+sudo env "PATH=$PATH" ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-rout18 other p4lang-xsk.ini discard 'p4lang-rout18[6-9]\.tst' retry 3 < <(sleep 86400)
+sudo env "PATH=$PATH" ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-polkapot other p4lang-xsk.ini retry 3 < <(sleep 86400)
+python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-polkapot*.tst
+cd .. && sudo env "PATH=$PATH" misc/pot/mtu/run.sh p4lang-xsk
+```
+
+The VM passes used `pass.sh` and `startup-check.sh`, kept here with the VM's paths. On the VM they were `~/pot-work/xsk/run.sh` and `smoke.sh`, and each pass was started with `sudo ~/pot-work/xsk/run.sh <n>`.
