@@ -95,7 +95,13 @@ The DPDK shell (`p4dpdk.bin`) runs the same way with `cfg/p4lang-dpdk.ini`. `p4v
 ../misc/pot/netns-tester.sh bash -c "java -Xmx1024m -jar rtr.jar test tester p4lang-polkapot other p4lang-dpdk.ini retry 1 < <(sleep 3000)"
 ```
 
-To measure the largest inner packet each path carries (#34), run `misc/pot/mtu/run.sh <p4lang5|p4lang-pcap|p4lang-dpdk>` from the repository root. It prints the result for each size. CI runs it for p4pcap and p4dpdk as a step that does not fail the job. Results: `../evidence/p4dpdk/`.
+The AF_XDP shell (`p4xsk.bin`) runs with `cfg/p4lang-xsk.ini`. `p4veth.sh xsk` opens the veth ends with AF_XDP sockets in native XDP mode, or generic with `P4VETH_XDP=skb`. Loading the XDP program needs `CAP_BPF` in the host's user namespace, so run the wrapper with sudo. It then makes only a network namespace, and afterwards gives the files it created as root in the repository back to you:
+
+```
+sudo env "PATH=$PATH" ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-polkapot other p4lang-xsk.ini retry 1 < <(sleep 3000)
+```
+
+To measure the largest inner packet each path carries (#34), run `misc/pot/mtu/run.sh <p4lang5|p4lang-pcap|p4lang-dpdk|p4lang-xsk>` from the repository root (with sudo for p4lang-xsk). It prints the result for each size. CI runs it for p4pcap, p4dpdk and p4xsk as a step that does not fail the job. Results: `../evidence/p4dpdk/`.
 
 Evidence is written to `binTmp/`:
 

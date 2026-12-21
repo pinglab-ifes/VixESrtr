@@ -1,0 +1,21 @@
+x0a: prog/xdp id 2987 name xdp_dispatcher
+x0a: xdp
+x1a: prog/xdp id 3005
+x1a: xdp
+controller got: platform p4emu/xsk
+controller got: capabilities packout punting copp acl nat vlan bundle bridge pppoe hairpin gre l2tp l3tp tmux route mpls vpls evpn eompls gretap pppoetap l2tptap l3tptap tmuxtap ipiptap ipsectap vxlan etherip eoip sr ... pot tokens:pot pot-v1 pot-verify pot-enforce pot-crc4ever-crc32c pot-crc4ever-crc32c-rb
+controller got: portname 0 x0a
+controller got: portname 1 x1a
+controller got: cpuport 1
+p4xsk: openssl version: OpenSSL 3.5.5 27 Jan 2026
+p4xsk: connecting 127.0.0.1 9557.
+p4xsk: cpu port is #1 of 2...
+p4xsk: opening interface x0a
+p4xsk: libbpf: elf: skipping unrecognized data section(8) .xdp_run_config
+p4xsk: libbpf: elf: skipping unrecognized data section(9) xdp_metadata
+p4xsk: libbpf: elf: skipping unrecognized data section(6) xdp_metadata
+p4xsk: libbpf: elf: skipping unrecognized data section(6) xdp_metadata
+p4xsk: libbpf: elf: skipping unrecognized data section(6) xdp_metadata
+p4xsk: libbpf: elf: skipping unrecognized data section(6) xdp_metadata
+p4xsk: libbpf: elf: skipping unrecognized data section(6) xdp_metadata
+p4xsk: opening interface x1a

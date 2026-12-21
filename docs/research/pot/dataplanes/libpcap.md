@@ -29,6 +29,7 @@ The shared engine implements CRC4EVER (`0x01` and `0x02`) for every shell linked
 | p4udp | validated: golden vectors (62, 2 MPLS headends skipped), `p4lang-polkapot01` (headend), `p4lang-polkapot02` (transit, egress, negatives) |
 | p4pcap (`p4emu.bin`) | validated: the same engine and golden vectors, `p4lang-rout180`..`185` and `p4lang-polkapot01`..`03` over veth pairs (`misc/pot/p4veth.sh`, `cfg/p4lang-pcap.ini`); evidence in `../evidence/p4pcap/` |
 | p4dpdk | validated: the same engine and golden vectors, `p4lang-rout180`..`185` and `p4lang-polkapot01`..`03` over DPDK's AF_PACKET driver on veth pairs (`cfg/p4lang-dpdk.ini`), with and without hugepages; the headend refuses to write before the mbuf headroom (`headMin`); evidence in `../evidence/p4dpdk/` |
+| p4xsk (AF_XDP) | validated: the same engine and golden vectors, `p4lang-rout180`..`185` and `p4lang-polkapot01`..`03` over AF_XDP sockets in native XDP mode on veth pairs (`cfg/p4lang-xsk.ini`), run as root; transmitted frames are bounded to one umem frame; the PoT headend sends frames up to 4 bytes over the link MTU (#34); evidence in `../evidence/p4xsk/`. This is not the eBPF dataplane, see `xdp.md` |
 | other shells | not announced |
 
 libpcap-specific: none in the I/O library (`p4pcap.c`).
