@@ -626,6 +626,102 @@ static __always_inline int potImplemented(__u32 alg) {
 
 
 
+// the receive side of proof of transit (0x88b5), the same order of checks as the java reference
+// and the c engine; a function of its own, so the verifier checks it once and not once per round
+// of the router's loop. returns 0 to drop, 1 to punt, 2 when verified at the egress (the caller
+// removes the 32 bytes of headers), or (neighbor << 2) | 3 to send the transit frame on; neighbor
+// ids are below 2^30 (neirange)
+__attribute__((noinline)) __u32 potReceive(struct xdp_md *ctx, __u32 ofs, __u32 port, __u32 vrf) {
+    __u8* bufE;
+    __u8* bufD;
+    __u32 bufP = ofs;
+    if (bufP > 256) return 0;
+    __u32 prt = port;
+    __u32 tmp;
+    __s32 ttl;
+    struct potport_res *potp = bpf_map_lookup_elem(&potports, &prt);
+    if (potp == NULL) return 1;
+    bufE = (__u8*)(__u64)ctx->data_end;
+    bufD = (__u8*)(__u64)ctx->data;
+    if (((__u64)bufD + (__u64)bufP + 28) > (__u64)bufE) {
+        __sync_fetch_and_add(&potp->malformed, 1);
+        return 0;
+    }
+    if ((bufD[bufP + 0] != 0) || (bufD[bufP + 20] != 0x10)) {
+        __sync_fetch_and_add(&potp->malformed, 1);
+        return 0;
+    }
+    __u32 potAlg = bufD[bufP + 21];
+    int potLen = potBodyLen(potAlg);
+    if (potLen < 0) {
+        __sync_fetch_and_add(&potp->unsupported, 1);
+        return 0;
+    }
+    tmp = get32msb(bufD, bufP + 24);
+    if ((bufD[bufP + 22] != potLen) || (tmp == 0) || (((__u64)bufD + (__u64)bufP + 28 + potLen) > (__u64)bufE)) {
+        __sync_fetch_and_add(&potp->malformed, 1);
+        return 0;
+    }
+    if ((potp->algs & (1ULL << (potAlg & 63))) == 0) {
+        __sync_fetch_and_add(&potp->unsupported, 1);
+        return 0;
+    }
+    // a port accepts only implemented algorithms (potport), all with a 4 byte body
+    if (!potImplemented(potAlg)) {
+        __sync_fetch_and_add(&potp->unsupported, 1);
+        return 0;
+    }
+    if (((__u64)bufD + (__u64)bufP + 32) > (__u64)bufE) return 0;
+    ttl = bufD[bufP + 1];
+    if ((ttl & 0xff) <= 1) {
+        __sync_fetch_and_add(&potp->ttl, 1);
+        return 0;
+    }
+    ttl--;
+    bufD[bufP + 1] = ttl;
+    struct polpol_res *potl = bpf_map_lookup_elem(&polpols, &prt);
+    if (potl == NULL) return 0;
+    potl->pack++;
+    potl->byte += bufE - bufD;
+    crc16calc(tmp, potl->tab, bufD, bufP + 4, 14);
+    tmp ^= get16msb(bufD, bufP + 18);
+    if (tmp == 0) {
+        struct potprof_key potk = {};
+        potk.vrf = vrf;
+        potk.profile = get32msb(bufD, bufP + 24);
+        struct potprof_res *potf = bpf_map_lookup_elem(&potprofs, &potk);
+        if (potf == NULL) {
+            __sync_fetch_and_add(&potp->unknown, 1);
+            return 0;
+        }
+        tmp = 1;
+        if (potAlg != potf->alg) __sync_fetch_and_add(&potf->algmis, 1);
+        else if (bufD[bufP + 23] != potf->epoch) __sync_fetch_and_add(&potf->stale, 1);
+        else if ((get32msb(bufD, bufP + 4) != get32msb(potf->rid, 0)) || (get32msb(bufD, bufP + 8) != get32msb(potf->rid, 4)) ||
+                 (get32msb(bufD, bufP + 12) != get32msb(potf->rid, 8)) || (get32msb(bufD, bufP + 16) != get32msb(potf->rid, 12))) __sync_fetch_and_add(&potf->route, 1);
+        else if (get32msb(bufD, bufP + 28) != get32msb(potf->verifier, 0)) __sync_fetch_and_add(&potf->fail, 1);
+        else {
+            __sync_fetch_and_add(&potf->pass, 1);
+            tmp = 0;
+        }
+        if ((tmp != 0) && (potf->enforce != 0)) return 0;
+        return 2;
+    }
+    __u32 potNew = get32msb(bufD, bufP + 28);
+    potNew = potHop(potNew, potl->poly, tmp);
+    put32msb(bufD, bufP + 28, potNew);
+    struct polidx_key polk = {};
+    polk.vrf = vrf;
+    polk.idx = tmp;
+    __u32 *nei = bpf_map_lookup_elem(&polidxs, &polk);
+    if (nei == NULL) return 0;
+    if (*nei >= (1U << 30)) return 0;
+    __sync_fetch_and_add(&potp->transit, 1);
+    return (*nei << 2) | 3;
+}
+
+
+
 SEC("p4xdp_router")
 __u32 xdp_router(struct xdp_md *ctx) {
 
@@ -684,7 +780,6 @@ __u32 xdp_router(struct xdp_md *ctx) {
             struct pppoe_key pppk;
             struct nsh_key nshk;
             struct polidx_key polk;
-            struct potprof_key potf;
             struct potprot_key pott;
             struct bridge_key brdk;
         } u = {};
@@ -1081,72 +1176,15 @@ nsh_rx:
             goto ethtyp_tx;
         case ETHERTYPE_POLKA_POT:
             if (vrfp == NULL) goto drop;
-            tmp = prt;
-            struct potport_res *potp = bpf_map_lookup_elem(&potports, &tmp);
-            if (potp == NULL) goto punt;
-            bufE = (__u8*)(__u64)ctx->data_end;
-            bufD = (__u8*)(__u64)ctx->data;
-            if (((__u64)bufD + (__u64)bufP + 28) > (__u64)bufE) {
-                __sync_fetch_and_add(&potp->malformed, 1);
+            tmp = potReceive(ctx, bufP, prt, vrfk);
+            switch (tmp & 3) {
+            case 0:
                 goto drop;
-            }
-            if ((bufD[bufP + 0] != 0) || (bufD[bufP + 20] != 0x10)) {
-                __sync_fetch_and_add(&potp->malformed, 1);
-                goto drop;
-            }
-            __u32 potAlg = bufD[bufP + 21];
-            int potLen = potBodyLen(potAlg);
-            if (potLen < 0) {
-                __sync_fetch_and_add(&potp->unsupported, 1);
-                goto drop;
-            }
-            tmp = get32msb(bufD, bufP + 24);
-            if ((bufD[bufP + 22] != potLen) || (tmp == 0) || (((__u64)bufD + (__u64)bufP + 28 + potLen) > (__u64)bufE)) {
-                __sync_fetch_and_add(&potp->malformed, 1);
-                goto drop;
-            }
-            if ((potp->algs & (1ULL << (potAlg & 63))) == 0) {
-                __sync_fetch_and_add(&potp->unsupported, 1);
-                goto drop;
-            }
-            // a port accepts only implemented algorithms (potport), all with a 4 byte body
-            if (!potImplemented(potAlg)) {
-                __sync_fetch_and_add(&potp->unsupported, 1);
-                goto drop;
-            }
-            revalidatePacket(bufP + 32);
-            ttl = bufD[bufP + 1];
-            if ((ttl & 0xff) <= 1) {
-                __sync_fetch_and_add(&potp->ttl, 1);
-                goto drop;
-            }
-            ttl--;
-            bufD[bufP + 1] = ttl;
-            struct polpol_res *potl = bpf_map_lookup_elem(&polpols, &prt);
-            if (potl == NULL) goto drop;
-            potl->pack++;
-            potl->byte += bufE - bufD;
-            crc16calc(tmp, potl->tab, bufD, bufP + 4, 14);
-            tmp ^= get16msb(bufD, bufP + 18);
-            if (tmp == 0) {
-                u.potf.vrf = vrfk;
-                u.potf.profile = get32msb(bufD, bufP + 24);
-                struct potprof_res *potf = bpf_map_lookup_elem(&potprofs, &u.potf);
-                if (potf == NULL) {
-                    __sync_fetch_and_add(&potp->unknown, 1);
-                    goto drop;
-                }
-                tmp = 1;
-                if (potAlg != potf->alg) __sync_fetch_and_add(&potf->algmis, 1);
-                else if (bufD[bufP + 23] != potf->epoch) __sync_fetch_and_add(&potf->stale, 1);
-                else if ((get32msb(bufD, bufP + 4) != get32msb(potf->rid, 0)) || (get32msb(bufD, bufP + 8) != get32msb(potf->rid, 4)) ||
-                         (get32msb(bufD, bufP + 12) != get32msb(potf->rid, 8)) || (get32msb(bufD, bufP + 16) != get32msb(potf->rid, 12))) __sync_fetch_and_add(&potf->route, 1);
-                else if (get32msb(bufD, bufP + 28) != get32msb(potf->verifier, 0)) __sync_fetch_and_add(&potf->fail, 1);
-                else {
-                    __sync_fetch_and_add(&potf->pass, 1);
-                    tmp = 0;
-                }
-                if ((tmp != 0) && (potf->enforce != 0)) goto drop;
+            case 1:
+                goto punt;
+            case 2:
+                // verified at the egress: on with the inner packet, as plain polka does
+                revalidatePacket(bufP + 32);
                 ethtyp = get16msb(bufD, bufP + 2);
                 bufP += 32;
                 bufP -= 2;
@@ -1155,18 +1193,12 @@ nsh_rx:
                 __builtin_memcpy(&bufD[bufP], &macaddr[0], sizeof(macaddr));
                 if (bpf_xdp_adjust_head(ctx, bufP) != 0) goto drop;
                 continue;
+            default:
+                revalidatePacket(bufP + 32);
+                neik = tmp >> 2;
+                ethtyp = ETHERTYPE_POLKA_POT;
+                goto ethtyp_tx;
             }
-            __u32 potNew = get32msb(bufD, bufP + 28);
-            potNew = potHop(potNew, potl->poly, tmp);
-            put32msb(bufD, bufP + 28, potNew);
-            u.polk.vrf = vrfk;
-            u.polk.idx = tmp;
-            res = bpf_map_lookup_elem(&polidxs, &u.polk);
-            if (res == NULL) goto drop;
-            __sync_fetch_and_add(&potp->transit, 1);
-            ethtyp = ETHERTYPE_POLKA_POT;
-            neik = *res;
-            goto ethtyp_tx;
         case ETHERTYPE_ROUTEDMAC:
             if (vrfp == NULL) goto drop;
             if (vrfp->cmd != 2) goto drop;
