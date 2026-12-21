@@ -89,6 +89,14 @@ The same tests run over the libpcap shell (`p4emu.bin`) with `cfg/p4lang-pcap.in
 python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-polkapot*.tst
 ```
 
+The DPDK shell (`p4dpdk.bin`) runs the same way with `cfg/p4lang-dpdk.ini`. `p4veth.sh dpdk` opens the veth ends with DPDK's AF_PACKET driver (`--no-pci --in-memory`), so no NIC is bound. It uses hugepages when at least 256 are free, otherwise `--no-huge`. It needs the DPDK runtime and its AF_PACKET driver (on Ubuntu, `dpdk-dev` and `librte-net-af-packet26`):
+
+```
+../misc/pot/netns-tester.sh bash -c "java -Xmx1024m -jar rtr.jar test tester p4lang-polkapot other p4lang-dpdk.ini retry 1 < <(sleep 3000)"
+```
+
+To measure the largest inner packet each path carries (#34), run `misc/pot/mtu/run.sh <p4lang5|p4lang-pcap|p4lang-dpdk>` from the repository root. It prints the result for each size. CI runs it for p4pcap and p4dpdk as a step that does not fail the job. Results: `../evidence/p4dpdk/`.
+
 Evidence is written to `binTmp/`:
 
 - `<test>.pot`: counters and expectations;

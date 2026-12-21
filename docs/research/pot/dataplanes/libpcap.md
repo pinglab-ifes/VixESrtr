@@ -28,7 +28,7 @@ The shared engine implements CRC4EVER (`0x01` and `0x02`) for every shell linked
 | --- | --- |
 | p4udp | validated: golden vectors (62, 2 MPLS headends skipped), `p4lang-polkapot01` (headend), `p4lang-polkapot02` (transit, egress, negatives) |
 | p4pcap (`p4emu.bin`) | validated: the same engine and golden vectors, `p4lang-rout180`..`185` and `p4lang-polkapot01`..`03` over veth pairs (`misc/pot/p4veth.sh`, `cfg/p4lang-pcap.ini`); evidence in `../evidence/p4pcap/` |
-| p4dpdk | not announced yet: needs its own run; the mbuf headroom (`RTE_PKTMBUF_HEADROOM`, 128 bytes by default) is smaller than the engine's 512-byte `preBuff`, to be checked for the 32 bytes a CRC4EVER headend adds (#34) |
+| p4dpdk | validated: the same engine and golden vectors, `p4lang-rout180`..`185` and `p4lang-polkapot01`..`03` over DPDK's AF_PACKET driver on veth pairs (`cfg/p4lang-dpdk.ini`), with and without hugepages; the headend refuses to write before the mbuf headroom (`headMin`); evidence in `../evidence/p4dpdk/` |
 | other shells | not announced |
 
 libpcap-specific: none in the I/O library (`p4pcap.c`).
