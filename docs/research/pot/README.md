@@ -19,7 +19,8 @@ Targets: native Java (reference and functional forwarding), libpcap and DPDK (sh
 | D11 (BMv2), D12 (governance) | decided 2026-12-19: BMv2 PolKA fixed (#25), governance applied (#3) |
 | D7 to D10, D13 | open, see [implementation-plan.md](implementation-plan.md) |
 | Baseline build and self-tests | in CI: `mpls-polka*` 21/21, `p4lang-rout180`..`185` over p4emu 6/6, native build; full M0 baseline still open (#2) |
-| Code | CRC4EVER in Java (slice 4 of #12), golden vectors (#13), Common Message API (ADR-0006); shared p4emu engine with CRC4EVER, validated and announced for p4udp only (#14, see [dataplanes/libpcap.md](dataplanes/libpcap.md)); BMv2 PolKA merged in #25 |
+| Code | CRC4EVER in Java (#12), golden vectors (#13), Common Message API (ADR-0006); CRC4EVER validated and announced on p4udp, p4pcap (#14), p4dpdk (#15), p4xsk (AF_XDP) and p4xdp (native eBPF) (#16); Tofino open (#17); see the status of 2026-12-21 in [implementation-plan.md](implementation-plan.md) and the table in [control-plane.md](control-plane.md); BMv2 PolKA merged in #25 |
+| Next | TC-HET heterogeneous interoperability test, proposed in [tc-het-proposal.md](tc-het-proposal.md); MTU design for #34; ADR-0007 pending |
 
 Labels used in these documents: **Verified** (checked in source at commit 51a6284f56 or measured), **Paper**, **Reference code** (public nerds-ufes repositories), **Proposed** (needs approval), **Assumption** / **Open**.
 
@@ -35,7 +36,9 @@ Labels used in these documents: **Verified** (checked in source at commit 51a628
 | [security-model.md](security-model.md) | assumptions, properties per profile, threats, fail-closed rules |
 | [testing-strategy.md](testing-strategy.md) | golden vectors, conformance, test cases, testbeds |
 | [benchmark-plan.md](benchmark-plan.md) | metrics, methodology, reproducibility manifest |
-| [implementation-plan.md](implementation-plan.md) | baseline, milestones M0 to M8, risks, governance proposal, decisions |
+| [implementation-plan.md](implementation-plan.md) | baseline, milestones M0 to M8, status, risks, governance proposal, decisions |
+| [tc-het-proposal.md](tc-het-proposal.md) | proposed heterogeneous interoperability test across Java, p4pcap, p4dpdk, p4xsk and p4xdp |
+| [evidence/](evidence/) | validation evidence per backend: runs, counters, captures, reproduce steps |
 | [dataplanes/](dataplanes/) | per-backend modification maps: java, libpcap, dpdk, xdp, tofino, bmv2 |
 
 Architecture decisions: [docs/adr/](../../adr/), ADR-0001 to ADR-0005.

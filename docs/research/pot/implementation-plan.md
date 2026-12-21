@@ -44,6 +44,40 @@ Pre-existing Java findings while building the vectors, not fixed yet:
 - `ifcPolka.encodeRouteIdUni` throws when a routeID needs more than 16 bytes (8 or more hops with degree-16 node polynomials); `clntPolka` then keeps the tunnel down.
 - `ifcPolka.decodeRouteIdPoly` builds the routeID as a signed `BigInteger`, so routeIDs with the top bit set decode wrongly; it is used only by `show polka routeid` and the `tunnel checksum` self-check.
 
+## Status update (2026-12-21): M3, CRC4EVER on the dataplanes
+
+CRC4EVER now runs and is announced on six implementations. Each was validated alone, in CI and in two passes on the test VM, with its evidence in `evidence/`. Legacy PolKA passes on all of them: `p4lang-rout180`..`185` on the shared-engine backends; `180`/`181` on p4xdp, which has no mPolKA.
+
+| Dataplane | How | Validated in | Issue | Evidence |
+| --- | --- | --- | --- | --- |
+| Java | reference implementation | #33, #35, #36 | #12, #13 | Java self-tests `mpls-polkapot*`, golden vectors |
+| p4udp | shared C engine, UDP links | #45 | #14 | `evidence/engine-crc4ever/` |
+| p4pcap | shared C engine, libpcap | #46 | #14 | `evidence/p4pcap/` |
+| p4dpdk | shared C engine, DPDK (AF_PACKET PMD; no NIC) | #47 | #15 | `evidence/p4dpdk/` |
+| p4xsk | shared C engine, AF_XDP sockets | #49 | #16 | `evidence/p4xsk/` |
+| p4xdp | native eBPF program, its own port of CRC4EVER | #50 | #16 | `evidence/p4xdp/` |
+| Tofino | PolKA and M-PolKA in `master` (#48); no proof of transit yet | — | #17 | — |
+| BMv2 | PolKA only (#25), no PoT | — | — | — |
+
+Found and fixed on the way:
+- **Fail closed:** a rejected potroute fell back to a covering route; it is now punted (#45).
+- **DPDK headroom:** the mbuf headroom gap is closed by a guard (#47).
+- **AF_XDP frame bound:** p4xsk had an unbounded copy into an AF_XDP frame (#49).
+- **eBPF verifier:** p4xdp needed three changes to pass it. Its budget is monitored in CI (#50).
+
+Against the M3 acceptance criteria:
+- **Each backend reproduces the vectors:** done for p4udp, p4pcap, p4dpdk and p4xsk (`p4potvec`, the shared engine) and for p4xdp (`p4xdpvec`, the eBPF program itself). Tofino is open (#17).
+- **TC-CAP-gate:** done. Only validated backends announce the tokens (`control-plane.md`); `p4xdp_krno` refuses PoT, and a refused route is punted.
+- **`p4lang-rout19x` on p4lang2/4/5:** replaced. p4lang2 and p4lang4 boot VM images, which the testbed cannot run (no KVM). The `p4lang-polkapot0x` tests run instead on the veth profiles `p4lang-pcap`, `-dpdk`, `-xsk` and `-xdp` and on `p4lang5`, in CI and on the VM. *To be confirmed by the maintainers.*
+- **TC-HET:** not done. Proposed in [tc-het-proposal.md](tc-het-proposal.md), for review.
+- **DPDK multicore and benchmark (#15):** not done. Only the functional validation and the headroom part of #15 are done.
+
+Still open from M3 work:
+- **MTU, #34:** the behaviour above the tunnel MTU differs by I/O layer (silent drop with AF_PACKET; 4 bytes over the MTU with AF_XDP and XDP). The design decision is pending.
+- **Performance:** none of the backends is measured yet (M8). The p4xdp verifier count is a load-time cost, not a packet cost (`evidence/p4xdp/README.md`).
+- **ADR-0007 (remote egress confirmation):** still pending, as decided.
+- **Tofino:** the PolKA work merged in `master` (#48) is not yet in `integration/pot`; it reaches it with the next `master` sync.
+
 ## Milestones, acceptance criteria and risks
 
 Work proceeds foundation-first: contracts and wire format (M1) before any backend, Java reference (M2) before C, P4 or eBPF, and CRC4EVER everywhere (M3) before the harder algorithms. No dates are proposed; staffing and hardware access decide them.
