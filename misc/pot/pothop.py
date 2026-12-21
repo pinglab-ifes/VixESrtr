@@ -127,7 +127,7 @@ def check(tdir, meta, csv):
     for li, f in enumerate(meta["legacy"]):
         legacy[potref.route_id(f["path"])] = (li, f)
     injected = {bytes.fromhex(i["frame"]): i for i in meta["inject"]}
-    measured = [(norm(m["src"]), norm(m["dst"]), set(m["region"])) for m in meta["measured"]]
+    measured = [(norm(m["src"]), norm(m["dst"]), set(m["region"]), m.get("expect", "protected")) for m in meta["measured"]]
     hops = {}       # (kind, flow, pid, sender, receiver, ttl, rid, body, expected) -> [count, captures]
     seen = {}       # (kind, flow, pid, sender, receiver) -> time of the last frame
     trace = {}      # (rid, pid, inner) -> {hop index: set(ttl)}
@@ -262,14 +262,23 @@ def check(tdir, meta, csv):
             if not (by[b] & want):
                 bad.append("%s profile %d: ttl %s at hop %d but %s at hop %d" % (kind, pid, sorted(by[a]), a, sorted(by[b]), b))
     # the measured traffic never crosses the protected region as plain ip
+    # a flow planned with expect bypass (ADR-0008 phase 1) must cross unprotected: it reproduces
+    # the gap; any other must not
     unprot = 0
+    bypass = {}
     for (t, fn, snd, rcv, (sa, da)) in plain:
         if t < t0:
             continue
-        for (ms, md, region) in measured:
+        for (ms, md, region, want) in measured:
             if (sa, da) == (ms, md) and snd in region and rcv in region:
+                if want == "bypass":
+                    bypass[(ms, md)] = bypass.get((ms, md), 0) + 1
+                    continue
                 unprot += 1
                 bad.append("%s: measured traffic %s > %s crossed %d>%d as plain ip or mpls" % (fn, sa, da, snd, rcv))
+    for (ms, md, region, want) in measured:
+        if want == "bypass" and not bypass.get((ms, md)):
+            bad.append("expected bypass not reproduced: %s > %s never crossed the region unprotected" % (ms, md))
     punts = outs = 0
     for (t, fn, k, d, raw) in cpu:
         if t < t0:
@@ -306,6 +315,8 @@ def check(tdir, meta, csv):
                                                               "ok" if (got == exp or kind != "pot") else "MISMATCH", n, " ".join(sorted(caps))))
     print("packets traced over two hops or more: %d; plain ip frames (mpls included) after the marker: %d checked, %d unprotected" %
           (traced, sum(1 for p in plain if p[0] >= t0), unprot))
+    for (k, n) in sorted(bypass.items()):
+        print("expected bypass reproduced: %s > %s crossed the protected region unprotected in %d frames" % (k[0], k[1], n))
     print("cpu ports after the marker: %d polka or pot frames punted, %d sent by a controller, all injected: %s" %
           (punts, sum(1 for c in cpu if c[0] >= t0 and c[3] == "rx"), "yes" if outs == sum(1 for c in cpu if c[0] >= t0 and c[3] == "rx") else "no"))
     for b in bad:

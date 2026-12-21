@@ -45,10 +45,14 @@ def net(a, b):
     return "%d%d" % (a, b)
 
 
-def router(k, pot=True, algs="crc4ever-crc32c", metric=None, extra="", idx=None, maxi=10):
+def router(k, pot=True, algs="crc4ever-crc32c", metric=None, extra="", idx=None, maxi=10, srbase=None, adj=None, loops=""):
     """one router: loopbacks, lsrp4/6 with segment routing, polka on every link;
-    idx is the polka node index (default: the router number), maxi the polka domain size"""
+    idx is the polka node index (default: the router number), maxi the polka domain size;
+    srbase (ipv4 base, ipv6 base) fixes the segment routing labels (base + index), adj gives
+    the adjacency sid index of the link to a peer, loops are more loopbacks (text) and their
+    names are advertised too"""
     metric = metric or {}
+    adj = adj or {}
     idx = k if idx is None else idx
     mac = ("%d" % k) * 4
     s = "addrouter r%d\n" % k
@@ -58,10 +62,16 @@ def router(k, pot=True, algs="crc4ever-crc32c", metric=None, extra="", idx=None,
     s += "vrf def v1\n rd 1:1\n exit\n"
     # advertise loopbacks and links only: a tunnel address must be reachable through its tunnel alone
     adv = " justadvert lo0\n" + "".join(" justadvert eth%d\n" % n for (n, l, p, f) in ifaces(k))
+    for ln in loops.splitlines():
+        if ln.startswith("int lo") and "noadvert" not in ln:
+            adv += " justadvert %s\n" % ln.split()[1]
+    loops = loops.replace(" noadvert", "")
     # lo0 first: justadvert needs the interface to exist
     s += "int lo0\n vrf for v1\n ipv4 addr 2.2.2.%d 255.255.255.255\n ipv6 addr 4321::%d ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff\n exit\n" % (k, k)
-    s += "router lsrp4 1\n vrf v1\n router 4.4.4.%d\n segrout %d %d\n%s exit\n" % (k, maxi, idx, adv)
-    s += "router lsrp6 1\n vrf v1\n router 6.6.6.%d\n segrout %d %d\n%s exit\n" % (k, maxi, idx, adv)
+    s += loops
+    b4, b6 = ("", "") if srbase is None else (" base %d" % srbase[0], " base %d" % srbase[1])
+    s += "router lsrp4 1\n vrf v1\n router 4.4.4.%d\n segrout %d %d%s\n%s exit\n" % (k, maxi, idx, b4, adv)
+    s += "router lsrp6 1\n vrf v1\n router 6.6.6.%d\n segrout %d %d%s\n%s exit\n" % (k, maxi, idx, b6, adv)
     for (n, l, p, f) in ifaces(k):
         s += "int eth%d\n vrf for v1\n" % n
         s += " ipv4 addr 1.1.%s.%d 255.255.255.0\n" % (net(k, p), k)
@@ -72,6 +82,8 @@ def router(k, pot=True, algs="crc4ever-crc32c", metric=None, extra="", idx=None,
         s += " router lsrp4 1 ena\n router lsrp6 1 ena\n"
         if p in metric:
             s += " router lsrp4 1 metric %d\n router lsrp6 1 metric %d\n" % (metric[p], metric[p])
+        if p in adj:
+            s += " router lsrp4 1 segrout %d\n router lsrp6 1 segrout %d\n" % (adj[p], adj[p])
         s += " exit\n"
     s += extra
     s += "!\n\n"
@@ -180,9 +192,12 @@ class Test:
         self.cmds.append("%s pcap eth%d ../binTmp/%s-%s-eth%d.pcap" % (r, ifn, self.name, r, ifn))
         self.cmds.append("%s sync" % r)
 
-    def show(self, r):
-        self.outputs.append(r)
-        self.cmds.append("%s output show polka pot counters" % r)
+    def show(self, r, alias=None):
+        """the counters of r, filed under alias (r@<moment>) for a snapshot taken earlier"""
+        self.outputs.append(alias or r)
+        # the tester ends an output at a marker named after the command, so a snapshot uses a
+        # different text for the same table, or the next output of r would end at its marker
+        self.cmds.append("%s output show polka pot counters%s" % (r, " | include ." if alias else ""))
 
     def expect(self, s):
         self.expects.append("pot-expect " + s)
@@ -602,10 +617,107 @@ def t10():
     return t
 
 
+SRB4, SRB6 = 16000, 17000
+
+
+def mpls_frame(dst_mac, src_mac, labels, inner):
+    """ethernet, an mpls label stack (ttl 64, bottom of stack on the last), then the packet"""
+    s = bytes.fromhex(dst_mac) + bytes.fromhex(src_mac) + bytes.fromhex("8847")
+    for i, lab in enumerate(labels):
+        word = (lab << 12) | ((1 if i == len(labels) - 1 else 0) << 8) | 64
+        s += word.to_bytes(4, "big")
+    return s + inner
+
+
+def icmp_to(src, dst):
+    """an ipv4 icmp echo request with valid checksums"""
+    icmp = bytes([8, 0, 0, 0, 0x11, 0x11, 0, 1]) + b"adr-0008 phase 1"
+    icmp = icmp[:2] + csum(icmp).to_bytes(2, "big") + icmp[4:]
+    ip = bytes([0x45, 0]) + (20 + len(icmp)).to_bytes(2, "big") + bytes([0x11, 0x11, 0, 0, 64, 1, 0, 0])
+    ip += bytes(int(x) for x in src.split(".")) + bytes(int(x) for x in dst.split("."))
+    ip = ip[:10] + csum(ip).to_bytes(2, "big") + ip[12:]
+    return ip + icmp
+
+
+def t11():
+    global LINKS
+    t = Test("mpls-polkapot11", "polka proof of transit: labelled traffic past a java pot headend (ADR-0008 reproducer)", [
+        "ADR-0008 phase 1, a reproducer: no forwarding change, the bypass is asserted as it is today",
+        "r1 - r2 - r3 - r4; r2 is a java pot headend: tun1 to r4 through r3, profile corr, both",
+        "families inside; r2 routes 9.9.9.4, 9999::4 and 8.8.8.4 (loopbacks of r4) into tun1",
+        "segment routing labels are fixed: ipv4 base %d, ipv6 base %d, plus the node index;" % (SRB4, SRB6),
+        "the r2-r3 link has adjacency sid index 7",
+        "9.9.9.4 and 9999::4 are advertised by the igp: r1 reaches them with r4's node sid, and r2",
+        "switches that label without the ip lookup that leads into tun1 (labelled bypass)",
+        "8.8.8.4 is not advertised: r1 has a static route to r2, so r2 routes it by ip into tun1",
+        "measured, in this order, counters cleared first:",
+        " 1 r1 pings 9.9.9.4 and 9999::4: delivered, r4 verifies nothing, r3 counts no pot transit",
+        " 2 r1 injects towards r2 two icmp echoes to 9.9.9.4 with a label stack:",
+        "   [node sid r3, node sid r4] and [adjacency sid r2-r3, node sid r4]: nothing verified",
+        "   either (their delivery is not asserted; the capture of r3 eth1 shows them crossing)",
+        " 3 control: r1 pings 8.8.8.4: pot, r4 passes, r3 counts transit",
+        "snapshot r4@labelled and r3@labelled after step 2, final counters after step 3",
+        "when ADR-0008 phase 2 steers the labels, steps 1 and 2 invert: r4 must verify them",
+        "the captures are checked by misc/pot/mplscheck.py, one line per expectation:"] + [
+        "mplscheck ../binTmp/mpls-polkapot11-%s %s" % c for c in (
+            ("r3-eth1.pcap", "labels=%d dst=9.9.9.4 min=5" % (SRB4 + 4)),
+            ("r3-eth1.pcap", "labels=%d dst=9999::4 min=5" % (SRB6 + 4)),
+            ("r3-eth1.pcap", "labels=%d,%d dst=9.9.9.4 icmp=echo:0x1111 min=1 max=1" % (SRB4 + 3, SRB4 + 4)),
+            ("r3-eth1.pcap", "labels=%d dst=9.9.9.4 icmp=echo:0x1111 min=1 max=1" % (SRB4 + 4)),
+            ("r3-eth1.pcap", "type=88b5 min=5"),
+            ("r4-eth1.pcap", "labels=%d dst=9.9.9.4 icmp=echo:0x1111 min=2 max=2" % (SRB4 + 4)),
+            ("r4-eth1.pcap", "src=9.9.9.4 dst=2.2.2.1 icmp=reply:0x1111 min=2 max=2"),
+            ("r4-eth1.pcap", "type=88b5 min=5"))])
+    old = LINKS
+    LINKS = [(1, 2, 1), (2, 3, 2), (3, 4, 3)]
+    p2 = profile("corr", 101)
+    p4 = profile("corr", 101, "2.2.2.3 2.2.2.4")
+    a = tunnel(1, "2.2.2.4", "2.2.2.3", "corr", "3.3.1.1", "3301::1")
+    b = tunnel(1, "2.2.2.2", "2.2.2.3", None, "3.3.1.2", "3301::2")
+    r2routes = ("ipv4 route v1 9.9.9.4 255.255.255.255 3.3.1.2\nipv4 route v1 8.8.8.4 255.255.255.255 3.3.1.2\n"
+                "ipv6 route v1 9999::4 ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff 3301::2\n")
+    r4loops = ("int lo1\n vrf for v1\n ipv4 addr 9.9.9.4 255.255.255.255\n ipv6 addr 9999::4 ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff\n exit\n"
+               "int lo2 noadvert\n vrf for v1\n ipv4 addr 8.8.8.4 255.255.255.255\n exit\n")
+    sb = (SRB4, SRB6)
+    t.routers = router(1, srbase=sb, extra="ipv4 route v1 8.8.8.4 255.255.255.255 1.1.12.2\n")
+    t.routers += router(2, srbase=sb, adj={3: 7}, extra=p2 + a + r2routes)
+    t.routers += router(3, srbase=sb) + router(4, srbase=sb, loops=r4loops, extra=p4 + b)
+    t.converge((1, 2, 3, 4), v6=True)
+    LINKS = old
+    t.cmd("r1 tping 100 30 9.9.9.4 vrf v1 sou lo0")
+    t.cmd("r1 tping 100 30 9999::4 vrf v1 sou lo0")
+    t.cmd("r2 tping 100 30 3.3.1.2 vrf v1")
+    t.cmd("r2 tping 100 30 3301::2 vrf v1")
+    t.cmd("r1 tping 100 30 8.8.8.4 vrf v1 sou lo0")
+    t.clear(("r2", "r3", "r4"))
+    t.pcap("r3", 1)
+    t.pcap("r4", 1)
+    t.cmd("r1 tping 100 10 9.9.9.4 vrf v1 sou lo0")
+    t.cmd("r1 tping 100 10 9999::4 vrf v1 sou lo0")
+    inner = icmp_to("2.2.2.1", "9.9.9.4")
+    for labels in ((SRB4 + 3, SRB4 + 4), (SRB4 + 7, SRB4 + 4)):
+        fr = mpls_frame("000000002222", "000000001111", labels, inner)
+        t.cmd("r1 send packet inject ethernet1 " + " ".join("%02x" % x for x in fr))
+        t.cmd("r1 sync")
+    t.cmd("sleep 2000")
+    t.show("r3", "r3@labelled")
+    t.show("r4", "r4@labelled")
+    t.cmd("r1 tping 100 10 8.8.8.4 vrf v1 sou lo0")
+    t.blank()
+    t.show("r3")
+    t.show("r4")
+    t.expect("r4@labelled corr pass=0 " + zero_prof())
+    t.expect("r3@labelled ethernet1 transit=0 " + " ".join(ZERO_IFC))
+    t.expect("r3@labelled ethernet2 transit=0 " + " ".join(ZERO_IFC))
+    t.expect("r4 corr pass>0 " + zero_prof())
+    t.expect("r3 ethernet1 transit>0 " + " ".join(ZERO_IFC))
+    return t
+
+
 def main():
     out = sys.argv[1]
     tests = [t01(), t_route("mpls-polkapot02", "enforce"), t_route("mpls-polkapot03", "monitor"), t04(), t05(),
-             t_policy("mpls-polkapot06", "enforce"), t_policy("mpls-polkapot07", "monitor"), t08(), t09(), t10()]
+             t_policy("mpls-polkapot06", "enforce"), t_policy("mpls-polkapot07", "monitor"), t08(), t09(), t10(), t11()]
     for t in tests:
         with open(os.path.join(out, t.name + ".tst"), "w") as f:
             f.write(t.text())
