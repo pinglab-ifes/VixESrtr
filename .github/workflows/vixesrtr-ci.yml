@@ -539,6 +539,90 @@ jobs:
         if-no-files-found: ignore
         retention-days: 30
 
+  selftest-p4xdp:
+    name: PolKA dataplane self-tests (p4xdp)
+    needs: [ changes ]
+    if: needs.changes.outputs.java == 'true' || needs.changes.outputs.native == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v6
+
+    - name: Setup java
+      uses: actions/setup-java@v5
+      with:
+        distribution: 'temurin'
+        java-version: '25'
+
+    - name: Install native dependencies
+      run: |
+        sudo apt-get -y update
+        sudo apt-get -y install clang llvm libpcap-dev libssl-dev iproute2 libbpf-dev libxdp-dev
+
+    - name: Build router, p4xdp and pcapInt
+      run: |
+        cd src
+        ./d.sh
+        ./cj.sh
+        ./cp.sh
+        cd ../misc/forward
+        ./c.sh
+        cd ../iface
+        ./c.sh || true
+        test -s ../../binTmp/p4xdp_kern.bin
+        test -s ../../binTmp/p4xdp_user.bin
+        test -s ../../binTmp/p4xdpvec.bin
+        test -s ../../binTmp/pcapInt.bin
+
+    - name: Check the namespace
+      run: |
+        # loading the ebpf program needs root: the tests run as root in a network namespace
+        # (misc/pot/netns-tester.sh), so the runner's own network is not touched
+        sudo misc/pot/netns-tester.sh ip -br link
+
+    - name: Run the golden vectors through the verified ebpf program
+      run: |
+        # BPF_PROG_TEST_RUN on binTmp/p4xdp_kern.bin, configured with the controller's messages;
+        # p4xdp_krno.bin (older kernels) must refuse proof of transit
+        uname -r
+        sudo binTmp/p4xdpvec.bin misc/forward/pot_vectors_crc4ever.txt binTmp/p4xdp_kern.bin binTmp/p4xdp_krno.bin | tee src/p4xdpvec.txt
+        grep -q '^pot conformance (ebpf): [0-9]* vectors, 0 failed' src/p4xdpvec.txt
+        grep -q '^pot fallback: ok' src/p4xdpvec.txt
+
+    - name: Run p4lang PolKA self-tests over p4xdp (ebpf on veth)
+      working-directory: src
+      run: |
+        # p4xdp_kern.bin on veth pairs in native xdp mode (misc/pot/p4veth.sh xdp); the mpolka tests are skipped, p4xdp has no mpolka
+        sudo env "PATH=$PATH" ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-rout18 other p4lang-xdp.ini discard 'p4lang-rout18[6-9]\.tst' retry 3 < <(sleep 86400) 2>&1 | tee tester-xdp.log
+        ../.github/scripts/tester-result.sh tester-xdp.log
+
+    - name: Run proof of transit tests over p4xdp (ebpf on veth)
+      working-directory: src
+      run: |
+        sudo env "PATH=$PATH" ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-polkapot other p4lang-xdp.ini retry 3 < <(sleep 86400) 2>&1 | tee tester-xdp-pot.log
+        ../.github/scripts/tester-result.sh tester-xdp-pot.log
+        python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-polkapot*.tst
+
+    - name: Measure the MTU limits through the dataplane (issue #34, not a gate)
+      run: |
+        sudo env "PATH=$PATH" misc/pot/mtu/run.sh p4lang-xdp | tee src/mtu-p4xdp.txt
+        { echo '### MTU limits over p4xdp (issue #34)'; echo '```'; cat src/mtu-p4xdp.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Keep p4xdp proof of transit evidence
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: pot-p4xdp-evidence
+        path: |
+          binTmp/p4lang-polkapot*.pot
+          binTmp/p4lang-polkapot*.pcap
+          src/tester-xdp*.log
+          src/mtu-p4xdp.txt
+          src/p4xdpvec.txt
+        if-no-files-found: ignore
+        retention-days: 30
+
   bmv2-compile:
     name: BMv2 P4 compile
     needs: [ changes ]

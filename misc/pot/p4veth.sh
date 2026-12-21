@@ -9,17 +9,21 @@
 #   xsk:  binTmp/p4xsk.bin, the shared engine with af_xdp sockets on the veths, in native
 #         (driver) xdp mode, or generic with P4VETH_XDP=skb; it loads an xdp program, so it
 #         needs real root: run the tester with sudo (see netns-tester.sh)
+#   xdp:  binTmp/p4xdp_user.bin, the ebpf dataplane (p4xdp_kern.bin) on the veths, in native
+#         xdp mode, or generic with P4VETH_XDP=skb; in native mode a frame redirected into a
+#         veth is received only if its peer has an xdp program, so the tester side gets
+#         p4xdp_pass.bin; needs real root, as xsk does
 #
 # usage, the shell, then the arguments of p4udp.bin (see cfg/p4lang-pcap.ini, p4lang-dpdk.ini):
-#   p4veth.sh <pcap|dpdk|xsk> <addr> <port> <cpuport> <laddr> <raddr> <lport0> <rport0> [<lportN> <rportN>]...
+#   p4veth.sh <pcap|dpdk|xsk|xdp> <addr> <port> <cpuport> <laddr> <raddr> <lport0> <rport0> [<lportN> <rportN>]...
 #
-# it needs CAP_NET_ADMIN and CAP_NET_RAW (xsk: root): run the whole tester in a network
+# it needs CAP_NET_ADMIN and CAP_NET_RAW (xsk and xdp: root): run the whole tester in a network
 # namespace (misc/pot/netns-tester.sh), so the veths live and die with the namespace and
 # the host is not touched
 
 set -e
 dir=$(dirname "$0")/../../binTmp
-[ $# -ge 10 ] || { echo "usage: $0 <pcap|dpdk|xsk> <addr> <port> <cpuport> <laddr> <raddr> <lport0> <rport0> <lport1> <rport1>..."; exit 1; }
+[ $# -ge 10 ] || { echo "usage: $0 <pcap|dpdk|xsk|xdp> <addr> <port> <cpuport> <laddr> <raddr> <lport0> <rport0> <lport1> <rport1>..."; exit 1; }
 shell=$1
 shift
 addr=$1
@@ -83,6 +87,13 @@ dpdk)
   ;;
 xsk)
   "$dir/p4xsk.bin" "$addr" "$port" "$cpu" "${P4VETH_XDP:-drv}" $ports <&0 &
+  ;;
+xdp)
+  mode=${P4VETH_XDP:-drv}
+  if [ "$mode" = drv ]; then
+    for l in $links; do ip link set dev "$l" xdpdrv obj "$dir/p4xdp_pass.bin" sec p4xdp_pass; done
+  fi
+  "$dir/p4xdp_user.bin" "$addr" "$port" "$cpu" "$mode" $ports <&0 &
   ;;
 *)
   echo "unknown shell $shell"

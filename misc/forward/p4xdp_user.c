@@ -75,10 +75,11 @@ void doSockLoop() {
 
 
 void doStatLoop() {
-    FILE *commands = fdopen(commandSock, "w");
-    if (commands == NULL) err("failed to open file");
+    FILE *commands = commandTx;
     fprintf(commands, "platform p4xdp\r\n");
-    fprintf(commands, "capabilities punting route mpls bundle vlan pppoe eompls bridge vpls evpn hairpin sgt loconn pmtud vrfysrc gre l2tp l3tp gtp nsh polka gretap pppoetap l2tptap l3tptap pckoudp vxlan sreth pwhe pppwhe srv6\r\n");
+    // proof of transit only from the program that has its maps (ADR-0006 section 3)
+    fprintf(commands, "capabilities punting route mpls bundle vlan pppoe eompls bridge vpls evpn hairpin sgt loconn pmtud vrfysrc gre l2tp l3tp gtp nsh polka gretap pppoetap l2tptap l3tptap pckoudp vxlan sreth pwhe pppwhe srv6%s\r\n",
+            potEnabled ? " pot pot-v1 pot-verify pot-enforce pot-crc4ever-crc32c pot-crc4ever-crc32c-rb" : "");
     for (int i = 0; i < dataPorts; i++) fprintf(commands, "portname %i %s\r\n", i, ifaceName[i]);
     fprintf(commands, "cpuport %i\r\n", cpuPort);
     fprintf(commands, "dynrange 32768 1073741823\r\n");
@@ -230,6 +231,11 @@ int main(int argc, char **argv) {
     if (polidx_fd < 0) err("error finding table");
     nsh_fd = bpf_object__find_map_fd_by_name(bpf_obj, "nshs");
     if (nsh_fd < 0) err("error finding table");
+    potport_fd = bpf_object__find_map_fd_by_name(bpf_obj, "potports");
+    potprof_fd = bpf_object__find_map_fd_by_name(bpf_obj, "potprofs");
+    potprot_fd = bpf_object__find_map_fd_by_name(bpf_obj, "potprots");
+    potEnabled = (potport_fd >= 0) && (potprof_fd >= 0) && (potprot_fd >= 0);
+    printf("proof of transit %s\n", potEnabled ? "enabled" : "not in this program");
 
     for (int i = 0; i < dataPorts; i++) {
         printf("attaching iface %i, prog %i, flag %i...\n", ifaceId[i], prog_fd, bpf_flag);
@@ -254,6 +260,8 @@ int main(int argc, char **argv) {
         if (bpf_map_update_elem(rx_ports_fd, &o, &ntry, BPF_ANY) != 0) err("error setting rxport");
     }
 
+    commandTx = fdopen(commandSock, "w");
+    if (commandTx == NULL) err("failed to open file");
     setgid(1);
     setuid(1);
     pthread_t threadSock;
