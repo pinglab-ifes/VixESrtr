@@ -581,6 +581,43 @@ jobs:
         # (misc/pot/netns-tester.sh), so the runner's own network is not touched
         sudo misc/pot/netns-tester.sh ip -br link
 
+    - name: Verifier statistics (temporary diagnostic)
+      continue-on-error: true
+      run: |
+        cd misc/forward
+        mkdir -p /tmp/vd
+        git show origin/integration/pot:misc/forward/p4xdp_kern.c > /tmp/vd/base.c
+        cp p4xdp_kern.c /tmp/vd/full.c
+        sed 's/tmp = potReceive(ctx, bufP, prt, vrfk);/goto punt;/' p4xdp_kern.c > /tmp/vd/norx.c
+        sed '/^    case 11: /,/^    case 7: /{/^    case 7: /!d;}' p4xdp_kern.c > /tmp/vd/nohead.c
+        grep -c 'case 11:' /tmp/vd/nohead.c || true
+        for v in base full norx nohead; do clang -O3 -target bpf -Wall -c -g -I . -I /usr/include/x86_64-linux-gnu -o /tmp/vd/$v.o /tmp/vd/$v.c; done
+        cat > /tmp/vd/ld.c <<'EOF2'
+        #include <stdio.h>
+        #include <string.h>
+        #include <bpf/libbpf.h>
+        static char buf[1 << 24];
+        int main(int c, char **v) {
+            for (int i = 1; i < c; i++) {
+                struct bpf_object *o = bpf_object__open_file(v[i], NULL);
+                struct bpf_program *p;
+                bpf_object__for_each_program(p, o) {
+                    bpf_program__set_type(p, BPF_PROG_TYPE_XDP);
+                    bpf_program__set_log_level(p, 4);
+                    bpf_program__set_log_buf(p, buf, sizeof(buf));
+                }
+                buf[0] = 0;
+                int r = bpf_object__load(o);
+                char *s = strstr(buf, "processed");
+                printf("%s: %s; %.*s\n", v[i], r ? "refused" : "loaded", s ? (int)strcspn(s, "\n") : 0, s ? s : "");
+                bpf_object__close(o);
+            }
+            return 0;
+        }
+        EOF2
+        clang -O2 -o /tmp/vd/ld /tmp/vd/ld.c -lbpf
+        sudo /tmp/vd/ld /tmp/vd/base.o /tmp/vd/norx.o /tmp/vd/nohead.o /tmp/vd/full.o 2>&1 | grep -v "^libbpf" | tee -a "$GITHUB_STEP_SUMMARY"
+
     - name: Run the golden vectors through the verified ebpf program
       run: |
         # BPF_PROG_TEST_RUN on binTmp/p4xdp_kern.bin, configured with the controller's messages;
