@@ -69,7 +69,7 @@ Against the M3 acceptance criteria:
 - **Each backend reproduces the vectors:** done for p4udp, p4pcap, p4dpdk and p4xsk (`p4potvec`, the shared engine) and for p4xdp (`p4xdpvec`, the eBPF program itself). Tofino is open (#17).
 - **TC-CAP-gate:** done. Only validated backends announce the tokens (`control-plane.md`); `p4xdp_krno` refuses PoT, and a refused route is punted.
 - **`p4lang-rout19x` on p4lang2/4/5:** replaced. p4lang2 and p4lang4 boot VM images, which the testbed cannot run (no KVM). The `p4lang-polkapot0x` tests run instead on the veth profiles `p4lang-pcap`, `-dpdk`, `-xsk` and `-xdp` and on `p4lang5`, in CI and on the VM. *To be confirmed by the maintainers.*
-- **TC-HET:** not done. Proposed in [tc-het-proposal.md](tc-het-proposal.md), for review.
+- **TC-HET:** implemented for Java, p4pcap, p4dpdk, p4xsk and p4xdp (#51, PR #53): `p4lang-polkahet01`–`11` in one chain, every implementation as headend, transit and egress, negatives at each dataplane egress in enforce and monitor, every hop checked against `potref.py` from captures. Green in CI; the VM passes are in [evidence/tc-het/](evidence/tc-het/README.md). See [tc-het-proposal.md](tc-het-proposal.md), including two findings for the maintainers (segment routing past a dataplane headend; dataplane counters are totals).
 - **DPDK multicore and benchmark (#15):** not done. Only the functional validation and the headroom part of #15 are done.
 
 Still open from M3 work:

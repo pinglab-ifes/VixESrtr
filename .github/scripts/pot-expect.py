@@ -13,7 +13,11 @@ expectations and the captured "show polka pot counters" tables:
 An expectation names a router, a row (the first cell: profile, interface,
 install entry, egress profile or answers server) and conditions
 column<op>value with op one of = > >= < <=; a value that is not a number is
-compared as text, with = only.
+compared as text, with = only.  A row written !row must not exist, with no
+conditions.  A router name may carry a suffix, r2@pre, for a second snapshot
+of the same router taken at another moment of the test; d:column compares the
+growth of a column since that snapshot (row of r2 minus row of r2@pre), for
+counters a dataplane reports as totals since it started.
 
 usage: pot-expect.py [--base DIR] TEST.tst ...
     For every test file, find the .pot it declares (path relative to DIR,
@@ -27,7 +31,7 @@ import os
 import re
 import sys
 
-COND = re.compile(r"^([a-z-]+)(>=|<=|=|>|<)(\S+)$")
+COND = re.compile(r"^(d:)?([a-z-]+)(>=|<=|=|>|<)(\S+)$")
 
 
 def parse_tables(lines):
@@ -83,6 +87,10 @@ def check_pot(path):
         if rtr not in tables:
             res.append((False, "%s: no counters captured" % rtr))
             continue
+        if row.startswith("!"):
+            # the row must not exist, for example a prefix in the software fallback list
+            res.append((row[1:] not in tables[rtr], "%s %s absent" % (rtr, row[1:])))
+            continue
         if row not in tables[rtr]:
             res.append((False, "%s %s: no such row" % (rtr, row)))
             continue
@@ -92,9 +100,23 @@ def check_pot(path):
             if not m:
                 res.append((False, "%s %s: bad condition %s" % (rtr, row, c)))
                 continue
-            col, op, want = m.group(1), m.group(2), m.group(3)
+            delta, col, op, want = m.group(1), m.group(2), m.group(3), m.group(4)
             if col not in vals:
                 res.append((False, "%s %s: no column %s" % (rtr, row, col)))
+                continue
+            if delta:
+                pre = tables.get(rtr.split("@")[0] + "@pre", {}).get(row)
+                if pre is None or col not in pre or not want.isdigit():
+                    res.append((False, "%s %s: %s needs a number and the row in %s@pre" % (rtr, row, c, rtr)))
+                    continue
+                try:
+                    got = int(vals[col]) - int(pre[col])
+                except ValueError:
+                    res.append((False, "%s %s: %s is not a number" % (rtr, row, col)))
+                    continue
+                want = int(want)
+                ok = {"=": got == want, ">": got > want, ">=": got >= want, "<": got < want, "<=": got <= want}[op]
+                res.append((ok, "%s %s %s grew %s%d since @pre (grew %d)" % (rtr, row, col, op, want, got)))
                 continue
             if not want.isdigit():
                 if op != "=":
