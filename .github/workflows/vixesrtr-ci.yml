@@ -467,6 +467,78 @@ jobs:
         if-no-files-found: ignore
         retention-days: 30
 
+  selftest-p4xsk:
+    name: PolKA dataplane self-tests (p4xsk)
+    needs: [ changes ]
+    if: needs.changes.outputs.java == 'true' || needs.changes.outputs.native == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v6
+
+    - name: Setup java
+      uses: actions/setup-java@v5
+      with:
+        distribution: 'temurin'
+        java-version: '25'
+
+    - name: Install native dependencies
+      run: |
+        sudo apt-get -y update
+        sudo apt-get -y install clang llvm libpcap-dev libssl-dev iproute2 libbpf-dev libxdp-dev
+
+    - name: Build router, p4xsk and pcapInt
+      run: |
+        cd src
+        ./d.sh
+        ./cj.sh
+        ./cp.sh
+        cd ../misc/forward
+        ./c.sh
+        cd ../iface
+        ./c.sh || true
+        test -s ../../binTmp/p4xsk.bin
+        test -s ../../binTmp/pcapInt.bin
+
+    - name: Check the namespace
+      run: |
+        # af_xdp loads an xdp program, which needs root: the tests run as root in a network
+        # namespace (misc/pot/netns-tester.sh), so the runner's own network is not touched
+        sudo misc/pot/netns-tester.sh ip -br link
+
+    - name: Run p4lang PolKA self-tests over p4xsk (af_xdp on veth)
+      working-directory: src
+      run: |
+        # p4xsk.bin with af_xdp sockets on veth pairs in native xdp mode (misc/pot/p4veth.sh xsk)
+        sudo env "PATH=$PATH" ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-rout18 other p4lang-xsk.ini discard 'p4lang-rout18[6-9]\.tst' retry 3 < <(sleep 86400) 2>&1 | tee tester-xsk.log
+        ../.github/scripts/tester-result.sh tester-xsk.log
+
+    - name: Run proof of transit tests over p4xsk (af_xdp on veth)
+      working-directory: src
+      run: |
+        sudo env "PATH=$PATH" ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-polkapot other p4lang-xsk.ini retry 3 < <(sleep 86400) 2>&1 | tee tester-xsk-pot.log
+        ../.github/scripts/tester-result.sh tester-xsk-pot.log
+        python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-polkapot*.tst
+
+    - name: Measure the MTU limits through the dataplane (issue #34, not a gate)
+      run: |
+        sudo env "PATH=$PATH" misc/pot/mtu/run.sh p4lang-xsk | tee src/mtu-p4xsk.txt
+        { echo '### MTU limits over p4xsk (issue #34)'; echo '```'; cat src/mtu-p4xsk.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Keep p4xsk proof of transit evidence
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: pot-p4xsk-evidence
+        path: |
+          binTmp/p4lang-polkapot*.pot
+          binTmp/p4lang-polkapot*.pcap
+          src/tester-xsk*.log
+          src/mtu-p4xsk.txt
+        if-no-files-found: ignore
+        retention-days: 30
+
   bmv2-compile:
     name: BMv2 P4 compile
     needs: [ changes ]
