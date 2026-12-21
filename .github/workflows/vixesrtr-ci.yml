@@ -364,7 +364,7 @@ jobs:
     - name: Run p4lang PolKA self-tests over p4pcap (veth)
       working-directory: src
       run: |
-        # p4emu.bin is the libpcap shell; misc/pot/p4pcap-veth.sh puts each tester link on a veth pair
+        # p4emu.bin is the libpcap shell; misc/pot/p4veth.sh puts each tester link on a veth pair
         ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-rout18 other p4lang-pcap.ini discard 'p4lang-rout18[6-9]\.tst' retry 3 < <(sleep 86400) 2>&1 | tee tester-pcap.log
         ../.github/scripts/tester-result.sh tester-pcap.log
 
@@ -375,6 +375,11 @@ jobs:
         ../.github/scripts/tester-result.sh tester-pcap-pot.log
         python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-polkapot*.tst
 
+    - name: Measure the MTU limits through the dataplane (issue #34, not a gate)
+      run: |
+        misc/pot/mtu/run.sh p4lang-pcap | tee src/mtu-p4pcap.txt
+        { echo '### MTU limits over p4pcap (issue #34)'; echo '```'; cat src/mtu-p4pcap.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
     - name: Keep p4pcap proof of transit evidence
       if: always()
       uses: actions/upload-artifact@v7
@@ -384,6 +389,81 @@ jobs:
           binTmp/p4lang-polkapot*.pot
           binTmp/p4lang-polkapot*.pcap
           src/tester-pcap*.log
+          src/mtu-p4pcap.txt
+        if-no-files-found: ignore
+        retention-days: 30
+
+  selftest-p4dpdk:
+    name: PolKA dataplane self-tests (p4dpdk)
+    needs: [ changes ]
+    if: needs.changes.outputs.java == 'true' || needs.changes.outputs.native == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v6
+
+    - name: Setup java
+      uses: actions/setup-java@v5
+      with:
+        distribution: 'temurin'
+        java-version: '25'
+
+    - name: Install native dependencies
+      run: |
+        sudo apt-get -y update
+        sudo apt-get -y install clang llvm libpcap-dev libssl-dev iproute2 dpdk-dev
+
+    - name: Build router, p4dpdk and pcapInt
+      run: |
+        cd src
+        ./d.sh
+        ./cj.sh
+        ./cp.sh
+        cd ../misc/forward
+        ./c.sh
+        cd ../iface
+        ./c.sh || true
+        test -s ../../binTmp/p4dpdk.bin
+        test -s ../../binTmp/pcapInt.bin
+
+    - name: Allow unprivileged user namespaces
+      run: |
+        # Ubuntu restricts them through AppArmor; the tests run in a user and network
+        # namespace (misc/pot/netns-tester.sh), so the runner's own network is not touched
+        sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+        misc/pot/netns-tester.sh ip -br link
+
+    - name: Run p4lang PolKA self-tests over p4dpdk (af_packet on veth)
+      working-directory: src
+      run: |
+        # p4dpdk.bin with the af_packet poll mode driver on veth pairs (misc/pot/p4veth.sh dpdk), --no-pci:
+        # no host nic is touched; without free hugepages it runs with --no-huge
+        ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-rout18 other p4lang-dpdk.ini discard 'p4lang-rout18[6-9]\.tst' retry 3 < <(sleep 86400) 2>&1 | tee tester-dpdk.log
+        ../.github/scripts/tester-result.sh tester-dpdk.log
+
+    - name: Run proof of transit tests over p4dpdk (af_packet on veth)
+      working-directory: src
+      run: |
+        ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-polkapot other p4lang-dpdk.ini retry 3 < <(sleep 86400) 2>&1 | tee tester-dpdk-pot.log
+        ../.github/scripts/tester-result.sh tester-dpdk-pot.log
+        python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-polkapot*.tst
+
+    - name: Measure the MTU limits through the dataplane (issue #34, not a gate)
+      run: |
+        misc/pot/mtu/run.sh p4lang-dpdk | tee src/mtu-p4dpdk.txt
+        { echo '### MTU limits over p4dpdk (issue #34)'; echo '```'; cat src/mtu-p4dpdk.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Keep p4dpdk proof of transit evidence
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: pot-p4dpdk-evidence
+        path: |
+          binTmp/p4lang-polkapot*.pot
+          binTmp/p4lang-polkapot*.pcap
+          src/tester-dpdk*.log
+          src/mtu-p4dpdk.txt
         if-no-files-found: ignore
         retention-days: 30
 

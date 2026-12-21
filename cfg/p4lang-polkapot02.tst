@@ -9,7 +9,10 @@ description p4lang: polka proof of transit is verified and forwarded by the data
 !  tun13 carries profile 113, whose path (r5, r1) is not the route: route-mismatch, dropped
 !  tun14 is plain polka on the route profile 111 protects: missing, dropped
 ! legacy polka keeps working: r1 tunnels to r4, r5, r6 and r6 through r1 to r5
-! expected: positives succeed, negatives fail, r1 shows the dataplane counters
+! full size (issue #34): inner packets of 1468 bytes, which fill a 1500 byte link with polka and
+! pot, pass the dataplane transit, egress and headend
+! expected: positives succeed, negatives fail, r1 shows the dataplane counters, and r1 (java)
+! verifies nothing in the measured phase: every verdict and transit is the dataplane's
 
 addrouter r1
 int eth1 eth 0000.0000.1111 $1a$ $1b$
@@ -116,10 +119,10 @@ int sdn4
  router lsrp4 1 ena
  router lsrp6 1 ena
  exit
-pot-profile p4
+pot-profile h4
  id 101
  exit
-pot-profile p6
+pot-profile h6
  id 102
  exit
 pot-profile e1
@@ -137,7 +140,7 @@ int tun11
  tun dest 2.2.2.103
  tun vrf v1
  tun mod polka
- tun pot-profile p4
+ tun pot-profile h4
  vrf for v1
  ipv4 addr 1.1.11.1 255.255.255.0
  exit
@@ -146,7 +149,7 @@ int tun12
  tun dest 4321::103
  tun vrf v1
  tun mod polka
- tun pot-profile p6
+ tun pot-profile h6
  vrf for v1
  ipv6 addr 1234:11::1 ffff:ffff::
  exit
@@ -741,8 +744,10 @@ r3 tping 0 10 2.2.2.212 vrf v1 sou lo1
 
 r3 send clear polka pot counters
 r4 send clear polka pot counters
+r1 send clear polka pot counters
 r3 sync
 r4 sync
+r1 sync
 r3 pcap eth1 ../binTmp/p4lang-polkapot02-r3-eth1.pcap
 r3 sync
 r4 pcap eth1 ../binTmp/p4lang-polkapot02-r4-eth1.pcap
@@ -750,12 +755,16 @@ r4 sync
 r3 tping 100 10 2.2.2.214 vrf v1 sou lo1
 r4 tping 100 10 2.2.2.203 vrf v1 sou lo1
 r4 tping 100 10 4321::203 vrf v1 sou lo1
+r3 tping 100 10 2.2.2.214 vrf v1 sou lo1 size 1468
+r4 tping 100 10 2.2.2.203 vrf v1 sou lo1 size 1468
+r4 tping 100 10 4321::203 vrf v1 sou lo1 size 1468
 r3 tping 0 10 2.2.2.211 vrf v1 sou lo1
 r3 tping 0 10 2.2.2.212 vrf v1 sou lo1
 sleep 3000
 r3 output show polka pot counters
 r4 output show polka pot counters
 r1 output show polka pot install
+r1 output show polka pot counters
 
 output ../binTmp/p4lang-polkapot02.pot
 pot-test p4lang-polkapot02
@@ -771,10 +780,14 @@ pot-expect r1 p4 fail=0 no-ack=0 stale=0 unknown=0 mismatch=0 invalid=0
 pot-expect r1 port:1 transit>0 ttl-expired=0 malformed=0 unsupported=0
 pot-expect r1 prof:1:111 pass>0 fail=0 route-mismatch=0 stale-epoch=0 alg-mismatch=0 missing>0
 pot-expect r1 prof:1:113 pass=0 route-mismatch>0
+pot-expect r1 e1 pass=0 fail=0 route-mismatch=0 stale-epoch=0 alg-mismatch=0 missing=0
+pot-expect r1 e9 pass=0 fail=0 route-mismatch=0 stale-epoch=0 alg-mismatch=0 missing=0
+pot-expect r1 sdn1 transit=0 ttl-expired=0 malformed=0 unsupported=0 unknown-profile=0
 pot-router r3
 <!>show:0
 pot-router r4
 <!>show:1
 pot-router r1
 <!>show:2
+<!>show:3
 !

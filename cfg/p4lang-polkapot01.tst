@@ -10,6 +10,8 @@ description p4lang: polka proof of transit tunnels are offloaded only as verifie
 ! expected: every ping succeeds, r3 (java) verifies what the c engine encapsulated (pass,
 ! missing 0), r1 shows both potroutes installed, and the
 ! legacy tunnels to r5 and r6 stay offloaded (dping at the end)
+! full size (issue #34): inner packets of 1468 bytes through the dataplane pot headend and of
+! 1480 bytes through the dataplane legacy headend fill a 1500 byte link and must pass
 
 addrouter r1
 int eth1 eth 0000.0000.1111 $1a$ $1b$
@@ -659,6 +661,10 @@ r5 tping 100 10 2.2.2.203 vrf v1 sou lo1
 r5 tping 100 10 4321::203 vrf v1 sou lo1
 r6 tping 100 10 2.2.2.203 vrf v1 sou lo1
 r6 tping 100 10 4321::203 vrf v1 sou lo1
+r4 tping 100 10 2.2.2.203 vrf v1 sou lo1 size 1468
+r4 tping 100 10 4321::203 vrf v1 sou lo1 size 1468
+r5 tping 100 10 2.2.2.206 vrf v1 sou lo1 size 1480
+r5 tping 100 10 4321::206 vrf v1 sou lo1 size 1480
 r3 output show polka pot counters
 r1 output show polka pot install
 
