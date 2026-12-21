@@ -665,6 +665,70 @@ jobs:
         if-no-files-found: ignore
         retention-days: 30
 
+  selftest-heterogeneous:
+    name: PoT interoperability across dataplanes (TC-HET)
+    needs: [ changes ]
+    if: needs.changes.outputs.java == 'true' || needs.changes.outputs.native == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v6
+
+    - name: Setup java
+      uses: actions/setup-java@v5
+      with:
+        distribution: 'temurin'
+        java-version: '25'
+
+    - name: Install native dependencies
+      run: |
+        sudo apt-get -y update
+        sudo apt-get -y install clang llvm libpcap-dev libssl-dev iproute2 dpdk-dev libbpf-dev libxdp-dev
+
+    - name: Build router and every dataplane
+      run: |
+        cd src
+        ./d.sh
+        ./cj.sh
+        ./cp.sh
+        cd ../misc/forward
+        ./c.sh
+        cd ../iface
+        ./c.sh || true
+        for b in p4emu p4dpdk p4xsk p4xdp_user p4xdp_kern p4xdp_pass pcapInt; do test -s ../../binTmp/$b.bin; done
+
+    - name: Check the generated tests
+      run: |
+        # cfg/p4lang-polkahet0x.tst come from misc/pot/genhet.py and must not be edited by hand
+        mkdir -p /tmp/het && python3 misc/pot/genhet.py /tmp/het
+        for f in /tmp/het/*.tst; do diff -u "cfg/$(basename "$f")" "$f"; done
+
+    - name: Run the heterogeneous proof of transit tests
+      working-directory: src
+      run: |
+        # one chain java - pcap - dpdk - xsk - xdp - java (misc/pot/genhet.py); every image in one
+        # run, as root in a network namespace, because p4xsk and p4xdp load xdp programs
+        sudo env "PATH=$PATH" ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-polkahet other p4lang-pcap.ini other p4lang-dpdk.ini other p4lang-xsk.ini other p4lang-xdp.ini retry 3 < <(sleep 86400) 2>&1 | tee tester-het.log
+        ../.github/scripts/tester-result.sh tester-het.log
+        python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-polkahet*.tst
+        # every test must have run: a missing image would make one not applicable
+        ran=$(grep -aoE ';p4lang-polkahet[0-9]+\.tst;success;' tester-het.log | sort -u | wc -l)
+        echo "heterogeneous tests that ran and passed: $ran"
+        test "$ran" -eq "$(ls ../cfg/p4lang-polkahet*.tst | wc -l)"
+
+    - name: Keep the heterogeneous evidence
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: pot-heterogeneous-evidence
+        path: |
+          binTmp/p4lang-polkahet*.pot
+          binTmp/p4lang-polkahet*.pcap
+          src/tester-het.log
+        if-no-files-found: ignore
+        retention-days: 30
+
   bmv2-compile:
     name: BMv2 P4 compile
     needs: [ changes ]
