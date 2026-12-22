@@ -30,11 +30,12 @@ In each phase:
      does not depend on the lease, and the entries of a forwarder that is gone stay); for
      switch-kill there is no switch, nothing is asserted;
   3. the PoT tables and the lease register are read in the window (simple_switch_CLI);
-  4. the hold is removed, and the time until every protected and legacy probe gets 100% in
-     one pass is recorded (at most 120 s). After a reconnection the controller brings the
-     exported ports up again and its routes converge again (it withdraws and re-adds the
-     tunnel routes, and with them the potroutes): the probes are asserted again, with 10
-     pings each, 15 s after that first full pass;
+  4. the hold is removed; recovered means every protected and legacy probe at 100% without
+     a loss for 30 s (at most 240 s): after a reconnection the controller brings the exported
+     ports up again and its routes converge again (it withdraws and re-adds the tunnel
+     routes, and with them the potroutes), which takes longer on a slower host. The time of
+     the first full pass and the start of the 30 s are recorded; then every probe is asserted
+     with 10 pings;
   5. with proof of transit, r1 must again show every potport, potprof and potroute
      installed, and no failure.
 --nopot (forwarder.py without --pot, as before B2; plan rout180 only): agent-kill as above;
@@ -67,6 +68,7 @@ PROBES = {
 }
 DP = rs.PREFIX + 'dp'
 HOLD_S = 15
+STABLE_S = 30
 LEASE_S = 3
 
 
@@ -131,15 +133,20 @@ def phase(name, plan, enter):
     dp('rm', '-f', '/dp/hold', check=True)
     t_rel = time.time()
     probes = list(plan['protected']) + list(plan['legacy'])
-    full = False
-    while not full and time.time() < t_rel + 120:
-        full = all(once(node, args, repeat=3) == 100 for node, args in probes)
-        if not full:
+    first, since, stable = None, None, False
+    while not stable and time.time() < t_rel + 240:
+        if all(once(node, args, repeat=3) == 100 for node, args in probes):
+            now = time.time()
+            first = first if first is not None else now - t_rel
+            since = since if since is not None else now
+            stable = now - since >= STABLE_S
+        else:
+            since = None
             time.sleep(1)
-    rec = time.time() - t_rel
-    check(full, 'every probe at 100%% in one pass %.1f s after the hold was removed (window entered %.1f s before)'
-          % (rec, t_rel - t_enter))
-    time.sleep(15)
+    check(stable, 'every probe at 100%%: first full pass %s s, then without a loss for %d s from %s s after the hold '
+          'was removed (window entered %.1f s before)'
+          % ('%.1f' % first if first is not None else '-', STABLE_S,
+             '%.1f' % (since - t_rel) if since is not None else '-', t_rel - t_enter))
     for node, args in plan['protected'] + plan['legacy']:
         got = once(node, args, repeat=10)
         check(got == 100, '%s ping %s after recovery: %d%%' % (node, args, got))
