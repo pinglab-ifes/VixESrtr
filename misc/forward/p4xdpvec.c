@@ -49,6 +49,13 @@ int polidx_fd;
 int nsh_fd;
 int bridges_fd;
 int cpuPort;
+// mpolka (p4xdp_msg.h): unused by the vectors, the maps are looked up as in p4xdp_user.c
+int txdevs_fd = -1;
+int mpolidx_fd = -1;
+int mpolkaTab_fd = -1;
+int mpolkaDev_fd = -1;
+int mpolkaPrg_fd = -1;
+struct mpolka_tab mpolkaTab;
 
 #include "p4xdp_msg.h"
 
