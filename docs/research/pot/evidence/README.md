@@ -22,7 +22,7 @@ This directory keeps the raw results behind every validation claim of the PoT in
 | [tc-het/](tc-het/README.md) | TC-HET: Java, p4pcap, p4dpdk, p4xsk and p4xdp in one chain, every role on every backend | 122c0217c7 | #53 |
 | [adr-0008-phase1/](adr-0008-phase1/README.md) | labelled traffic past a PoT headend, reproduced (the original failing evidence) | c82402e982 | #57 |
 | [adr-0008-phase2/](adr-0008-phase2/README.md) | segment routing labels steered into the PoT route; compatibility and regression runs | 7fea6da6b2 | #58 |
-| [bmv2/](bmv2/README.md) | CRC4EVER on BMv2 (#61): B1, CRC-32C on `crc32_custom` against the Java and Python references | see README | #61 (in progress) |
+| [bmv2/](bmv2/README.md) | CRC4EVER on BMv2 (#61): B1, CRC-32C on `crc32_custom` against the Java and Python references; B2, `router.p4` and `forwarder.py --pot` with the golden vectors and the stale-state scenarios | see README | #64 (in progress) |
 
 ## Archives
 

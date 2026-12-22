@@ -57,7 +57,7 @@ CRC4EVER now runs and is announced on six implementations. Each was validated al
 | p4xsk | shared C engine, AF_XDP sockets | #49 | #16 | `evidence/p4xsk/` |
 | p4xdp | native eBPF program, its own port of CRC4EVER | #50 | #16 | `evidence/p4xdp/` |
 | Tofino | PolKA and M-PolKA in `master` (#48); no proof of transit yet | — | #17 | — |
-| BMv2 | PolKA only (#25), no PoT | — | — | — |
+| BMv2 | in progress (#64): B1 CRC-32C on `crc32_custom` and B2 `router.p4` and `forwarder.py --pot` functional and stale-state tests done; end-to-end with Java (B3) and TC-HET (B4) pending, so not yet a fully validated backend; opt-in `--pot` | #64 (open) | #61 | `evidence/bmv2/` |
 
 Found and fixed on the way:
 - **Fail closed:** a rejected potroute fell back to a covering route; it is now punted (#45).

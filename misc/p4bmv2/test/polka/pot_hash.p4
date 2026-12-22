@@ -7,9 +7,11 @@
  *         nodeID is the node's PolKA polynomial, out the decoded next hop
  *   seed: PoT0   = CRC32C(profile(32) || routeID(128)), at the headend of algorithm 0x02
  *         (algorithm 0x01 starts from 0 and needs no hash)
- * The probe computes both with crc32_custom, as router.p4 will. Each hash() call is a
- * separate BMv2 calculation whose parameters the control plane must set with
- * set_crc32_parameters. mode 1 writes the hop result, mode 2 the seed result into
+ * router.p4 computes the hop (include/ig_ctl_polka.p4); the 0x02 seed is computed by Java
+ * and carried in potroute (ADR-0006 section 6), so the dataplane never needs it. The probe
+ * computes both with crc32_custom: the seed as a second check of BMv2's CRC-32C, over a
+ * longer input. Each hash() call is a separate BMv2 calculation whose parameters the
+ * control plane must set with set_crc32_parameters. mode 1 writes the hop result, mode 2 the seed result into
  * probe.result; the packet is sent back on port 0.
  */
 #include <core.p4>

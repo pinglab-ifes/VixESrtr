@@ -10,6 +10,7 @@ Tests for the experimental PolKA support in the BMv2 dataplane (issue #22). They
 | `run_vectors.py` | runs the vectors through BMv2 `crc16_custom`, one switch run per node polynomial, plus a wrong-polynomial and an unprogrammed control |
 | `pot_hash.p4` | CRC4EVER probe (#61, B1): the hop and 0x02 seed CRC-32C calculations with `crc32_custom`, as `router.p4` will have them |
 | `run_pot_vectors.py` | runs the CRC4EVER Java golden vectors and `misc/pot/potref.py` vectors through `pot_hash.p4`, with five wrong-parameter controls |
+| `test_pot.py`, `run_pot.sh` | CRC4EVER through the full `router.p4` (#61, B2): `forwarder.py --polka --pot` with a scripted control plane. It covers message validation, every golden vector (headend, transit, egress, every reason), epoch change, legacy PolKA next to PoT, and the stale-state scenarios of ADR-0006 section 12.3 |
 | `test_failclosed.py` | runs `simple_switch_grpc` and the real `forwarder.py --polka` with a fake control plane, and counts `tbl_polka` entries after each step |
 | `e2e/` | phase F2: a freeRtr p4lang self-test (`cfg/p4lang-rout180.tst`, `181`) run end to end in Containerlab, with BMv2 instead of the KVM VM |
 | `test_forwarding.py`, `run_forwarding.sh`, `Dockerfile` | phase F1: packets through the full `router.p4` (headend IPv4/IPv6, transit, egress, TTL, polynomial change) in a privileged test container with veth ports |
@@ -37,6 +38,9 @@ python3 run_vectors.py polka_vectors.txt polka_hash.json p4lang/behavioral-model
 docker run --rm -u $(id -u):$(id -g) -v "$PWD:/p4" -w /p4 p4lang/p4c p4c-bm2-ss --std p4-16 -o pot_hash.json pot_hash.p4
 python3 run_pot_vectors.py ../../../forward/pot_vectors_crc4ever.txt pot_hash.json p4lang/behavioral-model
 
+# 2c. proof of transit through router.p4 (issue #61, B2; privileged container, about 9 minutes)
+./run_pot.sh
+
 # 3. fail-closed polynomial programming
 python3 test_failclosed.py ../.. p4lang/behavioral-model
 
@@ -58,6 +62,30 @@ e2e/run_e2e.sh p4lang-rout181
 - Through the full `router.p4`: headend encapsulation sets the PolKA TTL from the inner TTL minus one and keeps the inner TTL; transit changes only the PolKA TTL; egress removes the header and routes; an unknown index, a PolKA TTL of 1, or a missing polynomial drop the packet (not punted to the CPU).
 
 - BMv2 `crc32_custom` set to CRC-32C (`set_crc32_parameters <calc> 0x1edc6f41 0xffffffff 0xffffffff true true`) matches the CRC4EVER hop and 0x02 seed for all 117 vectors: 17 from the Java golden vectors and 100 from `potref.py`. Each `hash()` call is its own calculation. An unprogrammed one silently computes CRC-32 instead, so every calculation must be programmed and confirmed before a PoT entry is installed. Evidence: `docs/research/pot/evidence/bmv2/`.
+
+## Proof of transit (CRC4EVER) on BMv2
+
+Opt in with `forwarder.py --polka --pot`. Without `--pot` nothing changes: no PoT token is announced, PoT messages are ignored, and 0x88B5 frames are dropped because the lease is never written.
+
+- **Dataplane** (`include/ig_ctl_polka.p4`, `ig_ctl_pot.p4`, `hdr_pot.p4`; parser and headend actions in `ig_prs_main.p4`, `ig_ctl_ipv4.p4`, `ig_ctl_ipv6.p4`):
+  - The checks follow the order of the Java reference and the shared engine.
+  - Transit updates the proof with the `crc32_custom` hop, CRC-32C(nodeID ‖ out ‖ proof). The nodeID is the PolKA node polynomial.
+  - Egress verifies against `tbl_pot_prof` and applies enforce or monitor.
+  - Plain PolKA ending on a protected routeID (`tbl_pot_prot`) counts as `missing`.
+  - The headend (`potroute4/6`) writes the PolKA and PoT headers and the body Java computed.
+  - Counters are indexed by a slot per port, profile and protected route.
+- **Controller** (`forwarder.py`, `PotState`):
+  - At startup it loads the pipeline, which resets every table and register. It then programs the hop calculation with CRC-32C over Thrift, which raises on a refusal instead of exiting 0. Next it removes any PoT entry left on the switch and starts the lease. Only then does it send `capabilities`.
+  - Every `potport`, `potprof` and `potroute` is validated field by field (ADR-0006 section 6), applied in full or not at all, and answered with one `potstate`.
+  - A refused `potroute` leaves its prefix punted to Java.
+  - `potport_cnt` and `potprof_cnt` are reported every 2 s.
+- **Stale state (ADR-0006 section 12.3)** is handled by the lease:
+  - `pot_lease` holds a deadline in the switch's own clock: microseconds since start, the clock of `ingress_global_timestamp`, read with `get_time_elapsed_us`. The forwarder writes now + 3 s every second.
+  - When the deadline passes, every PoT path drops: 0x88B5 frames, `potroute` traffic (never sent plain), and plain PolKA on protected routes. Non-PoT forwarding is unaffected.
+  - When the control connection closes, the forwarder expires the lease, deletes every PoT entry and exits.
+  - If the switch stops answering, the lease refresh fails and the forwarder exits.
+
+Limitations specific to BMv2 are listed in `docs/research/pot/evidence/bmv2/README.md`.
 
 ## End-to-end lab (e2e/)
 

@@ -797,8 +797,17 @@ jobs:
         calcs = [c["name"] for c in prog.get("calculations", []) if c.get("algo") == "crc16_custom"]
         assert len(calcs) == 1, calcs
         print("crc16_custom calculation:", calcs[0])
+        # and the CRC4EVER hop on the only crc32_custom calculation (issue #61)
+        calcs = [c["name"] for c in prog.get("calculations", []) if c.get("algo") == "crc32_custom"]
+        assert len(calcs) == 1, calcs
+        print("crc32_custom calculation:", calcs[0])
+        regs = [r["name"] for r in prog.get("register_arrays", []) if r["name"].endswith(".pot_lease")]
+        assert len(regs) == 1, regs
+        print("pot lease register:", regs[0])
         info = open("router.txtpb").read()
-        for name in ("act_ipv4_polka_encap_set_nexthop", "act_ipv6_polka_encap_set_nexthop", "ig_ctl_polka.tbl_polka"):
+        for name in ("act_ipv4_polka_encap_set_nexthop", "act_ipv6_polka_encap_set_nexthop", "ig_ctl_polka.tbl_polka",
+                     "act_ipv4_pot_encap_set_nexthop", "act_ipv6_pot_encap_set_nexthop",
+                     "ig_ctl_polka.tbl_pot_port", "ig_ctl_polka.tbl_pot_prof", "ig_ctl_polka.tbl_pot_prot"):
             assert name in info, name
             print("found", name)
         PYEOF
@@ -815,3 +824,20 @@ jobs:
         docker pull --quiet "$img"
         python3 run_pot_vectors.py ../../../forward/pot_vectors_crc4ever.txt pot_hash.json "$img" | tee pot-vectors.txt
         grep -q '^RESULT: [0-9]* vectors, 0 mismatches, controls ok' pot-vectors.txt
+
+    - name: PolKA forwarding through router.p4 on BMv2 (legacy, without proof of transit)
+      working-directory: misc/p4bmv2/test/polka
+      run: |
+        # forwarder.py --polka without --pot: headend, transit, egress, polynomial change
+        ./run_forwarding.sh | tee forwarding.txt
+        grep -q '^RESULT: [0-9]* checks, 0 failed' forwarding.txt
+
+    - name: Proof of transit through router.p4 on BMv2 (issue #61, B2)
+      working-directory: misc/p4bmv2/test/polka
+      run: |
+        # forwarder.py --polka --pot: message validation, the golden vectors (headend, transit,
+        # egress, every reason), epoch change, legacy PolKA next to PoT, and the stale state
+        # scenarios of ADR-0006 section 12.3 (silent forwarder, kill -9, connection closed,
+        # forwarder and switch restart, CRC programming failure)
+        ./run_pot.sh | tee pot-b2.txt
+        grep -q '^RESULT: [0-9]* checks, 0 failed' pot-b2.txt
