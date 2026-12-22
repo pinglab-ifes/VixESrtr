@@ -49,11 +49,31 @@ No test failed, so none was rerun with the base jar.
 
 ### CI
 
-*Filled in with the final commit.*
+At 7fea6da6b2 (run 50955313907): all 12 checks pass. They include TC-HET with every `p4lang-polkahet*` test and `P4VETH_RESTART=3`, the PolKA and mPolKA self-tests on p4emu, p4pcap, p4dpdk, p4xsk and p4xdp, and every Java PolKA and PoT self-test.
 
-### VM passes with the real backends
+### VM passes with the real backends, at 7fea6da6b2
 
-*Two passes pending: `docs/research/pot/evidence/tc-het/pass.sh`, every `p4lang-polkahet*` test with captures of every dataplane port, then `mpls-polkapot11` to `15`.*
+Two passes of `docs/research/pot/evidence/tc-het/pass.sh`, run by the maintainer with root on the VM on 2026-12-22. Each one runs every `p4lang-polkahet*` test, 01 to 19, with the real dpdk, pcap, xsk and xdp dataplanes and a capture on every dataplane port, then `mpls-polkapot11` to `15`. The tree had no local changes in either pass (`env.txt`).
+
+| | run 1 | run 2 |
+| --- | --- | --- |
+| tests passed | 24 of 24 | 24 of 24 |
+| `pot-expect.py` checks (counters, steer rows, routes, labels) | 2944, 0 failed | 2944, 0 failed |
+| `pothop.py`, proof of every hop recomputed independently from the captures | 19 tests ok, 2131 packets traced over two hops or more | 19 tests ok, 2120 |
+| plain IP or MPLS frames crossing the protected region in the measured phase, apart from the expected bypasses | 0 | 0 |
+| polka or PoT frames punted to a CPU port, or sent by a controller, in the measured phase | 0 | 0 |
+| dataplane reconnections (`polkahet16` to `19`, one dataplane each: pcap, dpdk, xsk, xdp) | 4, each counted exactly once | 4 |
+| `mplscheck.py` (Java captures, label stacks and the reconvergence of `mpls-polkapot14`) | ok | ok |
+| expected bypasses reproduced | 12 | 12 |
+
+The 12 expected bypasses are the same in both passes, and no other one was seen:
+- `polkahet12` to `15`, one per test, 6 frames in the measured phase: a stack whose top label is the node SID of a transit node, which is not steered (a remaining bypass, see the [security model](../../security-model.md)).
+- `polkahet16` to `19`, IPv4 and IPv6, 30 frames each, after the end marker: the PoT profile was removed on purpose, and the labelled traffic crossed as MPLS with its original label.
+
+| File | Content |
+| --- | --- |
+| `run1.tar.xz`, `run2.tar.xz` | both passes, complete: captures of every dataplane port, router and tester logs, the `.pot` counter snapshots, with `SHA256SUMS` (576 files each, checked again after the copy) |
+| `run1/`, `run2/` | their text results: `env.txt`, `pot-expect.txt`, `pothop.txt`, `hops.csv`, `mplscheck.txt`, `SHA256SUMS` |
 
 ## Found while validating
 

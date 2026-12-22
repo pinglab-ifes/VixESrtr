@@ -1,0 +1,54 @@
+== ../binTmp/mpls-polkapot11-r3-eth1.pcap: 60 frames
+      5  type 8847 labels 16001          2.2.2.4 > 2.2.2.1
+      5  type 8847 labels 16001          8.8.8.4 > 2.2.2.1
+      7  type 8847 labels 16001          9.9.9.4 > 2.2.2.1
+      1  type 8847 labels 16003,16004    2.2.2.1 > 9.9.9.4
+      5  type 8847 labels 16004          2.2.2.1 > 2.2.2.4
+      5  type 8847 labels 17001          9999::4 > 4321::1
+     16  type 88b5 labels -              
+  ok   labels=16004 dst=9.9.9.4 min=0 max=0: 0 frames
+  ok   labels=17004 dst=9999::4 min=0 max=0: 0 frames
+  ok   labels=16003,16004 dst=9.9.9.4 icmp=echo:0x1111 min=1 max=1: 1 frames
+  ok   labels=16004 dst=2.2.2.4 min=5 max=5: 5 frames
+  ok   type=88b5 min=16: 16 frames
+== ../binTmp/mpls-polkapot11-r4-eth1.pcap: 60 frames
+      5  type 8847 labels 16001          2.2.2.4 > 2.2.2.1
+      5  type 8847 labels 16001          8.8.8.4 > 2.2.2.1
+      7  type 8847 labels 16001          9.9.9.4 > 2.2.2.1
+      5  type 8847 labels 16004          2.2.2.1 > 2.2.2.4
+      1  type 8847 labels 16004          2.2.2.1 > 9.9.9.4
+      5  type 8847 labels 17001          9999::4 > 4321::1
+     16  type 88b5 labels -              
+  ok   labels=16004 dst=9.9.9.4 icmp=echo:0x1111 min=1 max=1: 1 frames
+  ok   src=9.9.9.4 dst=2.2.2.1 icmp=reply:0x1111 min=2 max=2: 2 frames
+  ok   labels=16004 dst=2.2.2.4 min=5 max=5: 5 frames
+  ok   type=88b5 min=16: 16 frames
+== ../binTmp/mpls-polkapot12-r3-eth1.pcap: 36 frames
+      5  type 8847 labels 16001          8.8.8.4 > 2.2.2.1
+      5  type 8847 labels 16001          9.9.9.4 > 2.2.2.1
+      5  type 8847 labels 16004          2.2.2.1 > 9.9.9.4
+      5  type 8847 labels 17001          9999::4 > 4321::1
+      5  type 8847 labels 17004          4321::1 > 9999::4
+      5  type 88b5 labels -              
+  ok   labels=16004 dst=9.9.9.4 min=5: 5 frames
+  ok   labels=17004 dst=9999::4 min=5: 5 frames
+  ok   type=88b5 min=5 max=5: 5 frames
+== ../binTmp/mpls-polkapot14-r3-eth1.pcap: 253 frames
+      5  type 8847 labels 16001          2.2.2.4 > 2.2.2.1
+      6  type 8847 labels 16001          9.9.9.4 > 2.2.2.1
+      5  type 8847 labels 16004          2.2.2.1 > 2.2.2.4
+      8  type 8847 labels 17001          9999::4 > 4321::1
+     55  type 88b5 labels -              
+  ok   labels=16004 dst=9.9.9.4 min=0 max=0: 0 frames
+  ok   labels=17004 dst=9999::4 min=0 max=0: 0 frames
+  ok   labels=16004 dst=2.2.2.4 min=5 max=5: 5 frames
+  ok   type=88b5 min=30: 55 frames
+== ../binTmp/mpls-polkapot14-r5-eth1.pcap: 250 frames
+     10  type 8847 labels 16001          2.2.2.4 > 2.2.2.1
+     19  type 8847 labels 16001          9.9.9.4 > 2.2.2.1
+     10  type 8847 labels 16004          2.2.2.1 > 2.2.2.4
+     22  type 8847 labels 17001          9999::4 > 4321::1
+  ok   labels=16004 dst=9.9.9.4 min=0 max=0: 0 frames
+  ok   labels=17004 dst=9999::4 min=0 max=0: 0 frames
+  ok   labels=16004 dst=2.2.2.4 min=10 max=10: 10 frames
+mpls checks: ok

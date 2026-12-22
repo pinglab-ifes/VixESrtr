@@ -121,7 +121,7 @@ Phase 1 status: implemented in PR #57. CI and two VM passes with the real backen
 
 **Phase 2: implement and validate.**
 
-Phase 2 status: implemented in #58, segment routing only. Steering is computed in `ipFwdTab` per VRF, recomputed on route, label, profile and policy changes, and exported as `mylabel`. Every validation of the plan below has a test, listed with its results in [docs/research/pot/evidence/adr-0008-phase2/](../research/pot/evidence/adr-0008-phase2/README.md). The two VM passes with the real backends are recorded there.
+Phase 2 status: implemented in #58, segment routing only. Steering is computed in `ipFwdTab` per VRF, recomputed on route, label, profile and policy changes, and exported as `mylabel`. Every validation of the plan below has a test, listed with its results in [docs/research/pot/evidence/adr-0008-phase2/](../research/pot/evidence/adr-0008-phase2/README.md). CI and two VM passes with the real backends are green at 7fea6da6b2 (24 of 24 each, 0 unprotected frames apart from the 12 expected bypasses per pass). Phase 2 does not make every labelled packet fail closed: the bypasses that remain (a stack whose top label is not steered, the adjacency SID itself, LDP and BGP labels, opted-out VRFs) are listed in the security model.
 - Implement sections 1 to 3.
 - The phase 1 tests invert their assertions: the protected traffic is PoT on every hop, and the unprotected traffic of the same router stays MPLS and is delivered.
 - The phase 1 evidence stays as it is.
