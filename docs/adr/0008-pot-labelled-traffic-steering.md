@@ -1,6 +1,7 @@
 # ADR-0008: Steering labelled traffic into proof of transit tunnels
 
-- Status: **accepted in principle** (2026-12-21), subject to the maintainer's requirements below (section "Maintainer requirements"). The revised record is under final review in PR #55. Nothing is implemented, and implementation starts only after that review.
+- Status: **accepted** (2026-12-21, final review in PR #55), with the maintainer's requirements below (section "Maintainer requirements").
+- Implementation: phase 1 (reproduction) merged in #57; phase 2 (segment routing steering) merged in #58 (5ae3595d1c, 2026-12-22). LDP and BGP labelled forwarding are later phases, not started and not approved yet, tracked in #56. See "Plan, with gates".
 - Date: 2026-12-21
 - Issues: #51 (TC-HET, where the gap was found); #56 (destination-prefix protection at the egress, future ADR, not approved for implementation)
 - Numbering: 0007 stays reserved for the remote egress confirmation, which stays pending.
@@ -121,7 +122,9 @@ Phase 1 status: implemented in PR #57. CI and two VM passes with the real backen
 
 **Phase 2: implement and validate.**
 
-Phase 2 status: implemented in #58, segment routing only. Steering is computed in `ipFwdTab` per VRF, recomputed on route, label, profile and policy changes, and exported as `mylabel`. Every validation of the plan below has a test, listed with its results in [docs/research/pot/evidence/adr-0008-phase2/](../research/pot/evidence/adr-0008-phase2/README.md). CI and two VM passes with the real backends are green at 7fea6da6b2 (24 of 24 each, 0 unprotected frames apart from the 12 expected bypasses per pass). Phase 2 does not make every labelled packet fail closed: the bypasses that remain (a stack whose top label is not steered, the adjacency SID itself, LDP and BGP labels, opted-out VRFs) are listed in the security model.
+Phase 2 status: merged in #58 (5ae3595d1c), segment routing only. Steering is computed in `ipFwdTab` per VRF, recomputed on route, label, profile and policy changes, and exported as `mylabel`. Every validation of the plan below has a test, listed with its results in [docs/research/pot/evidence/adr-0008-phase2/](../research/pot/evidence/adr-0008-phase2/README.md). CI and two VM passes with the real backends are green at 7fea6da6b2 (24 of 24 each, 0 unprotected frames apart from the 12 expected bypasses per pass). Phase 2 does not make every labelled packet fail closed: the bypasses that remain (a stack whose top label is not steered, a steered label with further labels below it, the adjacency SID itself, LDP and BGP labels, other labels, opted-out VRFs) are listed in the security model.
+
+**Later phases: LDP, then BGP labelled unicast.** Not started. Each needs the maintainer's approval first, and then its own reproducer, regression tests, evidence and pull request, as phases 1 and 2. Tracked in #56.
 - Implement sections 1 to 3.
 - The phase 1 tests invert their assertions: the protected traffic is PoT on every hop, and the unprotected traffic of the same router stays MPLS and is delivered.
 - The phase 1 evidence stays as it is.
