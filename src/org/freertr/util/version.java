@@ -43,12 +43,12 @@ public class version {
     /**
      * compile day
      */
-    public final static int day = 17;
+    public final static int day = 20;
 
     /**
      * statement of release
      */
-    public final static String state = "-cur";
+    public final static String state = "-01";
 
     /**
      * url1 of product
