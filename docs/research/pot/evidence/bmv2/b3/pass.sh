@@ -12,7 +12,7 @@
 set -u
 n=${1:?usage: $0 <pass number>}
 here=$(cd "$(dirname "$0")" && pwd)
-repo=$(cd "$here/../../../../.." && pwd)
+repo=$(cd "$here/../../../../../.." && pwd)
 R=${B3_OUT:-/home/vixesrtr/pot-work/bmv2/b3}/run$n
 rm -rf "$R"; mkdir -p "$(dirname "$R")"
 cases="p4lang-polkapot01:crc32c:pot:res p4lang-polkapot02:crc32c:pot:res p4lang-polkapot02:crc32c+t6:pot
