@@ -4788,11 +4788,21 @@ def thriftConnect(thrift_port):
     from sswitch_runtime import SimpleSwitch
     services = runtime_CLI.RuntimeAPI.get_thrift_services(runtime_CLI.PreType.none)
     services.append(("simple_switch", SimpleSwitch.Client))
+    # thrift resolves the address with AI_ADDRCONFIG, which refuses 127.0.0.1 in a network
+    # namespace whose only IPv4 address is the loopback one (the TC-HET tester's): resolve
+    # without it, the address stays the loopback one
+    real = socket.getaddrinfo
+
+    def local(host, port, family=0, type=0, proto=0, flags=0):
+        return real(host, port, family, type, proto, flags & ~socket.AI_ADDRCONFIG)
+    socket.getaddrinfo = local
     try:
         clients = runtime_CLI.thrift_connect("127.0.0.1", thrift_port, services)
     except SystemExit:
         # bmpy_utils exits the process when the switch cannot be reached
         raise Exception("cannot connect to the switch on thrift port %d" % thrift_port)
+    finally:
+        socket.getaddrinfo = real
     return clients[0], clients[2]
 
 
