@@ -686,7 +686,7 @@ jobs:
   selftest-heterogeneous:
     name: PoT interoperability across dataplanes (TC-HET)
     needs: [ changes ]
-    if: needs.changes.outputs.java == 'true' || needs.changes.outputs.native == 'true'
+    if: needs.changes.outputs.java == 'true' || needs.changes.outputs.native == 'true' || needs.changes.outputs.bmv2 == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -716,6 +716,15 @@ jobs:
         ./c.sh || true
         for b in p4emu p4dpdk p4xsk p4xdp_user p4xdp_kern p4xdp_pass pcapInt; do test -s ../../binTmp/$b.bin; done
 
+    - name: Prepare the BMv2 dataplane (issue #61, B4)
+      run: |
+        # polkahet20-25 put BMv2 at the node of xsk: the bmv2v shell of misc/pot/p4veth.sh runs
+        # simple_switch_grpc and forwarder.py --polka --pot of this checkout in the test image
+        cd misc/p4bmv2
+        docker run --rm -u $(id -u):$(id -g) -v "$PWD:/p4" -w /p4 p4lang/p4c \
+          p4c-bm2-ss --Wwarn --std p4-16 --target bmv2 --arch v1model --p4runtime-files router.txtpb -o router.json router.p4
+        docker build -q -t vixesrtr/bmv2-polka-test test/polka > /dev/null
+
     - name: Check the generated tests
       run: |
         # cfg/p4lang-polkahet*.tst come from misc/pot/genhet.py and must not be edited by hand
@@ -727,7 +736,8 @@ jobs:
     - name: Run the heterogeneous proof of transit tests
       working-directory: src
       run: |
-        # one chain java - pcap - dpdk - xsk - xdp - java (misc/pot/genhet.py); every image in one
+        # one chain java - pcap - dpdk - xsk - xdp - java (misc/pot/genhet.py; polkahet20-25 with
+        # bmv2 in place of xsk); every image in one
         # run, as root in a network namespace, because p4xsk and p4xdp load xdp programs; one
         # tester run per test, so that the captures of every dataplane port (P4VETH_PCAP) and of
         # the java ends are kept per test, for misc/pot/pothop.py; a dataplane whose controller
@@ -736,7 +746,7 @@ jobs:
         mkdir -p "$cap"
         for t in $(cd ../cfg && ls p4lang-polkahet*.tst | sed 's/\.tst$//'); do
           mkdir -p "$cap/$t"
-          sudo env "PATH=$PATH" P4VETH_PCAP="$cap/$t" P4VETH_RESTART=3 ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester $t other p4lang-pcap.ini other p4lang-dpdk.ini other p4lang-xsk.ini other p4lang-xdp.ini retry 3 < <(sleep 86400 2>/dev/null) > "$cap/$t/tester.log" 2>&1 || true
+          sudo env "PATH=$PATH" P4VETH_PCAP="$cap/$t" P4VETH_RESTART=3 ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester $t other p4lang-pcap.ini other p4lang-dpdk.ini other p4lang-xsk.ini other p4lang-xdp.ini other p4lang-bmv2.ini retry 3 < <(sleep 86400 2>/dev/null) > "$cap/$t/tester.log" 2>&1 || true
           cp ../binTmp/$t-r1-eth1.pcap ../binTmp/$t-r10-eth1.pcap ../binTmp/$t.pot "$cap/$t/" || true
           ../.github/scripts/tester-result.sh "$cap/$t/tester.log"
           grep -aoE "found 1 images for features [a-z]+ polka" "$cap/$t/tester.log" | sort | uniq -c

@@ -1,6 +1,7 @@
 #!/bin/bash
-# one full TC-HET pass on the testbed VM: p4lang-polkahet01-11, java, pcap, dpdk, xsk and xdp in
-# one chain (misc/pot/genhet.py), every dataplane port captured (P4VETH_PCAP) and checked hop by
+# one full TC-HET pass on the testbed VM: p4lang-polkahet*, java, pcap, dpdk, xsk and xdp in
+# one chain (misc/pot/genhet.py; polkahet20-25 with bmv2 in place of xsk: router.json compiled and
+# the image vixesrtr/bmv2-polka-test built, see misc/p4bmv2/test/polka/README.md), every dataplane port captured (P4VETH_PCAP) and checked hop by
 # hop against misc/pot/potref.py (misc/pot/pothop.py)
 #
 # usage, as the user that owns the checkout, with the tree built (src/d.sh, cj.sh, cp.sh;
@@ -33,7 +34,7 @@ tests=$(cd ../cfg && ls p4lang-polkahet*.tst | sed 's/\.tst$//')
 for t in $tests; do
   mkdir -p "$R/$t"
   rm -f ../binTmp/$t*
-  P4VETH_PCAP="$R/$t" P4VETH_RESTART=3 ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester $t other p4lang-pcap.ini other p4lang-dpdk.ini other p4lang-xsk.ini other p4lang-xdp.ini retry 3 < <(sleep 86400 2>/dev/null) > "$R/$t/tester.log" 2>&1
+  P4VETH_PCAP="$R/$t" P4VETH_RESTART=3 ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester $t other p4lang-pcap.ini other p4lang-dpdk.ini other p4lang-xsk.ini other p4lang-xdp.ini other p4lang-bmv2.ini retry 3 < <(sleep 86400 2>/dev/null) > "$R/$t/tester.log" 2>&1
   kill $! 2>/dev/null
   cp ../binTmp/$t-r1-eth1.pcap ../binTmp/$t-r10-eth1.pcap ../binTmp/$t.pot "$R/$t/" 2>/dev/null
   ../.github/scripts/tester-result.sh "$R/$t/tester.log" > "$R/$t/result.txt" 2>&1

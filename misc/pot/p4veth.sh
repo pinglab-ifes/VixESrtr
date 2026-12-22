@@ -13,9 +13,15 @@
 #         xdp mode, or generic with P4VETH_XDP=skb; in native mode a frame redirected into a
 #         veth is received only if its peer has an xdp program, so the tester side gets
 #         p4xdp_pass.bin; needs real root, as xsk does
+#   bmv2v: simple_switch_grpc and misc/p4bmv2/forwarder.py --polka --pot of this checkout
+#         (router.json compiled), in the image vixesrtr/bmv2-polka-test
+#         (misc/p4bmv2/test/polka/Dockerfile), a privileged container that enters this network
+#         namespace (--pid=host, nsenter): port 0 (the cpu port) is BMv2 port 64, port N is N;
+#         needs docker and real root (run the tester with sudo); thrift 9090 and p4runtime 9559
+#         are bound in the namespace, so one bmv2 dataplane per tester run
 #
 # usage, the shell, then the arguments of p4udp.bin (see cfg/p4lang-pcap.ini, p4lang-dpdk.ini):
-#   p4veth.sh <pcap|dpdk|xsk|xdp> <addr> <port> <cpuport> <laddr> <raddr> <lport0> <rport0> [<lportN> <rportN>]...
+#   p4veth.sh <pcap|dpdk|xsk|xdp|bmv2v> <addr> <port> <cpuport> <laddr> <raddr> <lport0> <rport0> [<lportN> <rportN>]...
 #
 # with P4VETH_PCAP=<dir> (an existing directory), every port is also captured with tcpdump to
 # <dir>/<shell>-port<N>-tx.pcap and -rx.pcap, N the dataplane port (0 the cpu port, whose frames
@@ -31,7 +37,7 @@
 
 set -e
 dir=$(dirname "$0")/../../binTmp
-[ $# -ge 10 ] || { echo "usage: $0 <pcap|dpdk|xsk|xdp> <addr> <port> <cpuport> <laddr> <raddr> <lport0> <rport0> <lport1> <rport1>..."; exit 1; }
+[ $# -ge 10 ] || { echo "usage: $0 <pcap|dpdk|xsk|xdp|bmv2v> <addr> <port> <cpuport> <laddr> <raddr> <lport0> <rport0> <lport1> <rport1>..."; exit 1; }
 shell=${1%%:*}
 label=${1#*:}
 shift
@@ -52,6 +58,13 @@ cleanup() {
     pkill -P "$p" 2>/dev/null || true
   done
   for l in $links; do ip link del "$l" 2>/dev/null || true; done
+  if [ "$shell" = bmv2v ]; then
+    docker rm -f "p4v$tag" > /dev/null 2>&1 || true
+    if [ -n "$P4VETH_PCAP" ]; then
+      for f in forwarder.log switch.log; do cp "$dir/bmv2-p4v$tag/$f" "$P4VETH_PCAP/$label-$f" 2>/dev/null || true; done
+    fi
+    rm -rf "$dir/bmv2-p4v$tag"
+  fi
 }
 trap cleanup EXIT INT TERM
 i=0
@@ -114,6 +127,27 @@ start_dp() {
     ;;
   xdp)
     "$dir/p4xdp_user.bin" "$addr" "$port" "$cpu" "$mode" $ports <&0 &
+    ;;
+  bmv2v)
+    # the forwarder and program of this checkout, copied for each start (the forwarder writes
+    # its p4runtime log in its directory; the logs are appended across restarts); the
+    # container is gone when the forwarder exits
+    w="$dir/bmv2-p4v$tag"
+    mkdir -p "$w/p4runtime_lib"
+    src=$(cd "$(dirname "$0")/../p4bmv2" && pwd)
+    cp "$src/forwarder.py" "$src/router.json" "$src/router.txtpb" "$w/"
+    cp "$src/p4runtime_lib/"*.py "$w/p4runtime_lib/"
+    ifs=""; j=0
+    for b in $ports; do
+      if [ $j = 0 ]; then ifs="$ifs -i 64@$b"; else ifs="$ifs -i $j@$b"; fi
+      j=$((j + 1))
+    done
+    docker rm -f "p4v$tag" > /dev/null 2>&1 || true
+    docker run --rm --name "p4v$tag" --privileged --pid=host -v "$w:/w" vixesrtr/bmv2-polka-test \
+      nsenter --net=/proc/$self/ns/net sh -c "simple_switch_grpc $ifs --thrift-port 9090 --no-p4 \
+        -- --grpc-server-addr 127.0.0.1:9559 > /w/switch.log 2>&1 & sleep 3; cd /w; \
+        exec env PYTHONDONTWRITEBYTECODE=1 /root/p4-python-venv/bin/python -u forwarder.py --polka --pot \
+        --freerouter_address $addr --freerouter_port $port >> /w/forwarder.log 2>&1" < /dev/null &
     ;;
   *)
     echo "unknown shell $shell"
