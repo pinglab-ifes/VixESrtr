@@ -6,6 +6,7 @@ import org.freertr.addr.addrIP;
 import org.freertr.cry.cryHashCrcPoly;
 import org.freertr.ifc.ifcPolka;
 import org.freertr.ip.ipFwd;
+import org.freertr.ip.ipFwdTab;
 import org.freertr.pot.potAlgorithm;
 import org.freertr.pot.potCapability;
 import org.freertr.pot.potHeader;
@@ -281,6 +282,7 @@ public class cfgPotProf implements Comparable<cfgPotProf>, cfgGeneric {
                 return;
             }
             policy = pol;
+            ipFwdTab.potSteerTrigger();
             return;
         }
         if (s.equals("epoch")) {
@@ -320,6 +322,7 @@ public class cfgPotProf implements Comparable<cfgPotProf>, cfgGeneric {
         }
         if (s.equals("policy")) {
             policy = potCapability.polEnforce;
+            ipFwdTab.potSteerTrigger();
             return;
         }
         if (s.equals("epoch")) {

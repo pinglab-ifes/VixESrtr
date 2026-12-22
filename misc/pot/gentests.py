@@ -199,6 +199,11 @@ class Test:
         # different text for the same table, or the next output of r would end at its marker
         self.cmds.append("%s output show polka pot counters%s" % (r, " | include ." if alias else ""))
 
+    def show_install(self, r, alias):
+        """show polka pot install of r (the steer section among others), filed under alias"""
+        self.outputs.append(alias)
+        self.cmds.append("%s output show polka pot install | include ." % r)
+
     def expect(self, s):
         self.expects.append("pot-expect " + s)
 
@@ -639,48 +644,27 @@ def icmp_to(src, dst):
     return ip + icmp
 
 
-def t11():
+R2ROUTE94 = "ipv4 route v1 9.9.9.4 255.255.255.255 3.3.1.2"
+
+
+def steer_topology(t, r2extra=""):
+    """the chain of mpls-polkapot11 to 13: r2 a java pot headend, tun1 to r4 through r3, profile
+    corr; r2 routes 9.9.9.4, 9999::4 (advertised loopbacks of r4) and 8.8.8.4 (not advertised)
+    into tun1; fixed segment routing labels; adjacency sid index 7 on r2-r3; then the warm up"""
     global LINKS
-    t = Test("mpls-polkapot11", "polka proof of transit: labelled traffic past a java pot headend (ADR-0008 reproducer)", [
-        "ADR-0008 phase 1, a reproducer: no forwarding change, the bypass is asserted as it is today",
-        "r1 - r2 - r3 - r4; r2 is a java pot headend: tun1 to r4 through r3, profile corr, both",
-        "families inside; r2 routes 9.9.9.4, 9999::4 and 8.8.8.4 (loopbacks of r4) into tun1",
-        "segment routing labels are fixed: ipv4 base %d, ipv6 base %d, plus the node index;" % (SRB4, SRB6),
-        "the r2-r3 link has adjacency sid index 7",
-        "9.9.9.4 and 9999::4 are advertised by the igp: r1 reaches them with r4's node sid, and r2",
-        "switches that label without the ip lookup that leads into tun1 (labelled bypass)",
-        "8.8.8.4 is not advertised: r1 has a static route to r2, so r2 routes it by ip into tun1",
-        "measured, in this order, counters cleared first:",
-        " 1 r1 pings 9.9.9.4 and 9999::4: delivered, r4 verifies nothing, r3 counts no pot transit",
-        " 2 r1 injects towards r2 two icmp echoes to 9.9.9.4 with a label stack:",
-        "   [node sid r3, node sid r4] and [adjacency sid r2-r3, node sid r4]: nothing verified",
-        "   either (their delivery is not asserted; the capture of r3 eth1 shows them crossing)",
-        " 3 control: r1 pings 8.8.8.4: pot, r4 passes, r3 counts transit",
-        "snapshot r4@labelled and r3@labelled after step 2, final counters after step 3",
-        "when ADR-0008 phase 2 steers the labels, steps 1 and 2 invert: r4 must verify them",
-        "the captures are checked by misc/pot/mplscheck.py, one line per expectation:"] + [
-        "mplscheck ../binTmp/mpls-polkapot11-%s %s" % c for c in (
-            ("r3-eth1.pcap", "labels=%d dst=9.9.9.4 min=5" % (SRB4 + 4)),
-            ("r3-eth1.pcap", "labels=%d dst=9999::4 min=5" % (SRB6 + 4)),
-            ("r3-eth1.pcap", "labels=%d,%d dst=9.9.9.4 icmp=echo:0x1111 min=1 max=1" % (SRB4 + 3, SRB4 + 4)),
-            ("r3-eth1.pcap", "labels=%d dst=9.9.9.4 icmp=echo:0x1111 min=1 max=1" % (SRB4 + 4)),
-            ("r3-eth1.pcap", "type=88b5 min=5"),
-            ("r4-eth1.pcap", "labels=%d dst=9.9.9.4 icmp=echo:0x1111 min=2 max=2" % (SRB4 + 4)),
-            ("r4-eth1.pcap", "src=9.9.9.4 dst=2.2.2.1 icmp=reply:0x1111 min=2 max=2"),
-            ("r4-eth1.pcap", "type=88b5 min=5"))])
     old = LINKS
     LINKS = [(1, 2, 1), (2, 3, 2), (3, 4, 3)]
     p2 = profile("corr", 101)
     p4 = profile("corr", 101, "2.2.2.3 2.2.2.4")
     a = tunnel(1, "2.2.2.4", "2.2.2.3", "corr", "3.3.1.1", "3301::1")
     b = tunnel(1, "2.2.2.2", "2.2.2.3", None, "3.3.1.2", "3301::2")
-    r2routes = ("ipv4 route v1 9.9.9.4 255.255.255.255 3.3.1.2\nipv4 route v1 8.8.8.4 255.255.255.255 3.3.1.2\n"
+    r2routes = (R2ROUTE94 + "\nipv4 route v1 8.8.8.4 255.255.255.255 3.3.1.2\n"
                 "ipv6 route v1 9999::4 ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff 3301::2\n")
     r4loops = ("int lo1\n vrf for v1\n ipv4 addr 9.9.9.4 255.255.255.255\n ipv6 addr 9999::4 ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff\n exit\n"
                "int lo2 noadvert\n vrf for v1\n ipv4 addr 8.8.8.4 255.255.255.255\n exit\n")
     sb = (SRB4, SRB6)
     t.routers = router(1, srbase=sb, extra="ipv4 route v1 8.8.8.4 255.255.255.255 1.1.12.2\n")
-    t.routers += router(2, srbase=sb, adj={3: 7}, extra=p2 + a + r2routes)
+    t.routers += router(2, srbase=sb, adj={3: 7}, extra=r2extra + p2 + a + r2routes)
     t.routers += router(3, srbase=sb) + router(4, srbase=sb, loops=r4loops, extra=p4 + b)
     t.converge((1, 2, 3, 4), v6=True)
     LINKS = old
@@ -689,35 +673,175 @@ def t11():
     t.cmd("r2 tping 100 30 3.3.1.2 vrf v1")
     t.cmd("r2 tping 100 30 3301::2 vrf v1")
     t.cmd("r1 tping 100 30 8.8.8.4 vrf v1 sou lo0")
+    t.cmd("r1 tping 100 30 2.2.2.4 vrf v1 sou lo0")
+
+
+def t12():
+    lab4, lab6 = SRB4 + 4, SRB6 + 4
+    t = Test("mpls-polkapot12", "polka proof of transit: label steering disabled in the vrf of a java pot headend (ADR-0008)", [
+        "ADR-0008 section 2: the per-vrf opt-out, polka pot label-steering disable",
+        "the chain of mpls-polkapot11, with steering disabled in v1 of r2: nothing is steered, the",
+        "labelled traffic to the protected prefixes crosses as mpls without proof of transit (the",
+        "documented impact of the opt-out), and show polka pot install lists the exposed prefixes",
+        "measured, counters cleared first:",
+        " 1 r1 pings 9.9.9.4 and 9999::4 with r4's node sid: delivered as mpls, r4 verifies nothing",
+        " 2 control: r1 pings 8.8.8.4, routed by ip to r2: pot, r4 passes",
+        "the captures are checked by misc/pot/mplscheck.py:"] + [
+        "mplscheck ../binTmp/mpls-polkapot12-%s %s" % c for c in (
+            ("r3-eth1.pcap", "labels=%d dst=9.9.9.4 min=5" % lab4),
+            ("r3-eth1.pcap", "labels=%d dst=9999::4 min=5" % lab6),
+            ("r3-eth1.pcap", "type=88b5 min=5 max=5"))])
+    steer_topology(t, "vrf def v1\n polka pot label-steering disable\n exit\n")
+    t.clear(("r2", "r3", "r4"))
+    t.pcap("r3", 1)
+    t.cmd("r1 tping 100 10 9.9.9.4 vrf v1 sou lo0")
+    t.cmd("r1 tping 100 10 9999::4 vrf v1 sou lo0")
+    t.cmd("sleep 1000")
+    t.show("r4", "r4@labelled")
+    t.cmd("r1 tping 100 10 8.8.8.4 vrf v1 sou lo0")
+    t.show_install("r2", "r2@install")
+    t.blank()
+    t.show("r4")
+    t.expect("r4@labelled corr pass=0 " + zero_prof())
+    t.expect("r4 corr pass>0 " + zero_prof())
+    t.expect("r2@install !%d" % lab4)
+    t.expect("r2@install !%d" % lab6)
+    t.expect("r2@install v1:4 exposed-prefixes=9.9.9.4/32")
+    t.expect("r2@install v1:6 exposed-prefixes=9999::4/128")
+    return t
+
+
+def t13():
+    lab4, lab6 = SRB4 + 4, SRB6 + 4
+    t = Test("mpls-polkapot13", "polka proof of transit: label steering follows route and profile changes (ADR-0008)", [
+        "ADR-0008 requirement 6: steering during route changes and pot profile removal and install",
+        "the chain of mpls-polkapot11; r1 pings 9.9.9.4 with r4's node sid at each step, and the",
+        "steer section of show polka pot install on r2 is recorded after each change:",
+        " 1 steady: %d and %d steered, the ping is pot (r4 passes)" % (lab4, lab6),
+        " 2 r2 removes its route of 9.9.9.4 into tun1: 9.9.9.4 is no longer protected, %d goes" % lab4,
+        "   back to its swap and the ping crosses as mpls (r4 verifies nothing); %d stays" % lab6,
+        " 3 r2 adds the route again: %d steered again, the ping is pot" % lab4,
+        " 4 r2 removes the pot profile from tun1: no pot route left, nothing steered",
+        " 5 r2 sets the profile again: both steered again, the ping is pot",
+        "a step's packets are counted as the growth of r4's pass since the previous snapshot"])
+    steer_topology(t)
+    t.clear(("r2", "r3", "r4"))
+    steps = []
+
+    def step(name, conf):
+        if conf:
+            t.cmd("r2 send conf t")
+            for c in conf:
+                t.cmd("r2 send " + c)
+            t.cmd("r2 send end")
+            t.cmd("sleep 3000")
+        t.outputs.append("r2@" + name)
+        t.cmds.append("r2 output show polka pot install | exclude %s" % name)
+        t.cmd("r1 tping 100 10 9.9.9.4 vrf v1 sou lo0")
+        t.cmd("sleep 1000")
+        t.outputs.append("r4@" + name)
+        t.cmds.append("r4 output show polka pot counters | exclude %s" % name)
+        steps.append(name)
+
+    step("steady", None)
+    step("routedel", ["no " + R2ROUTE94])
+    step("routeadd", [R2ROUTE94])
+    step("profdel", ["interface tun1", "no tunnel pot-profile corr", "exit"])
+    step("profadd", ["interface tun1", "tunnel pot-profile corr", "exit"])
+    t.blank()
+    t.expect("r4@steady corr pass>0 " + zero_prof())
+    t.expect("r2@steady %d vrf=v1 afi=4 prefixes=9.9.9.4/32 dataplanes=java" % lab4)
+    t.expect("r2@steady %d vrf=v1 afi=6 prefixes=9999::4/128 dataplanes=java" % lab6)
+    t.expect("r4@routedel corr d@steady:pass=0 " + zero_prof())
+    t.expect("r2@routedel !%d" % lab4)
+    t.expect("r2@routedel %d vrf=v1 afi=6 prefixes=9999::4/128" % lab6)
+    t.expect("r4@routeadd corr d@routedel:pass>0 " + zero_prof())
+    t.expect("r2@routeadd %d vrf=v1 afi=4 prefixes=9.9.9.4/32 dataplanes=java" % lab4)
+    t.expect("r2@profdel !%d" % lab4)
+    t.expect("r2@profdel !%d" % lab6)
+    t.expect("r4@profadd corr d@profdel:pass>0 " + zero_prof())
+    t.expect("r2@profadd %d vrf=v1 afi=4 prefixes=9.9.9.4/32 dataplanes=java" % lab4)
+    t.expect("r2@profadd %d vrf=v1 afi=6 prefixes=9999::4/128 dataplanes=java" % lab6)
+    return t
+
+
+def t11():
+    lab4, lab6 = SRB4 + 4, SRB6 + 4
+    t = Test("mpls-polkapot11", "polka proof of transit: labelled traffic steered into a java pot headend (ADR-0008)", [
+        "ADR-0008: r2 steers the labels that cover a protected prefix into its pot route",
+        "phase 1 asserted the bypass here; phase 2 inverts it (its evidence stays in",
+        "docs/research/pot/evidence/adr-0008-phase1/)",
+        "r1 - r2 - r3 - r4; r2 is a java pot headend: tun1 to r4 through r3, profile corr, both",
+        "families inside; r2 routes 9.9.9.4, 9999::4 and 8.8.8.4 (loopbacks of r4) into tun1",
+        "segment routing labels are fixed: ipv4 base %d, ipv6 base %d, plus the node index;" % (SRB4, SRB6),
+        "the r2-r3 link has adjacency sid index 7",
+        "9.9.9.4 and 9999::4 are advertised by the igp: r1 reaches them with r4's node sid, which",
+        "r2 now terminates (pop, ip lookup in v1), so they enter tun1",
+        "8.8.8.4 is not advertised: r1 has a static route to r2, so r2 routes it by ip into tun1",
+        "measured, in this order, counters cleared first:",
+        " 1 r1 pings 9.9.9.4 and 9999::4 with r4's node sid: pot, r4 passes, r3 counts transit",
+        " 2 r1 injects towards r2 two icmp echoes to 9.9.9.4 with a label stack:",
+        "   [node sid r3, node sid r4]: r3's sid is not steered, it crosses as mpls (a remaining",
+        "   bypass, security model); [adjacency sid r2-r3, node sid r4]: r2 pops its adjacency",
+        "   sid, steers r4's node sid below it, pot: r4 passes exactly one more",
+        " 3 r1 pings 2.2.2.4 (r4's loopback, not protected) with r4's node sid: r2 pops it, the",
+        "   igp route pushes it again, it stays mpls and is delivered, r4 verifies nothing more",
+        " 4 control: r1 pings 8.8.8.4: pot, r4 passes",
+        "show polka pot install of r2: %d and %d steered, the adjacency sid and r3's sid not" % (lab4, lab6),
+        "the captures are checked by misc/pot/mplscheck.py, one line per expectation:"] + [
+        "mplscheck ../binTmp/mpls-polkapot11-%s %s" % c for c in (
+            ("r3-eth1.pcap", "labels=%d dst=9.9.9.4 min=0 max=0" % lab4),
+            ("r3-eth1.pcap", "labels=%d dst=9999::4 min=0 max=0" % lab6),
+            ("r3-eth1.pcap", "labels=%d,%d dst=9.9.9.4 icmp=echo:0x1111 min=1 max=1" % (SRB4 + 3, lab4)),
+            ("r3-eth1.pcap", "labels=%d dst=2.2.2.4 min=5" % lab4),
+            ("r3-eth1.pcap", "type=88b5 min=16"),
+            ("r4-eth1.pcap", "labels=%d dst=9.9.9.4 icmp=echo:0x1111 min=1 max=1" % lab4),
+            ("r4-eth1.pcap", "src=9.9.9.4 dst=2.2.2.1 icmp=reply:0x1111 min=2 max=2"),
+            ("r4-eth1.pcap", "labels=%d dst=2.2.2.4 min=5" % lab4),
+            ("r4-eth1.pcap", "type=88b5 min=16"))])
+    steer_topology(t)
     t.clear(("r2", "r3", "r4"))
     t.pcap("r3", 1)
     t.pcap("r4", 1)
     t.cmd("r1 tping 100 10 9.9.9.4 vrf v1 sou lo0")
     t.cmd("r1 tping 100 10 9999::4 vrf v1 sou lo0")
+    t.cmd("sleep 1000")
+    t.show("r3", "r3@labelled")
+    t.show("r4", "r4@labelled")
     inner = icmp_to("2.2.2.1", "9.9.9.4")
-    for labels in ((SRB4 + 3, SRB4 + 4), (SRB4 + 7, SRB4 + 4)):
+    for labels in ((SRB4 + 3, lab4), (SRB4 + 7, lab4)):
         fr = mpls_frame("000000002222", "000000001111", labels, inner)
         t.cmd("r1 send packet inject ethernet1 " + " ".join("%02x" % x for x in fr))
         t.cmd("r1 sync")
     t.cmd("sleep 2000")
-    t.show("r3", "r3@labelled")
-    t.show("r4", "r4@labelled")
+    t.outputs.append("r4@stack")
+    t.cmds.append("r4 output show polka pot counters | include r")
+    t.cmd("r1 tping 100 10 2.2.2.4 vrf v1 sou lo0")
+    t.cmd("sleep 1000")
+    t.outputs.append("r4@unprotected")
+    t.cmds.append("r4 output show polka pot counters | include c")
     t.cmd("r1 tping 100 10 8.8.8.4 vrf v1 sou lo0")
+    t.show_install("r2", "r2@install")
     t.blank()
     t.show("r3")
     t.show("r4")
-    t.expect("r4@labelled corr pass=0 " + zero_prof())
-    t.expect("r3@labelled ethernet1 transit=0 " + " ".join(ZERO_IFC))
-    t.expect("r3@labelled ethernet2 transit=0 " + " ".join(ZERO_IFC))
-    t.expect("r4 corr pass>0 " + zero_prof())
+    t.expect("r4@labelled corr pass>0 " + zero_prof())
+    t.expect("r3@labelled ethernet1 transit>0 " + " ".join(ZERO_IFC))
+    t.expect("r4@stack corr d@labelled:pass=1 " + zero_prof())
+    t.expect("r4@unprotected corr d@stack:pass=0 " + zero_prof())
+    t.expect("r4 corr d@unprotected:pass>0 " + zero_prof())
     t.expect("r3 ethernet1 transit>0 " + " ".join(ZERO_IFC))
+    t.expect("r2@install %d vrf=v1 afi=4 prefixes=9.9.9.4/32 dataplanes=java" % lab4)
+    t.expect("r2@install %d vrf=v1 afi=6 prefixes=9999::4/128 dataplanes=java" % lab6)
+    for lab in (SRB4 + 3, SRB4 + 7, SRB6 + 3, SRB6 + 7, SRB4 + 1, SRB6 + 1):
+        t.expect("r2@install !%d" % lab)
     return t
 
 
 def main():
     out = sys.argv[1]
     tests = [t01(), t_route("mpls-polkapot02", "enforce"), t_route("mpls-polkapot03", "monitor"), t04(), t05(),
-             t_policy("mpls-polkapot06", "enforce"), t_policy("mpls-polkapot07", "monitor"), t08(), t09(), t10(), t11()]
+             t_policy("mpls-polkapot06", "enforce"), t_policy("mpls-polkapot07", "monitor"), t08(), t09(), t10(), t11(), t12(), t13()]
     for t in tests:
         with open(os.path.join(out, t.name + ".tst"), "w") as f:
             f.write(t.text())

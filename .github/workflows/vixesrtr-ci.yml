@@ -131,8 +131,8 @@ jobs:
       run: |
         # every mpls-polkapot test writes its counters and expectations to ../binTmp/<test>.pot
         python3 ../.github/scripts/pot-expect.py --base . ../cfg/mpls-polkapot*.tst | tee pot-expect.log
-        # label stacks the reproducers captured (ADR-0008 phase 1): which labelled packets crossed
-        # a pot headend without entering proof of transit
+        # label stacks in the captures of the label steering tests (ADR-0008): which labelled
+        # packets entered proof of transit at the headend and which stayed mpls
         python3 ../misc/pot/mplscheck.py --base . ../cfg/mpls-polkapot*.tst | tee mplscheck.log
         echo '```' >> "$GITHUB_STEP_SUMMARY"
         grep -E '^(ok|FAIL)|^pot counters' pot-expect.log >> "$GITHUB_STEP_SUMMARY"

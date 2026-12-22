@@ -17,7 +17,9 @@ compared as text, with = only.  A row written !row must not exist, with no
 conditions.  A router name may carry a suffix, r2@pre, for a second snapshot
 of the same router taken at another moment of the test; d:column compares the
 growth of a column since that snapshot (row of r2 minus row of r2@pre), for
-counters a dataplane reports as totals since it started.
+counters a dataplane reports as totals since it started; d@name:column
+compares with the snapshot r2@name instead, for the growth between two
+moments of the test.
 
 usage: pot-expect.py [--base DIR] TEST.tst ...
     For every test file, find the .pot it declares (path relative to DIR,
@@ -31,7 +33,7 @@ import os
 import re
 import sys
 
-COND = re.compile(r"^(d:)?([a-z-]+)(>=|<=|=|>|<)(\S+)$")
+COND = re.compile(r"^(d(?:@([a-z0-9-]+))?:)?([a-z-]+)(>=|<=|=|>|<)(\S+)$")
 
 
 def parse_tables(lines):
@@ -48,7 +50,8 @@ def parse_tables(lines):
             continue
         if set(cells[0]) <= set("~-_"):
             continue
-        if cells[0] in ("profile", "interface", "entry", "egress", "answers", "dpport", "dpprof", "fallback"):
+        if cells[0] in ("profile", "interface", "entry", "egress", "answers", "dpport", "dpprof", "fallback", "steer",
+                        "steering-disabled"):
             cols = cells
             continue
         if cols is None or len(cells) != len(cols):
@@ -100,14 +103,15 @@ def check_pot(path):
             if not m:
                 res.append((False, "%s %s: bad condition %s" % (rtr, row, c)))
                 continue
-            delta, col, op, want = m.group(1), m.group(2), m.group(3), m.group(4)
+            delta, since, col, op, want = m.group(1), m.group(2) or "pre", m.group(3), m.group(4), m.group(5)
             if col not in vals:
                 res.append((False, "%s %s: no column %s" % (rtr, row, col)))
                 continue
             if delta:
-                pre = tables.get(rtr.split("@")[0] + "@pre", {}).get(row)
+                snap = rtr.split("@")[0] + "@" + since
+                pre = tables.get(snap, {}).get(row)
                 if pre is None or col not in pre or not want.isdigit():
-                    res.append((False, "%s %s: %s needs a number and the row in %s@pre" % (rtr, row, c, rtr)))
+                    res.append((False, "%s %s: %s needs a number and the row in %s" % (rtr, row, c, snap)))
                     continue
                 try:
                     got = int(vals[col]) - int(pre[col])
@@ -116,7 +120,7 @@ def check_pot(path):
                     continue
                 want = int(want)
                 ok = {"=": got == want, ">": got > want, ">=": got >= want, "<": got < want, "<=": got <= want}[op]
-                res.append((ok, "%s %s %s grew %s%d since @pre (grew %d)" % (rtr, row, col, op, want, got)))
+                res.append((ok, "%s %s %s grew %s%d since %s (grew %d)" % (rtr, row, col, op, want, snap, got)))
                 continue
             if not want.isdigit():
                 if op != "=":

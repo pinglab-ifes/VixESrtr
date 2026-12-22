@@ -26,7 +26,7 @@ roles (H headend, T transit, E egress); every implementation takes every role:
   polkahet05: H xsk, T dpdk pcap, E java r1
   polkahet06: H java r1, T pcap, E dpdk
   polkahet07: H java r10, T xdp, E xsk
-ADR-0008 phase 1 reproducers, the bypass of a dataplane headend by segment routing labels:
+ADR-0008, segment routing labels steered at a dataplane headend (phase 1 asserted the bypass):
   polkahet12: H pcap, polkahet13: H dpdk, polkahet14: H xsk, polkahet15: H xdp
 negatives, one dataplane egress each, route A in enforce and route B in monitor:
   polkahet08: E pcap, polkahet09: E dpdk, polkahet10: E xsk, polkahet11: E xdp
@@ -36,9 +36,10 @@ negatives, one dataplane egress each, route A in enforce and route B in monitor:
   bypass (right routeid, the proof misses the hop of the node that was skipped) and stripped
 
 the measured traffic goes to loopbacks that the igp does not advertise: only the pot tunnels and
-plain static routes reach them. the igp labels its traffic (segment routing), and a dataplane
-headend switches a label without the ip lookup that leads into its pot route, so the traffic is
-routed hop by hop without labels up to the headend, and the replies up to the tail
+plain static routes reach them. the igp labels its traffic (segment routing); a headend switched
+such a label without the ip lookup that leads into its pot route until ADR-0008 phase 2, so the
+traffic is routed hop by hop without labels up to the headend, and the replies up to the tail;
+polkahet12 to 15 test the labelled case
 
 every test also:
   - checks the counters before the measured phase (r2@pre in the .pot), so the measured
@@ -94,10 +95,12 @@ def lo(k, n, v6=False):
     return ("4321::%d%02d" % (n, k)) if v6 else ("2.2.2.%d%02d" % (n, k))
 
 
-def lsrp(k):
+def lsrp(k, srbase=None):
+    """srbase (ipv4, ipv6) fixes the segment routing labels: base plus the node index"""
     s = ""
-    for (afi, rid) in (("4", "4.4.4.%d" % k), ("6", "6.6.6.%d" % k)):
-        s += "router lsrp%s 1\n vrf v1\n router %s\n segrout 10 %d\n justadvert lo0\n justadvert lo1\n exit\n" % (afi, rid, k)
+    for (i, afi, rid) in ((0, "4", "4.4.4.%d" % k), (1, "6", "6.6.6.%d" % k)):
+        b = "" if srbase is None else " base %d" % srbase[i]
+        s += "router lsrp%s 1\n vrf v1\n router %s\n segrout 10 %d%s\n justadvert lo0\n justadvert lo1\n exit\n" % (afi, rid, k, b)
     return s
 
 
@@ -160,6 +163,7 @@ class Plan:
         self.measured = []
         self.inject = []
         self.shows = []
+        self.srbase = None
 
     def add(self, r, s):
         self.extra[r] = self.extra.get(r, "") + s
@@ -219,7 +223,7 @@ def java_router(k, r, link, left, mac, plan):
     s = "addrouter %s\nint eth1 eth 0000.0000.%s $%d%s$ $%d%s$\n!\n" % (r, mac, link, "b" if left else "a", link, "a" if left else "b")
     s += "vrf def v1\n rd 1:1\n label-mode per-prefix\n exit\n"
     s += loops(k, plan.loops.get(r, []))
-    s += lsrp(k)
+    s += lsrp(k, plan.srbase)
     s += dataif("eth1", k, link, left)
     s += plan.extra.get(r, "")
     return s + "!\n\n"
@@ -235,7 +239,7 @@ def controller(k, r, d, be, mac, dm, plan):
     s += ("server dhcp4 eth1\n pool 10.11.12.1 10.11.12.99\n gateway 10.11.12.254\n netmask 255.255.255.0\n dns-server 10.10.10.227\n"
           " domain-name p4l\n static 0000.0000.%s 10.11.12.111\n interface eth1\n vrf v9\n exit\n") % dm
     s += loops(k, [])
-    s += lsrp(k)
+    s += lsrp(k, plan.srbase)
     s += dataif("sdn1", k, k - 1, True)
     s += dataif("sdn2", k, k, False)
     s += plan.extra.get(r, "")
@@ -373,7 +377,7 @@ def role_test(name, desc, hops, base, first, last, comments, sr=False):
     'last' that only the pot tunnels reach crosses a pot path from hops[0] to hops[-1]; with sr,
     the headend also routes lo1 of 'last' into the pot tunnels, a destination that the igp
     advertises with a segment routing label: the traffic to it reaches the headend labelled
-    (ADR-0008 phase 1: the bypass is expected and asserted)"""
+    (ADR-0008: the headend steers that label into its pot route, phase 1 asserted the bypass)"""
     plan = Plan(name)
     head, tail = rname(hops[0]), rname(hops[-1])
     src = rname(first)
@@ -382,9 +386,10 @@ def role_test(name, desc, hops, base, first, last, comments, sr=False):
     pot_path(plan, head, tail, base, hops, near4, near6, far4, far6)
     sr4, sr6 = lo(last, 2), lo(last, 2, True)
     if sr:
+        plan.srbase = SR_BASE
         plan.add(head, "ipv4 route v1 %s 255.255.255.255 1.1.11.2\nipv6 route v1 %s ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff 1234:12::2\n" % (sr4, sr6))
         for (a, b) in ((near4, sr4), (near6, sr6)):
-            plan.measured.append({"src": a, "dst": b, "region": list(hops), "expect": "bypass"})
+            plan.measured.append({"src": a, "dst": b, "region": list(hops)})
     toward(plan, first, hops[0], far4, far6)
     toward(plan, hops[-1], last, far4, far6)
     toward(plan, last, hops[-1], near4, near6)
@@ -419,7 +424,8 @@ def role_test(name, desc, hops, base, first, last, comments, sr=False):
     for d in (far4, far6):
         s += "%s tping 100 10 %s vrf v1 sou lo1 size 1468\n" % (src, d)
     if sr:
-        # delivered, but past the headend's pot route: pothop.py asserts it crossed as mpls
+        # labelled with the node sid of 'last' up to the headend, which steers it into its pot
+        # route: pothop.py asserts it is pot on every hop of the region
         for d in (sr4, sr6):
             s += "%s tping 100 10 %s vrf v1 sou lo1\n" % (src, d)
     s += "sleep 3000\n"
@@ -433,7 +439,9 @@ def role_test(name, desc, hops, base, first, last, comments, sr=False):
             exp += ["%s potroute4:1:%d:01:0:%s/32 state=installed" % (head, base, sr4),
                     "%s potroute6:1:%d:01:0:%s/128 state=installed" % (head, base + 1, sr6),
                     "%s !potroute4:1:%s/32" % (head, sr4),
-                    "%s !potroute6:1:%s/128" % (head, sr6)]
+                    "%s !potroute6:1:%s/128" % (head, sr6),
+                    "%s %d vrf=v1 afi=4 prefixes=%s/32 dataplanes=p4:mylabel" % (head, SR_BASE[0] + last, sr4),
+                    "%s %d vrf=v1 afi=6 prefixes=%s/128 dataplanes=p4:mylabel" % (head, SR_BASE[1] + last, sr6)]
     if is_dp(hops[-1]):
         exp += ["%s potprof:1:%d:01:0 state=installed" % (tail, base),
                 "%s potprof:1:%d:01:0 state=installed" % (tail, base + 1),
@@ -524,36 +532,37 @@ def het07():
                          "r9 counts transit on port 2"])
 
 
-# ---- ADR-0008 phase 1: labelled traffic past a dataplane headend
+# ---- ADR-0008: labelled traffic steered at a dataplane headend
+
+SR_BASE = (16000, 17000)
 
 SR_COMMENTS = [
-    "ADR-0008 phase 1, a reproducer: no forwarding change, the bypass is asserted as it is today",
-    "the headend also routes lo1 of the far java end into the pot tunnels (a potroute, installed);",
-    "the igp advertises that address with a segment routing label (node sid of the far end), so",
-    "the traffic to it reaches the headend labelled and the dataplane switches the label without",
-    "the ip lookup that leads into the potroute: it crosses the pot path as mpls, unverified",
-    "control in the same run: the traffic to the unadvertised loopback, routed by ip up to the",
-    "headend, enters pot; misc/pot/pothop.py checks both (expect bypass for the labelled one)",
-    "when ADR-0008 phase 2 steers the labels, this test inverts: the labelled traffic must be pot"]
+    "ADR-0008: the headend also routes lo1 of the far java end into the pot tunnels (a potroute,",
+    "installed); the igp advertises that address with a segment routing label (node sid of the",
+    "far end, labels fixed: base %d and %d plus the node index), so the traffic to it reaches" % SR_BASE,
+    "the headend labelled; the headend steers that label (mylabel: pop, ip lookup in v1), the",
+    "potroute takes it, and it is pot on every hop: the steer row of show polka pot install says",
+    "so, and misc/pot/pothop.py checks it with the unadvertised loopback in the same run",
+    "phase 1 asserted the bypass here; its evidence stays in docs/research/pot/evidence/adr-0008-phase1/"]
 
 
 def het12():
-    return role_test("p4lang-polkahet12", "segment routing labels past a pcap pot headend (ADR-0008 reproducer)",
+    return role_test("p4lang-polkahet12", "segment routing labels steered at a pcap pot headend (ADR-0008)",
                      [2, 3, 4, 5], 1201, 1, 6, ["TC-HET (issue #51): the topology of p4lang-polkahet01, roles of polkahet02"] + SR_COMMENTS, sr=True)
 
 
 def het13():
-    return role_test("p4lang-polkahet13", "segment routing labels past a dpdk pot headend (ADR-0008 reproducer)",
+    return role_test("p4lang-polkahet13", "segment routing labels steered at a dpdk pot headend (ADR-0008)",
                      [3, 4, 5, 6], 1301, 1, 6, ["TC-HET (issue #51): the topology of p4lang-polkahet01, roles of polkahet04"] + SR_COMMENTS, sr=True)
 
 
 def het14():
-    return role_test("p4lang-polkahet14", "segment routing labels past an xsk pot headend (ADR-0008 reproducer)",
+    return role_test("p4lang-polkahet14", "segment routing labels steered at an xsk pot headend (ADR-0008)",
                      [4, 3, 2, 1], 1401, 6, 1, ["TC-HET (issue #51): the topology of p4lang-polkahet01, roles of polkahet05"] + SR_COMMENTS, sr=True)
 
 
 def het15():
-    return role_test("p4lang-polkahet15", "segment routing labels past an xdp pot headend (ADR-0008 reproducer)",
+    return role_test("p4lang-polkahet15", "segment routing labels steered at an xdp pot headend (ADR-0008)",
                      [5, 4, 3, 2], 1501, 6, 1, ["TC-HET (issue #51): the topology of p4lang-polkahet01, roles of polkahet03"] + SR_COMMENTS, sr=True)
 
 

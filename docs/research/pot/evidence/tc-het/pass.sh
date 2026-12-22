@@ -39,22 +39,25 @@ for t in $tests; do
   ../.github/scripts/tester-result.sh "$R/$t/tester.log" > "$R/$t/result.txt" 2>&1
   echo "[$n] $t: $(grep -ahE 'summary:' "$R/$t/tester.log" | tail -1 | sed -E 's/.*(on [0-9]+ cases, [0-9]+ failed).*/\1/'); images: $(grep -aoE 'found 1 images for features [a-z]+ polka' "$R/$t/tester.log" | awk '{print $6}' | sort | tr '\n' ' ')"
 done
-# the java reference reproducer of ADR-0008 phase 1 (no dataplane, no root needed)
-t=mpls-polkapot11
-mkdir -p "$R/$t"
-rm -f ../binTmp/$t*
-java -Xmx1024m -jar rtr.jar test tester $t retry 3 < <(sleep 86400 2>/dev/null) > "$R/$t/tester.log" 2>&1
-kill $! 2>/dev/null
-cp ../binTmp/$t*.pcap ../binTmp/$t.pot "$R/$t/" 2>/dev/null
-../.github/scripts/tester-result.sh "$R/$t/tester.log" > "$R/$t/result.txt" 2>&1
-python3 ../misc/pot/mplscheck.py --base . ../cfg/$t.tst > "$R/mplscheck.txt" 2>&1
-echo "[$n] $t: $(grep -ahE 'summary:' "$R/$t/tester.log" | tail -1 | sed -E 's/.*(on [0-9]+ cases, [0-9]+ failed).*/\1/')"
-python3 ../.github/scripts/pot-expect.py --pot "$R"/p4lang-polkahet*/*.pot "$R/$t/$t.pot" > "$R/pot-expect.txt" 2>&1
+# the java label steering tests of ADR-0008 (no dataplane, no root needed); at c82402e982 (phase 1)
+# only mpls-polkapot11, which asserted the bypass then
+javas="mpls-polkapot11 mpls-polkapot12 mpls-polkapot13"
+for t in $javas; do
+  mkdir -p "$R/$t"
+  rm -f ../binTmp/$t*
+  java -Xmx1024m -jar rtr.jar test tester $t retry 3 < <(sleep 86400 2>/dev/null) > "$R/$t/tester.log" 2>&1
+  kill $! 2>/dev/null
+  cp ../binTmp/$t*.pcap ../binTmp/$t.pot "$R/$t/" 2>/dev/null
+  ../.github/scripts/tester-result.sh "$R/$t/tester.log" > "$R/$t/result.txt" 2>&1
+  echo "[$n] $t: $(grep -ahE 'summary:' "$R/$t/tester.log" | tail -1 | sed -E 's/.*(on [0-9]+ cases, [0-9]+ failed).*/\1/')"
+done
+python3 ../misc/pot/mplscheck.py --base . $(for t in $javas; do echo ../cfg/$t.tst; done) > "$R/mplscheck.txt" 2>&1
+python3 ../.github/scripts/pot-expect.py --pot "$R"/p4lang-polkahet*/*.pot "$R"/mpls-polkapot*/*.pot > "$R/pot-expect.txt" 2>&1
 python3 ../misc/pot/pothop.py --csv "$R/hops.csv" "$R"/p4lang-polkahet* > "$R/pothop.txt" 2>&1
 (cd "$R" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
 chown -R "$SUDO_UID:$SUDO_GID" "$R"
 echo "[$n] finished in $R:"
-echo "  passed: $(cat "$R"/*/tester.log | grep -aoE ';(p4lang-polkahet[0-9]+|mpls-polkapot11)\.tst;success;' | sort -u | wc -l) of $(($(echo $tests | wc -w) + 1))"
+echo "  passed: $(cat "$R"/*/tester.log | grep -aoE ';(p4lang-polkahet[0-9]+|mpls-polkapot1[1-3])\.tst;success;' | sort -u | wc -l) of $(($(echo $tests $javas | wc -w)))"
 grep -E "^pot counters" "$R/pot-expect.txt" | sed 's/^/  /'
 grep -E "^hop by hop|^FAIL" "$R/pothop.txt" | sed 's/^/  /'
 grep -E "^mpls checks" "$R/mplscheck.txt" | sed 's/^/  /'

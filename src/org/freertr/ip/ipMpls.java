@@ -1189,6 +1189,16 @@ public class ipMpls implements ifcUp {
                     }
                 }
             }
+            ipFwd str = ntry.potSteer;
+            if (str != null) {
+                // ADR-0008: terminate like a local label of the protected vrf, an inner label
+                // is handled by the label table as before
+                if (pck.MPLSbottom) {
+                    str.mplsRxPack(fwd4, fwd6, fwdE, fwdM, str.commonLabel, pck);
+                    return;
+                }
+                continue;
+            }
             if (ntry.nextHop != null) {
                 fwd.mplsRxPack(fwd4, fwd6, fwdE, fwdM, ntry, pck);
                 return;

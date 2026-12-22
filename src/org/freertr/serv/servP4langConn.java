@@ -1620,6 +1620,9 @@ public class servP4langConn implements Runnable {
                 return;
             }
             lower.sendLine("mylabel" + ntry.forwarder.ipVersion + "_del" + " " + ntry.label + " " + vrf.id);
+            if (ntry.potSteer != null) {
+                return;
+            }
             if (lower.expSrv6 == null) {
                 return;
             }
@@ -1661,6 +1664,13 @@ public class servP4langConn implements Runnable {
         ntry = ntry.copyBytes();
         if (ntry.pweIfc != null) {
             return;
+        }
+        if ((ntry.potSteer != null) && (ntry.bier == null) && (ntry.duplicate == null)) {
+            // ADR-0008: the steered label is exported as the vrf's own label, mylabel
+            ntry.forwarder = ntry.potSteer;
+            ntry.iface = null;
+            ntry.nextHop = null;
+            ntry.remoteLab = null;
         }
         if (ntry.bier != null) {
             tabLabelEntry old = labels.find(ntry);
@@ -1713,6 +1723,9 @@ public class servP4langConn implements Runnable {
             }
             labels.put(ntry);
             lower.sendLine("mylabel" + ntry.forwarder.ipVersion + "_" + act + " " + ntry.label + " " + vrf.id);
+            if (ntry.potSteer != null) {
+                return;
+            }
             if (lower.expSrv6 == null) {
                 return;
             }

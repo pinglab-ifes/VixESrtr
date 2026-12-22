@@ -424,6 +424,21 @@ public class ipFwd implements Runnable, Comparable<ipFwd> {
     public boolean mplsPropTtl = true;
 
     /**
+     * proof of transit label steering disabled in this vrf (ADR-0008)
+     */
+    public boolean potSteerOff;
+
+    /**
+     * proof of transit steered labels: label, prefixes, previous action
+     */
+    public List<String> potSteerRows = new ArrayList<String>();
+
+    /**
+     * protected prefixes whose labels are not steered, steering disabled
+     */
+    public List<String> potSteerExposed = new ArrayList<String>();
+
+    /**
      * mpls extended report
      */
     public boolean mplsExtRep = true;
