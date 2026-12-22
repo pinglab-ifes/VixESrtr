@@ -36,7 +36,9 @@ This holds whichever dataplane forwards V: the Java dataplane, or an external on
 **Steered labels.** For every such (P, V), the labels H owns whose forwarding equivalence class covers P are steered:
 - the segment routing node SID of the router that owns P;
 - the prefix SID of P, if one exists;
-- an LDP or BGP per-prefix label for P.
+- an LDP or BGP per-prefix label for P (not in phase 2, see the scope below).
+
+**Scope of phase 2 (maintainer decision, 2026-12-22): segment routing only.** Phase 2 steers the segment routing labels of the first two items, the global block labels of lsrp, isis, ospf, bgp and pvrp. LDP and BGP labelled forwarding are not steered by phase 2. Each gets its own later phase, with its own regression tests and pull request, tracked in #56. Until then, LDP and BGP labelled traffic to a protected prefix can still pass the headend without proof of transit (security model, bypass scenarios).
 
 **What steering does.** A steered label terminates at H: pop it, then IP lookup in V. This is the existing `mylabel4/6 <label> <vrf>` action of the Common Message API, already sent today for labels local to a VRF.
 - **Protected traffic:** a packet to P takes the potroute and enters the tunnel.

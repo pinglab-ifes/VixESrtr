@@ -9,7 +9,9 @@ description polka proof of transit: label steering follows route and profile cha
 !  3 r2 adds the route again: 16004 steered again, the ping is pot
 !  4 r2 removes the pot profile from tun1: no pot route left, nothing steered
 !  5 r2 sets the profile again: both steered again, the ping is pot
-! a step's packets are counted as the growth of r4's pass since the previous snapshot
+! a step's packets are counted as the growth of r4's pass since the previous snapshot;
+! show mpls forwarding of r2 after each step: the steered labels carry pot-steer, and
+! without the route or the profile they are back to their original action (swap to r3)
 
 addrouter r1
 int eth1 eth 0000.0000.1111 $1a$ $1b$
@@ -285,6 +287,7 @@ r2 output show polka pot install | exclude steady
 r1 tping 100 10 9.9.9.4 vrf v1 sou lo0
 sleep 1000
 r4 output show polka pot counters | exclude steady
+r2 output show mpls forwarding | exclude steady
 r2 send conf t
 r2 send no ipv4 route v1 9.9.9.4 255.255.255.255 3.3.1.2
 r2 send end
@@ -293,6 +296,7 @@ r2 output show polka pot install | exclude routedel
 r1 tping 100 10 9.9.9.4 vrf v1 sou lo0
 sleep 1000
 r4 output show polka pot counters | exclude routedel
+r2 output show mpls forwarding | exclude routedel
 r2 send conf t
 r2 send ipv4 route v1 9.9.9.4 255.255.255.255 3.3.1.2
 r2 send end
@@ -301,6 +305,7 @@ r2 output show polka pot install | exclude routeadd
 r1 tping 100 10 9.9.9.4 vrf v1 sou lo0
 sleep 1000
 r4 output show polka pot counters | exclude routeadd
+r2 output show mpls forwarding | exclude routeadd
 r2 send conf t
 r2 send interface tun1
 r2 send no tunnel pot-profile corr
@@ -311,6 +316,7 @@ r2 output show polka pot install | exclude profdel
 r1 tping 100 10 9.9.9.4 vrf v1 sou lo0
 sleep 1000
 r4 output show polka pot counters | exclude profdel
+r2 output show mpls forwarding | exclude profdel
 r2 send conf t
 r2 send interface tun1
 r2 send tunnel pot-profile corr
@@ -321,6 +327,7 @@ r2 output show polka pot install | exclude profadd
 r1 tping 100 10 9.9.9.4 vrf v1 sou lo0
 sleep 1000
 r4 output show polka pot counters | exclude profadd
+r2 output show mpls forwarding | exclude profadd
 
 
 output ../binTmp/mpls-polkapot13.pot
@@ -338,24 +345,44 @@ pot-expect r2@profdel !17004
 pot-expect r4@profadd corr d@profdel:pass>0 fail=0 route-mismatch=0 stale-epoch=0 alg-mismatch=0 unresolved=0 disabled=0 missing=0
 pot-expect r2@profadd 16004 vrf=v1 afi=4 prefixes=9.9.9.4/32 dataplanes=java
 pot-expect r2@profadd 17004 vrf=v1 afi=6 prefixes=9999::4/128 dataplanes=java
+pot-expect r2@mpls-steady 16004 vrf=v1:4 iface=ethernet2 hop=1.1.23.3 label=16004 targets=pot-steer
+pot-expect r2@mpls-steady 17004 vrf=v1:6 iface=ethernet2 hop=1234:23::3 label=17004 targets=pot-steer
+pot-expect r2@mpls-routedel 16004 vrf=v1:4 iface=ethernet2 hop=1.1.23.3 label=16004 targets=
+pot-expect r2@mpls-routedel 17004 vrf=v1:6 iface=ethernet2 hop=1234:23::3 label=17004 targets=pot-steer
+pot-expect r2@mpls-routeadd 16004 vrf=v1:4 iface=ethernet2 hop=1.1.23.3 label=16004 targets=pot-steer
+pot-expect r2@mpls-routeadd 17004 vrf=v1:6 iface=ethernet2 hop=1234:23::3 label=17004 targets=pot-steer
+pot-expect r2@mpls-profdel 16004 vrf=v1:4 iface=ethernet2 hop=1.1.23.3 label=16004 targets=
+pot-expect r2@mpls-profdel 17004 vrf=v1:6 iface=ethernet2 hop=1234:23::3 label=17004 targets=
+pot-expect r2@mpls-profadd 16004 vrf=v1:4 iface=ethernet2 hop=1.1.23.3 label=16004 targets=pot-steer
+pot-expect r2@mpls-profadd 17004 vrf=v1:6 iface=ethernet2 hop=1234:23::3 label=17004 targets=pot-steer
 pot-router r2@steady
 <!>show:0
 pot-router r4@steady
 <!>show:1
-pot-router r2@routedel
+pot-router r2@mpls-steady
 <!>show:2
-pot-router r4@routedel
+pot-router r2@routedel
 <!>show:3
-pot-router r2@routeadd
+pot-router r4@routedel
 <!>show:4
-pot-router r4@routeadd
+pot-router r2@mpls-routedel
 <!>show:5
-pot-router r2@profdel
+pot-router r2@routeadd
 <!>show:6
-pot-router r4@profdel
+pot-router r4@routeadd
 <!>show:7
-pot-router r2@profadd
+pot-router r2@mpls-routeadd
 <!>show:8
-pot-router r4@profadd
+pot-router r2@profdel
 <!>show:9
+pot-router r4@profdel
+<!>show:10
+pot-router r2@mpls-profdel
+<!>show:11
+pot-router r2@profadd
+<!>show:12
+pot-router r4@profadd
+<!>show:13
+pot-router r2@mpls-profadd
+<!>show:14
 !

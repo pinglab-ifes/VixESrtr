@@ -1190,7 +1190,7 @@ public class ipMpls implements ifcUp {
                 }
             }
             ipFwd str = ntry.potSteer;
-            if (str != null) {
+            if ((str != null) && (str == fwd)) {
                 // ADR-0008: terminate like a local label of the protected vrf, an inner label
                 // is handled by the label table as before
                 if (pck.MPLSbottom) {

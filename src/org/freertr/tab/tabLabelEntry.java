@@ -655,6 +655,9 @@ public class tabLabelEntry implements Comparable<tabLabelEntry> {
         if (key != ky) {
             return;
         }
+        if (forwarder != null) {
+            forwarder.potSteerKick();
+        }
         forwarder = null;
         iface = null;
         nextHop = null;
@@ -711,10 +714,22 @@ public class tabLabelEntry implements Comparable<tabLabelEntry> {
         if (key != ky) {
             return;
         }
+        boolean chg = (forwarder != fwd) || (iface != ifc) || (nextHop == null) || (nextHop.compareTo(hop) != 0) || tabRouteUtil.diffIntList(remoteLab, lab);
+        ipFwd old = forwarder;
         forwarder = fwd;
         iface = ifc;
         nextHop = hop.copyBytes();
         remoteLab = smalist.copyLabels(lab);
+        if (!chg) {
+            return;
+        }
+        // ADR-0008: the steering of a vrf with pot routes follows its labels
+        if (old != null) {
+            old.potSteerKick();
+        }
+        if ((fwd != null) && (fwd != old)) {
+            fwd.potSteerKick();
+        }
     }
 
     /**

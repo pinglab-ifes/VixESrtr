@@ -13,7 +13,9 @@ expectations and the captured "show polka pot counters" tables:
 An expectation names a router, a row (the first cell: profile, interface,
 install entry, egress profile or answers server) and conditions
 column<op>value with op one of = > >= < <=; a value that is not a number is
-compared as text, with = only.  A row written !row must not exist, with no
+compared as text, with = only; an empty value (targets=) asks for an empty
+cell. The label table of show mpls forwarding is read too: its second label
+column, the outgoing label, is the column label.  A row written !row must not exist, with no
 conditions.  A router name may carry a suffix, r2@pre, for a second snapshot
 of the same router taken at another moment of the test; d:column compares the
 growth of a column since that snapshot (row of r2 minus row of r2@pre), for
@@ -33,7 +35,7 @@ import os
 import re
 import sys
 
-COND = re.compile(r"^(d(?:@([a-z0-9-]+))?:)?([a-z-]+)(>=|<=|=|>|<)(\S+)$")
+COND = re.compile(r"^(d(?:@([a-z0-9-]+))?:)?([a-z-]+)(>=|<=|=|>|<)(\S*)$")
 
 
 def parse_tables(lines):
@@ -51,7 +53,7 @@ def parse_tables(lines):
         if set(cells[0]) <= set("~-_"):
             continue
         if cells[0] in ("profile", "interface", "entry", "egress", "answers", "dpport", "dpprof", "fallback", "steer",
-                        "steering-disabled"):
+                        "steering-disabled", "label"):
             cols = cells
             continue
         if cols is None or len(cells) != len(cols):

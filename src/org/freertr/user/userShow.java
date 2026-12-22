@@ -2499,7 +2499,7 @@ public class userShow {
                     for (int i = 0; i < cfgAll.dmnP4lang.size(); i++) {
                         cfgAll.dmnP4lang.get(i).getPotDataplaneCounters(prt, prf);
                     }
-                    lst = new userFormat("|", "steer|vrf|afi|prefixes|previous|dataplanes");
+                    lst = new userFormat("|", "steer|vrf|afi|prefixes|previous|next-hop|out-label|dataplanes");
                     userFormat exp = new userFormat("|", "steering-disabled|exposed-prefixes");
                     for (int i = 0; i < cfgAll.vrfs.size(); i++) {
                         cfgVrf vrf = cfgAll.vrfs.get(i);
@@ -2518,7 +2518,7 @@ public class userShow {
                                         dps += " " + st;
                                     }
                                 }
-                                lst.add(r[0] + "|" + vrf.name + "|" + fwds[f].ipVersion + "|" + r[1] + "|" + r[2] + "|" + (dps.length() < 1 ? "java" : dps.trim()));
+                                lst.add(r[0] + "|" + vrf.name + "|" + fwds[f].ipVersion + "|" + r[1] + "|" + r[2] + "|" + r[3] + "|" + r[4] + "|" + (dps.length() < 1 ? "java" : dps.trim()));
                             }
                             if (fwds[f].potSteerOff) {
                                 String e = "";

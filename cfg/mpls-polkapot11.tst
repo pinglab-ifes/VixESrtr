@@ -17,18 +17,19 @@ description polka proof of transit: labelled traffic steered into a java pot hea
 !    bypass, security model); [adjacency sid r2-r3, node sid r4]: r2 pops its adjacency
 !    sid, steers r4's node sid below it, pot: r4 passes exactly one more
 !  3 r1 pings 2.2.2.4 (r4's loopback, not protected) with r4's node sid: r2 pops it, the
-!    igp route pushes it again, it stays mpls and is delivered, r4 verifies nothing more
+!    igp route pushes it again, it stays mpls and is delivered, r4 verifies nothing more;
+!    each echo crosses r3 and reaches r4 exactly once (no forwarding loop)
 !  4 control: r1 pings 8.8.8.4: pot, r4 passes
 ! show polka pot install of r2: 16004 and 17004 steered, the adjacency sid and r3's sid not
 ! the captures are checked by misc/pot/mplscheck.py, one line per expectation:
 ! mplscheck ../binTmp/mpls-polkapot11-r3-eth1.pcap labels=16004 dst=9.9.9.4 min=0 max=0
 ! mplscheck ../binTmp/mpls-polkapot11-r3-eth1.pcap labels=17004 dst=9999::4 min=0 max=0
 ! mplscheck ../binTmp/mpls-polkapot11-r3-eth1.pcap labels=16003,16004 dst=9.9.9.4 icmp=echo:0x1111 min=1 max=1
-! mplscheck ../binTmp/mpls-polkapot11-r3-eth1.pcap labels=16004 dst=2.2.2.4 min=5
+! mplscheck ../binTmp/mpls-polkapot11-r3-eth1.pcap labels=16004 dst=2.2.2.4 min=5 max=5
 ! mplscheck ../binTmp/mpls-polkapot11-r3-eth1.pcap type=88b5 min=16
 ! mplscheck ../binTmp/mpls-polkapot11-r4-eth1.pcap labels=16004 dst=9.9.9.4 icmp=echo:0x1111 min=1 max=1
 ! mplscheck ../binTmp/mpls-polkapot11-r4-eth1.pcap src=9.9.9.4 dst=2.2.2.1 icmp=reply:0x1111 min=2 max=2
-! mplscheck ../binTmp/mpls-polkapot11-r4-eth1.pcap labels=16004 dst=2.2.2.4 min=5
+! mplscheck ../binTmp/mpls-polkapot11-r4-eth1.pcap labels=16004 dst=2.2.2.4 min=5 max=5
 ! mplscheck ../binTmp/mpls-polkapot11-r4-eth1.pcap type=88b5 min=16
 
 addrouter r1
@@ -333,8 +334,8 @@ pot-expect r4@stack corr d@labelled:pass=1 fail=0 route-mismatch=0 stale-epoch=0
 pot-expect r4@unprotected corr d@stack:pass=0 fail=0 route-mismatch=0 stale-epoch=0 alg-mismatch=0 unresolved=0 disabled=0 missing=0
 pot-expect r4 corr d@unprotected:pass>0 fail=0 route-mismatch=0 stale-epoch=0 alg-mismatch=0 unresolved=0 disabled=0 missing=0
 pot-expect r3 ethernet1 transit>0 ttl-expired=0 malformed=0 unsupported=0 unknown-profile=0
-pot-expect r2@install 16004 vrf=v1 afi=4 prefixes=9.9.9.4/32 dataplanes=java
-pot-expect r2@install 17004 vrf=v1 afi=6 prefixes=9999::4/128 dataplanes=java
+pot-expect r2@install 16004 vrf=v1 afi=4 prefixes=9.9.9.4/32 previous=swap next-hop=1.1.23.3 out-label=16004 dataplanes=java
+pot-expect r2@install 17004 vrf=v1 afi=6 prefixes=9999::4/128 previous=swap next-hop=1234:23::3 out-label=17004 dataplanes=java
 pot-expect r2@install !16003
 pot-expect r2@install !16007
 pot-expect r2@install !17003

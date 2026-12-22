@@ -1665,7 +1665,7 @@ public class servP4langConn implements Runnable {
         if (ntry.pweIfc != null) {
             return;
         }
-        if ((ntry.potSteer != null) && (ntry.bier == null) && (ntry.duplicate == null)) {
+        if ((ntry.potSteer != null) && (ntry.potSteer == ntry.forwarder) && (ntry.bier == null) && (ntry.duplicate == null)) {
             // ADR-0008: the steered label is exported as the vrf's own label, mylabel
             ntry.forwarder = ntry.potSteer;
             ntry.iface = null;

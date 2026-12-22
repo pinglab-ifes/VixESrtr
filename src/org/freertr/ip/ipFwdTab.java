@@ -2185,14 +2185,15 @@ public class ipFwdTab {
                 lab = ntry.remoteLab.get(0);
             }
             if ((lab < 0) || (lab == ipMpls.labelImp)) {
-                prev = "pop " + ntry.nextHop;
+                prev = "pop|" + ntry.nextHop + "|-";
             } else {
-                prev = "swap " + ntry.nextHop + " " + lab;
+                prev = "swap|" + ntry.nextHop + "|" + lab;
             }
             rows.add(ntry.label + "|" + why + "|" + prev);
         }
         lower.potSteerRows = rows;
         lower.potSteerExposed = exposed;
+        lower.potSteerWatch = !prot.isEmpty();
     }
 
     /**
