@@ -104,6 +104,8 @@ struct bpf_object *loadProg(char *file) {
     potport_fd = mapFd(obj, "potports", 0);
     potprof_fd = mapFd(obj, "potprofs", 0);
     potprot_fd = mapFd(obj, "potprots", 0);
+    // since the mpolka merge the program sends through this devmap (absent in p4xdp_krno)
+    txdevs_fd = mapFd(obj, "tx_devs", 0);
     potEnabled = (potport_fd >= 0) && (potprof_fd >= 0) && (potprot_fd >= 0);
     return obj;
 }
@@ -137,7 +139,9 @@ void resetTables() {
     for (k = 0; k < 3; k++) {
         prt.idx = rxIfc;
         bpf_map_update_elem(tx_ports_fd, &k, &prt, BPF_ANY);
+        if (txdevs_fd >= 0) setTxDev(txdevs_fd, k, rxIfc, -1);
     }
+    if (txdevs_fd >= 0) setTxDev(txdevs_fd, maxPorts, rxIfc, -1); // the cpu port
 }
 
 void docmd(const char *line) {
