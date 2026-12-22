@@ -652,7 +652,7 @@ def icmp_to(src, dst):
 R2ROUTE94 = "ipv4 route v1 9.9.9.4 255.255.255.255 3.3.1.2"
 
 
-def steer_topology(t, r2extra="", links=None, metric=None, extras=None, warm=True):
+def steer_topology(t, r2extra="", links=None, metric=None, extras=None, warm=True, r3loops=""):
     """the chain of mpls-polkapot11 to 15: r2 a java pot headend, tun1 to r4 through r3, profile
     corr; r2 routes 9.9.9.4, 9999::4 (advertised loopbacks of r4) and 8.8.8.4 (not advertised)
     into tun1; fixed segment routing labels; adjacency sid index 7 on r2-r3; then the warm up.
@@ -681,6 +681,8 @@ def steer_topology(t, r2extra="", links=None, metric=None, extras=None, warm=Tru
             t.routers += router(2, srbase=sb, metric=metric.get(2), adj={3: 7}, extra=r2extra + p2 + a + r2routes + ex)
         elif k == 4:
             t.routers += router(4, srbase=sb, metric=metric.get(4), loops=r4loops, extra=p4 + b + ex)
+        elif k == 3:
+            t.routers += router(3, srbase=sb, metric=metric.get(3), loops=r3loops, extra=ex)
         else:
             t.routers += router(k, srbase=sb, metric=metric.get(k), extra=ex)
     t.converge(tuple(nodes), v6=True)
@@ -742,20 +744,27 @@ def t13():
         " 3 r2 adds the route again: %d steered again, the ping is pot" % lab4,
         " 4 r2 removes the pot profile from tun1: no pot route left, nothing steered",
         " 5 r2 sets the profile again: both steered again, the ping is pot",
+        " 6 the owner changes: r4 shuts lo1 and r3 brings up its own lo1 with 9.9.9.4 and 9999::4;",
+        "   r3's node sids %d and %d are steered instead of r4's, the ping (now labelled with" % (SRB4 + 3, SRB6 + 3),
+        "   r3's sid) is pot to r4, which hands it to r3",
+        " 7 back to r4: r4's sids steered again, r3's not",
         "a step's packets are counted as the growth of r4's pass since the previous snapshot;",
         "show mpls forwarding of r2 after each step: the steered labels carry pot-steer, and",
         "without the route or the profile they are back to their original action (swap to r3)"])
-    steer_topology(t)
+    r3loops = ("int lo1\n vrf for v1\n ipv4 addr 9.9.9.4 255.255.255.255\n ipv6 addr 9999::4 ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff\n"
+               " shutdown\n exit\n")
+    steer_topology(t, r3loops=r3loops)
     t.clear(("r2", "r3", "r4"))
     steps = []
 
-    def step(name, conf):
+    def step(name, conf, where="r2"):
         if conf:
-            t.cmd("r2 send conf t")
-            for c in conf:
-                t.cmd("r2 send " + c)
-            t.cmd("r2 send end")
-            t.cmd("sleep 3000")
+            for (r, cl) in conf if where is None else ((where, conf),):
+                t.cmd("%s send conf t" % r)
+                for c in cl:
+                    t.cmd("%s send %s" % (r, c))
+                t.cmd("%s send end" % r)
+            t.cmd("sleep %d" % (3000 if where else 10000))
         t.outputs.append("r2@" + name)
         t.cmds.append("r2 output show polka pot install | exclude %s" % name)
         t.cmd("r1 tping 100 10 9.9.9.4 vrf v1 sou lo0")
@@ -770,6 +779,8 @@ def t13():
     step("routeadd", [R2ROUTE94])
     step("profdel", ["interface tun1", "no tunnel pot-profile corr", "exit"])
     step("profadd", ["interface tun1", "tunnel pot-profile corr", "exit"])
+    step("ownermove", [("r4", ["interface loopback1", "shutdown", "exit"]), ("r3", ["interface loopback1", "no shutdown", "exit"])], None)
+    step("ownerback", [("r3", ["interface loopback1", "shutdown", "exit"]), ("r4", ["interface loopback1", "no shutdown", "exit"])], None)
     t.blank()
     t.expect("r4@steady corr pass>0 " + zero_prof())
     t.expect("r2@steady %d vrf=v1 afi=4 prefixes=9.9.9.4/32 dataplanes=java" % lab4)
@@ -784,6 +795,16 @@ def t13():
     t.expect("r4@profadd corr d@profdel:pass>0 " + zero_prof())
     t.expect("r2@profadd %d vrf=v1 afi=4 prefixes=9.9.9.4/32 dataplanes=java" % lab4)
     t.expect("r2@profadd %d vrf=v1 afi=6 prefixes=9999::4/128 dataplanes=java" % lab6)
+    t.expect("r4@ownermove corr d@profadd:pass>0 " + zero_prof())
+    t.expect("r2@ownermove %d vrf=v1 afi=4 prefixes=9.9.9.4/32 previous=swap next-hop=1.1.23.3 out-label=%d dataplanes=java" % (SRB4 + 3, SRB4 + 3))
+    t.expect("r2@ownermove %d vrf=v1 afi=6 prefixes=9999::4/128 previous=swap next-hop=1234:23::3 out-label=%d dataplanes=java" % (SRB6 + 3, SRB6 + 3))
+    t.expect("r2@ownermove !%d" % lab4)
+    t.expect("r2@ownermove !%d" % lab6)
+    t.expect("r4@ownerback corr d@ownermove:pass>0 " + zero_prof())
+    t.expect("r2@ownerback %d vrf=v1 afi=4 prefixes=9.9.9.4/32 dataplanes=java" % lab4)
+    t.expect("r2@ownerback %d vrf=v1 afi=6 prefixes=9999::4/128 dataplanes=java" % lab6)
+    t.expect("r2@ownerback !%d" % (SRB4 + 3))
+    t.expect("r2@ownerback !%d" % (SRB6 + 3))
     for (st, l4, l6) in (("steady", "pot-steer", "pot-steer"), ("routedel", "", "pot-steer"), ("routeadd", "pot-steer", "pot-steer"),
                          ("profdel", "", ""), ("profadd", "pot-steer", "pot-steer")):
         t.expect("r2@mpls-%s %d vrf=v1:4 iface=ethernet2 hop=1.1.23.3 label=%d targets=%s" % (st, lab4, lab4, l4))

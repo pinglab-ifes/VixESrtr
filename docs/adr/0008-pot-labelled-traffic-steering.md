@@ -121,7 +121,7 @@ Phase 1 status: implemented in PR #57. CI and two VM passes with the real backen
 
 **Phase 2: implement and validate.**
 
-Phase 2 status: implementation in progress on `feature/pot-adr0008-phase2` (draft PR). Steering is computed in `ipFwdTab` per VRF and exported as `mylabel`; the phase 1 tests are inverted and pass on Java (`mpls-polkapot11`) and, in the dry run where every dataplane is p4emu over libpcap, on the four headends (`p4lang-polkahet12`–`15`). The opt-out (`mpls-polkapot12`) and route and profile changes (`mpls-polkapot13`) are tested. Still open before review: the VM passes with the real backends, dataplane reconnection, topology reconvergence, multiple VRFs, the label stack and adjacency SID cases on the external dataplanes, and the byte-identical export check without PoT.
+Phase 2 status: implemented in #58, segment routing only. Steering is computed in `ipFwdTab` per VRF, recomputed on route, label, profile and policy changes, and exported as `mylabel`. Every validation of the plan below has a test, listed with its results in [docs/research/pot/evidence/adr-0008-phase2/](../research/pot/evidence/adr-0008-phase2/README.md). The two VM passes with the real backends are recorded there.
 - Implement sections 1 to 3.
 - The phase 1 tests invert their assertions: the protected traffic is PoT on every hop, and the unprotected traffic of the same router stays MPLS and is delivered.
 - The phase 1 evidence stays as it is.

@@ -9,6 +9,10 @@ description polka proof of transit: label steering follows route and profile cha
 !  3 r2 adds the route again: 16004 steered again, the ping is pot
 !  4 r2 removes the pot profile from tun1: no pot route left, nothing steered
 !  5 r2 sets the profile again: both steered again, the ping is pot
+!  6 the owner changes: r4 shuts lo1 and r3 brings up its own lo1 with 9.9.9.4 and 9999::4;
+!    r3's node sids 16003 and 17003 are steered instead of r4's, the ping (now labelled with
+!    r3's sid) is pot to r4, which hands it to r3
+!  7 back to r4: r4's sids steered again, r3's not
 ! a step's packets are counted as the growth of r4's pass since the previous snapshot;
 ! show mpls forwarding of r2 after each step: the steered labels carry pot-steer, and
 ! without the route or the profile they are back to their original action (swap to r3)
@@ -133,6 +137,12 @@ int lo0
  ipv4 addr 2.2.2.3 255.255.255.255
  ipv6 addr 4321::3 ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
  exit
+int lo1
+ vrf for v1
+ ipv4 addr 9.9.9.4 255.255.255.255
+ ipv6 addr 9999::4 ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+ shutdown
+ exit
 router lsrp4 1
  vrf v1
  router 4.4.4.3
@@ -140,6 +150,7 @@ router lsrp4 1
  justadvert lo0
  justadvert eth1
  justadvert eth2
+ justadvert lo1
  exit
 router lsrp6 1
  vrf v1
@@ -148,6 +159,7 @@ router lsrp6 1
  justadvert lo0
  justadvert eth1
  justadvert eth2
+ justadvert lo1
  exit
 int eth1
  vrf for v1
@@ -328,6 +340,38 @@ r1 tping 100 10 9.9.9.4 vrf v1 sou lo0
 sleep 1000
 r4 output show polka pot counters | exclude profadd
 r2 output show mpls forwarding | exclude profadd
+r4 send conf t
+r4 send interface loopback1
+r4 send shutdown
+r4 send exit
+r4 send end
+r3 send conf t
+r3 send interface loopback1
+r3 send no shutdown
+r3 send exit
+r3 send end
+sleep 10000
+r2 output show polka pot install | exclude ownermove
+r1 tping 100 10 9.9.9.4 vrf v1 sou lo0
+sleep 1000
+r4 output show polka pot counters | exclude ownermove
+r2 output show mpls forwarding | exclude ownermove
+r3 send conf t
+r3 send interface loopback1
+r3 send shutdown
+r3 send exit
+r3 send end
+r4 send conf t
+r4 send interface loopback1
+r4 send no shutdown
+r4 send exit
+r4 send end
+sleep 10000
+r2 output show polka pot install | exclude ownerback
+r1 tping 100 10 9.9.9.4 vrf v1 sou lo0
+sleep 1000
+r4 output show polka pot counters | exclude ownerback
+r2 output show mpls forwarding | exclude ownerback
 
 
 output ../binTmp/mpls-polkapot13.pot
@@ -345,6 +389,16 @@ pot-expect r2@profdel !17004
 pot-expect r4@profadd corr d@profdel:pass>0 fail=0 route-mismatch=0 stale-epoch=0 alg-mismatch=0 unresolved=0 disabled=0 missing=0
 pot-expect r2@profadd 16004 vrf=v1 afi=4 prefixes=9.9.9.4/32 dataplanes=java
 pot-expect r2@profadd 17004 vrf=v1 afi=6 prefixes=9999::4/128 dataplanes=java
+pot-expect r4@ownermove corr d@profadd:pass>0 fail=0 route-mismatch=0 stale-epoch=0 alg-mismatch=0 unresolved=0 disabled=0 missing=0
+pot-expect r2@ownermove 16003 vrf=v1 afi=4 prefixes=9.9.9.4/32 previous=swap next-hop=1.1.23.3 out-label=16003 dataplanes=java
+pot-expect r2@ownermove 17003 vrf=v1 afi=6 prefixes=9999::4/128 previous=swap next-hop=1234:23::3 out-label=17003 dataplanes=java
+pot-expect r2@ownermove !16004
+pot-expect r2@ownermove !17004
+pot-expect r4@ownerback corr d@ownermove:pass>0 fail=0 route-mismatch=0 stale-epoch=0 alg-mismatch=0 unresolved=0 disabled=0 missing=0
+pot-expect r2@ownerback 16004 vrf=v1 afi=4 prefixes=9.9.9.4/32 dataplanes=java
+pot-expect r2@ownerback 17004 vrf=v1 afi=6 prefixes=9999::4/128 dataplanes=java
+pot-expect r2@ownerback !16003
+pot-expect r2@ownerback !17003
 pot-expect r2@mpls-steady 16004 vrf=v1:4 iface=ethernet2 hop=1.1.23.3 label=16004 targets=pot-steer
 pot-expect r2@mpls-steady 17004 vrf=v1:6 iface=ethernet2 hop=1234:23::3 label=17004 targets=pot-steer
 pot-expect r2@mpls-routedel 16004 vrf=v1:4 iface=ethernet2 hop=1.1.23.3 label=16004 targets=
@@ -385,4 +439,16 @@ pot-router r4@profadd
 <!>show:13
 pot-router r2@mpls-profadd
 <!>show:14
+pot-router r2@ownermove
+<!>show:15
+pot-router r4@ownermove
+<!>show:16
+pot-router r2@mpls-ownermove
+<!>show:17
+pot-router r2@ownerback
+<!>show:18
+pot-router r4@ownerback
+<!>show:19
+pot-router r2@mpls-ownerback
+<!>show:20
 !
