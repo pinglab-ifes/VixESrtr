@@ -58,7 +58,7 @@ jobs:
         if echo "$files" | grep -qE '^(src/|cfg/|misc/pot/|misc/forward/pot_|\.github/scripts/pot-expect\.py$|\.github/workflows/vixesrtr-ci\.yml$)'; then java=true; fi
         if echo "$files" | grep -qE '^(misc/(forward|iface|native|utils|serial)/|cfg/p4lang|\.github/workflows/vixesrtr-ci\.yml$)'; then native=true; fi
         bmv2=false
-        if echo "$files" | grep -qE '^(misc/p4bmv2/|cfg/p4lang1\.ini$|\.github/workflows/vixesrtr-ci\.yml$)'; then bmv2=true; fi
+        if echo "$files" | grep -qE '^(misc/p4bmv2/|cfg/p4lang1\.ini$|misc/pot/potref\.py$|misc/forward/pot_vectors_crc4ever\.txt$|\.github/workflows/vixesrtr-ci\.yml$)'; then bmv2=true; fi
         echo "java=$java" >> "$GITHUB_OUTPUT"
         echo "native=$native" >> "$GITHUB_OUTPUT"
         echo "bmv2=$bmv2" >> "$GITHUB_OUTPUT"
@@ -802,3 +802,16 @@ jobs:
             assert name in info, name
             print("found", name)
         PYEOF
+
+    - name: Run the CRC4EVER vectors through BMv2 crc32_custom (issue #61, B1)
+      working-directory: misc/p4bmv2/test/polka
+      run: |
+        # pot_hash.p4 has the two CRC-32C calculations of CRC4EVER (hop and 0x02 seed); the runner
+        # checks the Java golden vectors and potref.py vectors, and five wrong-parameter controls
+        docker run --rm -u $(id -u):$(id -g) -v "$PWD:/p4" -w /p4 p4lang/p4c \
+          p4c-bm2-ss --Wwarn --std p4-16 -o pot_hash.json pot_hash.p4
+        sudo apt-get install -y -qq python3-scapy > /dev/null
+        img=p4lang/behavioral-model@sha256:e3a58e833414934c9254b45ab8f0b8036789cda11f44360cf9bfe22022b290fd
+        docker pull --quiet "$img"
+        python3 run_pot_vectors.py ../../../forward/pot_vectors_crc4ever.txt pot_hash.json "$img" | tee pot-vectors.txt
+        grep -q '^RESULT: [0-9]* vectors, 0 mismatches, controls ok' pot-vectors.txt

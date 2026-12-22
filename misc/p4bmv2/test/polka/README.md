@@ -8,6 +8,8 @@ Tests for the experimental PolKA support in the BMv2 dataplane (issue #22). They
 | `polka_vectors.txt` | the generated vectors (106 lines, seed 20261219) |
 | `polka_hash.p4` | probe program with the same `hash()` call as `include/ig_ctl_polka.p4`; writes the decoded value into the packet |
 | `run_vectors.py` | runs the vectors through BMv2 `crc16_custom`, one switch run per node polynomial, plus a wrong-polynomial and an unprogrammed control |
+| `pot_hash.p4` | CRC4EVER probe (#61, B1): the hop and 0x02 seed CRC-32C calculations with `crc32_custom`, as `router.p4` will have them |
+| `run_pot_vectors.py` | runs the CRC4EVER Java golden vectors and `misc/pot/potref.py` vectors through `pot_hash.p4`, with five wrong-parameter controls |
 | `test_failclosed.py` | runs `simple_switch_grpc` and the real `forwarder.py --polka` with a fake control plane, and counts `tbl_polka` entries after each step |
 | `e2e/` | phase F2: a freeRtr p4lang self-test (`cfg/p4lang-rout180.tst`, `181`) run end to end in Containerlab, with BMv2 instead of the KVM VM |
 | `test_forwarding.py`, `run_forwarding.sh`, `Dockerfile` | phase F1: packets through the full `router.p4` (headend IPv4/IPv6, transit, egress, TTL, polynomial change) in a privileged test container with veth ports |
@@ -31,6 +33,10 @@ java -cp ../../../../src/rtr.jar:/tmp/polkavec PolkaVectors | diff - polka_vecto
 docker run --rm -u $(id -u):$(id -g) -v "$PWD:/p4" -w /p4 p4lang/p4c p4c-bm2-ss --std p4-16 -o polka_hash.json polka_hash.p4
 python3 run_vectors.py polka_vectors.txt polka_hash.json p4lang/behavioral-model
 
+# 2b. CRC4EVER CRC-32C through BMv2 (issue #61)
+docker run --rm -u $(id -u):$(id -g) -v "$PWD:/p4" -w /p4 p4lang/p4c p4c-bm2-ss --std p4-16 -o pot_hash.json pot_hash.p4
+python3 run_pot_vectors.py ../../../forward/pot_vectors_crc4ever.txt pot_hash.json p4lang/behavioral-model
+
 # 3. fail-closed polynomial programming
 python3 test_failclosed.py ../.. p4lang/behavioral-model
 
@@ -50,6 +56,8 @@ e2e/run_e2e.sh p4lang-rout181
 - An unprogrammed `crc16_custom` still decodes and forwards packets, with wrong values. `simple_switch_CLI` exits 0 when it rejects a command. Hence `forwarder.py` installs `tbl_polka` entries only after confirmed programming.
 - BMv2 has one polynomial per switch and no way to read it back.
 - Through the full `router.p4`: headend encapsulation sets the PolKA TTL from the inner TTL minus one and keeps the inner TTL; transit changes only the PolKA TTL; egress removes the header and routes; an unknown index, a PolKA TTL of 1, or a missing polynomial drop the packet (not punted to the CPU).
+
+- BMv2 `crc32_custom` set to CRC-32C (`set_crc32_parameters <calc> 0x1edc6f41 0xffffffff 0xffffffff true true`) matches the CRC4EVER hop and 0x02 seed for all 117 vectors: 17 from the Java golden vectors and 100 from `potref.py`. Each `hash()` call is its own calculation. An unprogrammed one silently computes CRC-32 instead, so every calculation must be programmed and confirmed before a PoT entry is installed. Evidence: `docs/research/pot/evidence/bmv2/`.
 
 ## End-to-end lab (e2e/)
 
