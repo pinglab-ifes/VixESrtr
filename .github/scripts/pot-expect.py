@@ -53,7 +53,7 @@ def parse_tables(lines):
         if set(cells[0]) <= set("~-_"):
             continue
         if cells[0] in ("profile", "interface", "entry", "egress", "answers", "dpport", "dpprof", "fallback", "steer",
-                        "steering-disabled", "label"):
+                        "steering-disabled", "label", "category"):
             cols = cells
             continue
         if cols is None or len(cells) != len(cols):

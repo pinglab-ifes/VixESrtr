@@ -716,12 +716,13 @@ jobs:
         # one chain java - pcap - dpdk - xsk - xdp - java (misc/pot/genhet.py); every image in one
         # run, as root in a network namespace, because p4xsk and p4xdp load xdp programs; one
         # tester run per test, so that the captures of every dataplane port (P4VETH_PCAP) and of
-        # the java ends are kept per test, for misc/pot/pothop.py
+        # the java ends are kept per test, for misc/pot/pothop.py; a dataplane whose controller
+        # closes the connection starts again (P4VETH_RESTART: polkahet16-19, ADR-0008)
         cap=$PWD/../binTmp/het-capture
         mkdir -p "$cap"
         for t in $(cd ../cfg && ls p4lang-polkahet*.tst | sed 's/\.tst$//'); do
           mkdir -p "$cap/$t"
-          sudo env "PATH=$PATH" P4VETH_PCAP="$cap/$t" ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester $t other p4lang-pcap.ini other p4lang-dpdk.ini other p4lang-xsk.ini other p4lang-xdp.ini retry 3 < <(sleep 86400 2>/dev/null) > "$cap/$t/tester.log" 2>&1 || true
+          sudo env "PATH=$PATH" P4VETH_PCAP="$cap/$t" P4VETH_RESTART=3 ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester $t other p4lang-pcap.ini other p4lang-dpdk.ini other p4lang-xsk.ini other p4lang-xdp.ini retry 3 < <(sleep 86400 2>/dev/null) > "$cap/$t/tester.log" 2>&1 || true
           cp ../binTmp/$t-r1-eth1.pcap ../binTmp/$t-r10-eth1.pcap ../binTmp/$t.pot "$cap/$t/" || true
           ../.github/scripts/tester-result.sh "$cap/$t/tester.log"
           grep -aoE "found 1 images for features [a-z]+ polka" "$cap/$t/tester.log" | sort | uniq -c

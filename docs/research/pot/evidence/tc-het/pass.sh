@@ -33,7 +33,7 @@ tests=$(cd ../cfg && ls p4lang-polkahet*.tst | sed 's/\.tst$//')
 for t in $tests; do
   mkdir -p "$R/$t"
   rm -f ../binTmp/$t*
-  P4VETH_PCAP="$R/$t" ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester $t other p4lang-pcap.ini other p4lang-dpdk.ini other p4lang-xsk.ini other p4lang-xdp.ini retry 3 < <(sleep 86400 2>/dev/null) > "$R/$t/tester.log" 2>&1
+  P4VETH_PCAP="$R/$t" P4VETH_RESTART=3 ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester $t other p4lang-pcap.ini other p4lang-dpdk.ini other p4lang-xsk.ini other p4lang-xdp.ini retry 3 < <(sleep 86400 2>/dev/null) > "$R/$t/tester.log" 2>&1
   kill $! 2>/dev/null
   cp ../binTmp/$t-r1-eth1.pcap ../binTmp/$t-r10-eth1.pcap ../binTmp/$t.pot "$R/$t/" 2>/dev/null
   ../.github/scripts/tester-result.sh "$R/$t/tester.log" > "$R/$t/result.txt" 2>&1
@@ -41,7 +41,7 @@ for t in $tests; do
 done
 # the java label steering tests of ADR-0008 (no dataplane, no root needed); at c82402e982 (phase 1)
 # only mpls-polkapot11, which asserted the bypass then
-javas="mpls-polkapot11 mpls-polkapot12 mpls-polkapot13"
+javas="mpls-polkapot11 mpls-polkapot12 mpls-polkapot13 mpls-polkapot14 mpls-polkapot15"
 for t in $javas; do
   mkdir -p "$R/$t"
   rm -f ../binTmp/$t*
@@ -57,7 +57,7 @@ python3 ../misc/pot/pothop.py --csv "$R/hops.csv" "$R"/p4lang-polkahet* > "$R/po
 (cd "$R" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
 chown -R "$SUDO_UID:$SUDO_GID" "$R"
 echo "[$n] finished in $R:"
-echo "  passed: $(cat "$R"/*/tester.log | grep -aoE ';(p4lang-polkahet[0-9]+|mpls-polkapot1[1-3])\.tst;success;' | sort -u | wc -l) of $(($(echo $tests $javas | wc -w)))"
+echo "  passed: $(cat "$R"/*/tester.log | grep -aoE ';(p4lang-polkahet[0-9]+|mpls-polkapot1[1-5])\.tst;success;' | sort -u | wc -l) of $(($(echo $tests $javas | wc -w)))"
 grep -E "^pot counters" "$R/pot-expect.txt" | sed 's/^/  /'
 grep -E "^hop by hop|^FAIL" "$R/pothop.txt" | sed 's/^/  /'
 grep -E "^mpls checks" "$R/mplscheck.txt" | sed 's/^/  /'

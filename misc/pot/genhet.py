@@ -26,8 +26,12 @@ roles (H headend, T transit, E egress); every implementation takes every role:
   polkahet05: H xsk, T dpdk pcap, E java r1
   polkahet06: H java r1, T pcap, E dpdk
   polkahet07: H java r10, T xdp, E xsk
-ADR-0008, segment routing labels steered at a dataplane headend (phase 1 asserted the bypass):
+ADR-0008, segment routing labels steered at a dataplane headend (phase 1 asserted the bypass),
+with label stacks and the headend's adjacency sid injected:
   polkahet12: H pcap, polkahet13: H dpdk, polkahet14: H xsk, polkahet15: H xdp
+ADR-0008, the same across a reconnection of the headend's dataplane (P4VETH_RESTART), then the
+pot profiles removed and the labels back to their swap:
+  polkahet16: H pcap, polkahet17: H dpdk, polkahet18: H xsk, polkahet19: H xdp
 negatives, one dataplane egress each, route A in enforce and route B in monitor:
   polkahet08: E pcap, polkahet09: E dpdk, polkahet10: E xsk, polkahet11: E xdp
   scenarios: correct proof, stripped pot header (plain polka on a protected route), path
@@ -168,6 +172,11 @@ class Plan:
     def add(self, r, s):
         self.extra[r] = self.extra.get(r, "") + s
 
+    def show_any(self, r, cmd, alias):
+        """any 'show <cmd>' on r, filed under alias"""
+        self.shows.append((alias, r, cmd))
+        return "%s output show %s\n" % (r, cmd)
+
     def show(self, r, cmd, alias=None):
         """'show polka pot <cmd>' on r, filed under alias (r@pre for a snapshot) in the .pot"""
         self.shows.append((alias or r, r, cmd))
@@ -296,6 +305,14 @@ def marker(name, k):
     return "%s send packet inject ethernet1 %s\n" % (rname(k), hexs(macb(dmac(nb)) + macb(jmac(k)) + struct.pack(">H", MARKER) + pay))
 
 
+def marker_end(name, k):
+    """the frame that ends the measured phase (pothop.py: what follows is the after phase)"""
+    nb = 2 if k == 1 else 5
+    pay = ("tc-het measured end %s" % name).encode()
+    pay += bytes(max(0, 46 - len(pay)))
+    return "%s send packet inject ethernet1 %s\n" % (rname(k), hexs(macb(dmac(nb)) + macb(jmac(k)) + struct.pack(">H", MARKER) + pay))
+
+
 def measured_start(plan):
     """clear the counters, start the java captures and mark the start of the measured phase"""
     s = ""
@@ -310,13 +327,17 @@ def measured_start(plan):
     return s
 
 
-def checks(plan, expects):
+def checks(plan, expects, after=None):
+    """the final counters and install tables, then after (a function returning test text, which
+    may file more shows), then the output block"""
     s = ""
     for r in CONTROLLERS:
         s += plan.show(r, "counters")
         s += plan.show(r, "install")
     for r in ("r1", "r10"):
         s += plan.show(r, "counters")
+    if after is not None:
+        s += after()
     s += "\noutput ../binTmp/%s.pot\npot-test %s\n" % (plan.name, plan.name)
     for e in expects:
         s += "pot-expect %s\n" % e
@@ -372,7 +393,30 @@ def path_ports(hops):
     return [(rname(k), port) for k in hops[1:-1]]
 
 
-def role_test(name, desc, hops, base, first, last, comments, sr=False):
+def mpls4(labels, inner):
+    """an mpls frame body: ethertype 0x8847, the label stack (ttl 64), then the ipv4 packet"""
+    b = struct.pack(">H", 0x8847)
+    for i, lab in enumerate(labels):
+        b += struct.pack(">I", (lab << 12) | ((1 if i == len(labels) - 1 else 0) << 8) | 64)
+    return b + inner
+
+
+def upstream_inject(hops, body):
+    """a frame into the headend hops[0] from the node before it: a java end sends it from its
+    ethernet1, a dataplane's controller out of the dataplane port (packet out, so that node
+    does not process it)"""
+    h = hops[0]
+    d = 1 if hops[1] > h else -1
+    u = h - d
+    if u in (1, 6):
+        return "%s send packet inject ethernet1 %s\n" % (rname(u), hexs(macb(dmac(h)) + macb(jmac(u)) + body))
+    return "%s send packet inject %s %s\n" % (rname(u), "sdn2" if h > u else "sdn1", hexs(macb(dmac(h)) + macb(dmac(u)) + body))
+
+
+SR_ADJ = 9
+
+
+def role_test(name, desc, hops, base, first, last, comments, sr=False, stacks=False, reconnect=False, restore=False):
     """the measured traffic from the loopback lo1 of java end 'first' to a loopback of java end
     'last' that only the pot tunnels reach crosses a pot path from hops[0] to hops[-1]; with sr,
     the headend also routes lo1 of 'last' into the pot tunnels, a destination that the igp
@@ -385,11 +429,19 @@ def role_test(name, desc, hops, base, first, last, comments, sr=False):
     plan.loops[rname(last)] = [("lo3", far4, far6)]
     pot_path(plan, head, tail, base, hops, near4, near6, far4, far6)
     sr4, sr6 = lo(last, 2), lo(last, 2, True)
+    lab4, lab6 = SR_BASE[0] + last, SR_BASE[1] + last
     if sr:
         plan.srbase = SR_BASE
         plan.add(head, "ipv4 route v1 %s 255.255.255.255 1.1.11.2\nipv6 route v1 %s ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff 1234:12::2\n" % (sr4, sr6))
         for (a, b) in ((near4, sr4), (near6, sr6)):
             plan.measured.append({"src": a, "dst": b, "region": list(hops)})
+    if stacks:
+        # the headend's adjacency sid towards hops[1], and a source for the stack that stays mpls
+        plan.add(head, "int %s\n router lsrp4 1 segrout %d\n exit\n" % ("sdn2" if hops[1] > hops[0] else "sdn1", SR_ADJ))
+        plan.measured.append({"src": lo(first, 1), "dst": sr4, "region": list(hops), "expect": "bypass"})
+    if restore:
+        for (a, b, lab) in ((near4, sr4, lab4), (near6, sr6, lab6)):
+            plan.measured.append({"src": a, "dst": b, "region": list(hops), "expect": "bypass", "phase": "after", "labels": [lab]})
     toward(plan, first, hops[0], far4, far6)
     toward(plan, hops[-1], last, far4, far6)
     toward(plan, last, hops[-1], near4, near6)
@@ -403,6 +455,19 @@ def role_test(name, desc, hops, base, first, last, comments, sr=False):
     s += "%s tping 100 10 1.1.11.1 vrf v1\n%s tping 100 10 1234:12::1 vrf v1\nsleep 3000\n" % (tail, tail)
     for d in (far4, far6):
         s += "%s tping 100 10 %s vrf v1 sou lo1\n" % (src, d)
+    if reconnect:
+        # the headend's controller closes its dataplane connection; p4veth.sh (P4VETH_RESTART)
+        # starts the dataplane again, which connects and gets every entry again
+        s += plan.show_any(head, "p4lang p4 status", head + "@conn1")
+        s += "%s send clear p4lang p4\nsleep 10000\n" % head
+        # the gate again: both tunnel directions answer through their tunnels before the
+        # measured phase (a reconnection may take the igp and the tunnels down for a while)
+        s += "%s tping 100 30 1.1.11.2 vrf v1\n%s tping 100 30 1234:12::2 vrf v1\n" % (head, head)
+        s += "%s tping 100 30 1.1.11.1 vrf v1\n%s tping 100 30 1234:12::1 vrf v1\nsleep 6000\n" % (tail, tail)
+        for d in (far4, far6):
+            s += "%s tping 100 30 %s vrf v1 sou lo1\n" % (src, d)
+        s += "sleep 3000\n"
+        s += plan.show_any(head, "p4lang p4 status | include .", head + "@conn2")
     # the gate: the state before the measured phase, checked as r@pre
     pre = []
     s += snapshot(plan, [] if is_dp(hops[-1]) else [tail])
@@ -428,6 +493,12 @@ def role_test(name, desc, hops, base, first, last, comments, sr=False):
         # route: pothop.py asserts it is pot on every hop of the region
         for d in (sr4, sr6):
             s += "%s tping 100 10 %s vrf v1 sou lo1\n" % (src, d)
+    if stacks:
+        # [node sid of hops[1], node sid of last]: the top label is not steered, it stays mpls
+        # (a remaining bypass); [adjacency sid of the headend, node sid of last]: the headend
+        # pops its own adjacency sid and steers the label below, so it is pot
+        s += upstream_inject(hops, mpls4([SR_BASE[0] + hops[1], lab4], icmp4(lo(first, 1), sr4, 0x5101, 1)))
+        s += upstream_inject(hops, mpls4([SR_BASE[0] + SR_ADJ, lab4], icmp4(near4, sr4, 0x5102, 1)))
     s += "sleep 3000\n"
     exp = pre
     if is_dp(hops[0]):
@@ -440,8 +511,15 @@ def role_test(name, desc, hops, base, first, last, comments, sr=False):
                     "%s potroute6:1:%d:01:0:%s/128 state=installed" % (head, base + 1, sr6),
                     "%s !potroute4:1:%s/32" % (head, sr4),
                     "%s !potroute6:1:%s/128" % (head, sr6),
-                    "%s %d vrf=v1 afi=4 prefixes=%s/32 dataplanes=p4:mylabel" % (head, SR_BASE[0] + last, sr4),
-                    "%s %d vrf=v1 afi=6 prefixes=%s/128 dataplanes=p4:mylabel" % (head, SR_BASE[1] + last, sr6)]
+                    "%s %d vrf=v1 afi=4 prefixes=%s/32 previous=swap out-label=%d dataplanes=p4:mylabel" % (head, lab4, sr4, lab4),
+                    "%s %d vrf=v1 afi=6 prefixes=%s/128 previous=swap out-label=%d dataplanes=p4:mylabel" % (head, lab6, sr6, lab6),
+                    "%s !%d" % (head, SR_BASE[0] + hops[1]), "%s !%d" % (head, SR_BASE[1] + hops[1])]
+            if stacks:
+                exp += ["%s !%d" % (head, SR_BASE[0] + SR_ADJ)]
+            if reconnect:
+                exp += ["%s@conn2 reconn d@conn1:value=1" % head,
+                        "%s@pre %d vrf=v1 afi=4 dataplanes=p4:mylabel" % (head, lab4),
+                        "%s@pre %d vrf=v1 afi=6 dataplanes=p4:mylabel" % (head, lab6)]
     if is_dp(hops[-1]):
         exp += ["%s potprof:1:%d:01:0 state=installed" % (tail, base),
                 "%s potprof:1:%d:01:0 state=installed" % (tail, base + 1),
@@ -455,7 +533,25 @@ def role_test(name, desc, hops, base, first, last, comments, sr=False):
     for (r, port) in path_ports(hops):
         exp += transit_checks(r, port)
     exp += no_java_fallback()
-    return name, s + "\n" + checks(plan, exp), plan.meta()
+    after = None
+    if restore:
+        # after the measured phase: the pot profiles leave the headend's tunnels; nothing is
+        # protected any more, so the labels go back to their swap, the labelled traffic
+        # crosses as mpls with the node sid of 'last' (pothop.py, after phase) and is delivered
+        exp += ["%s@post !%d" % (head, lab4), "%s@post !%d" % (head, lab6)]
+
+        def after():
+            a = "".join(marker_end(plan.name, k) for k in (1, 6))
+            a += "%s send conf t\n" % head
+            a += "%s send interface tunnel1\n%s send no tunnel pot-profile h4\n%s send exit\n" % (head, head, head)
+            a += "%s send interface tunnel2\n%s send no tunnel pot-profile h6\n%s send exit\n" % (head, head, head)
+            a += "%s send end\nsleep 5000\n" % head
+            for d in (sr4, sr6):
+                a += "%s tping 100 10 %s vrf v1 sou lo1\n" % (src, d)
+            a += "sleep 2000\n"
+            a += plan.show(head, "install | include .", head + "@post")
+            return a
+    return name, s + "\n" + checks(plan, exp, after), plan.meta()
 
 
 def het01():
@@ -536,6 +632,14 @@ def het07():
 
 SR_BASE = (16000, 17000)
 
+STACK_COMMENTS = [
+    "label stacks injected into the headend from the node before it, in the measured phase:",
+    " - [node sid of the next node, node sid of the far end]: the top label is not steered, the",
+    "   frame crosses as mpls (a remaining bypass; pothop.py: expected bypass, from lo0)",
+    " - [the headend's adjacency sid %d (index %d), node sid of the far end]: the headend pops its" % (16000 + 9, 9),
+    "   own adjacency sid and steers the label below, the frame is pot like the labelled pings",
+    "the steer rows list neither the adjacency sid nor the next node's sid"]
+
 SR_COMMENTS = [
     "ADR-0008: the headend also routes lo1 of the far java end into the pot tunnels (a potroute,",
     "installed); the igp advertises that address with a segment routing label (node sid of the",
@@ -548,22 +652,59 @@ SR_COMMENTS = [
 
 def het12():
     return role_test("p4lang-polkahet12", "segment routing labels steered at a pcap pot headend (ADR-0008)",
-                     [2, 3, 4, 5], 1201, 1, 6, ["TC-HET (issue #51): the topology of p4lang-polkahet01, roles of polkahet02"] + SR_COMMENTS, sr=True)
+                     [2, 3, 4, 5], 1201, 1, 6, ["TC-HET (issue #51): the topology of p4lang-polkahet01, roles of polkahet02"] + SR_COMMENTS + STACK_COMMENTS, sr=True, stacks=True)
 
 
 def het13():
     return role_test("p4lang-polkahet13", "segment routing labels steered at a dpdk pot headend (ADR-0008)",
-                     [3, 4, 5, 6], 1301, 1, 6, ["TC-HET (issue #51): the topology of p4lang-polkahet01, roles of polkahet04"] + SR_COMMENTS, sr=True)
+                     [3, 4, 5, 6], 1301, 1, 6, ["TC-HET (issue #51): the topology of p4lang-polkahet01, roles of polkahet04"] + SR_COMMENTS + STACK_COMMENTS, sr=True, stacks=True)
 
 
 def het14():
     return role_test("p4lang-polkahet14", "segment routing labels steered at an xsk pot headend (ADR-0008)",
-                     [4, 3, 2, 1], 1401, 6, 1, ["TC-HET (issue #51): the topology of p4lang-polkahet01, roles of polkahet05"] + SR_COMMENTS, sr=True)
+                     [4, 3, 2, 1], 1401, 6, 1, ["TC-HET (issue #51): the topology of p4lang-polkahet01, roles of polkahet05"] + SR_COMMENTS + STACK_COMMENTS, sr=True, stacks=True)
 
 
 def het15():
     return role_test("p4lang-polkahet15", "segment routing labels steered at an xdp pot headend (ADR-0008)",
-                     [5, 4, 3, 2], 1501, 6, 1, ["TC-HET (issue #51): the topology of p4lang-polkahet01, roles of polkahet03"] + SR_COMMENTS, sr=True)
+                     [5, 4, 3, 2], 1501, 6, 1, ["TC-HET (issue #51): the topology of p4lang-polkahet01, roles of polkahet03"] + SR_COMMENTS + STACK_COMMENTS, sr=True, stacks=True)
+
+
+RECONNECT_COMMENTS = [
+    "ADR-0008 requirement 6, the dataplane reconnection, and the original label action restored",
+    "after the pot profile is removed; run with P4VETH_RESTART set (misc/pot/p4veth.sh), so the",
+    "dataplane starts again when its controller closes the connection:",
+    " - before the gate, the headend's controller clears its p4lang connection; show p4lang p4",
+    "   status counts one more negotiation; the gate then sees the potroutes installed again",
+    "   and the steered labels sent again as mylabel, and the measured phase is pot as in",
+    "   polkahet12 to 15",
+    " - after the measured phase (end marker), the profiles leave the headend's tunnels: no",
+    "   label is steered any more, and the labelled traffic crosses as mpls with the node sid",
+    "   of the far end, delivered (pothop.py, after phase)"]
+
+
+def het16():
+    return role_test("p4lang-polkahet16", "label steering across a pcap dataplane reconnection, and its removal (ADR-0008)",
+                     [2, 3, 4, 5], 1601, 1, 6, ["TC-HET (issue #51): the roles of polkahet12"] + SR_COMMENTS + RECONNECT_COMMENTS,
+                     sr=True, reconnect=True, restore=True)
+
+
+def het17():
+    return role_test("p4lang-polkahet17", "label steering across a dpdk dataplane reconnection, and its removal (ADR-0008)",
+                     [3, 4, 5, 6], 1701, 1, 6, ["TC-HET (issue #51): the roles of polkahet13"] + SR_COMMENTS + RECONNECT_COMMENTS,
+                     sr=True, reconnect=True, restore=True)
+
+
+def het18():
+    return role_test("p4lang-polkahet18", "label steering across an xsk dataplane reconnection, and its removal (ADR-0008)",
+                     [4, 3, 2, 1], 1801, 6, 1, ["TC-HET (issue #51): the roles of polkahet14"] + SR_COMMENTS + RECONNECT_COMMENTS,
+                     sr=True, reconnect=True, restore=True)
+
+
+def het19():
+    return role_test("p4lang-polkahet19", "label steering across an xdp dataplane reconnection, and its removal (ADR-0008)",
+                     [5, 4, 3, 2], 1901, 6, 1, ["TC-HET (issue #51): the roles of polkahet15"] + SR_COMMENTS + RECONNECT_COMMENTS,
+                     sr=True, reconnect=True, restore=True)
 
 
 # ---- negatives
@@ -743,7 +884,7 @@ def het11():
 
 
 GENERATORS = (het01, het02, het03, het04, het05, het06, het07, het08, het09, het10, het11,
-              het12, het13, het14, het15)
+              het12, het13, het14, het15, het16, het17, het18, het19)
 
 
 def plans():

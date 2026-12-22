@@ -51,12 +51,18 @@ The following scenarios remain open with ADR-0008 implemented. They are not dete
 | Scenario | Why it bypasses | Status |
 | --- | --- | --- |
 | Steering opted out in a VRF | labelled traffic to its protected prefixes is switched as before | documented impact of the opt-out (ADR-0008 section 2); listed in `show polka pot install` |
-| Adjacency SID at the headend | an adjacency SID names a link, not a prefix; it is not steered. Measured on a Java headend (`mpls-polkapot11`): lsrp installs the headend's own adjacency SID as a local label, so it is popped and a steered node SID below it enters PoT | the adjacency SID itself: open; #56 |
-| Label stack whose top label is not steered (e.g. the node SID of a transit router, then the protected router's node SID) | the label table forwards on the top label; the traffic crosses as MPLS. Measured (`mpls-polkapot11`, stack [node SID r3, node SID r4]) | open; #56 |
+| Adjacency SID at the headend | an adjacency SID names a link, not a prefix; it is not steered. Measured on a Java headend (`mpls-polkapot11`) and on the pcap, dpdk, xsk and xdp headends (`p4lang-polkahet12`–`15`): lsrp installs the headend's own adjacency SID as a local label, so it is popped and a steered node SID below it enters PoT | the adjacency SID itself: open; #56 |
+| Label stack whose top label is not steered (e.g. the node SID of a transit router, then the protected router's node SID) | the label table forwards on the top label; the traffic crosses as MPLS. Measured on Java (`mpls-polkapot11`, stack [node SID r3, node SID r4]) and on the four dataplane headends (`p4lang-polkahet12`–`15`, stack [node SID of the next node, node SID of the far end]) | open; #56 |
 | Steered label with further labels below it | after the pop the next label is handled by the label table, without IP lookup | open, not measured yet; #56 |
-| Labels other than segment routing (LDP, BGP labelled unicast, RSVP-TE, static) | the implementation steers only segment routing global block labels | open; #56 |
+| LDP and BGP labelled unicast | phase 2 is restricted to segment routing (maintainer decision, ADR-0008); each gets its own later phase with its own reproducer and pull request | open; #56 |
+| Other labels (RSVP-TE, static, pseudowires) | not steered | open; #56 |
 | Traffic that does not reach the headend at all | another path to the destination that avoids H | out of scope of headend steering; #56 |
 | A router without ADR-0008 phase 2 | every labelled packet to a protected prefix is switched past the headend (measured on Java and on every dataplane in phase 1) | fixed by phase 2 for segment routing labels |
+
+**What steering does not do (measured in phase 2).**
+- **No forwarding loop.** A steered label is popped once and looked up once. Traffic it carries that is not protected goes back on its IGP route, which pushes the label towards the next hop and never back to the headend. Each such echo crossed the next hop exactly once (`mpls-polkapot11`, `mpls-polkapot14`, the latter through an IGP reconvergence).
+- **No traffic between VRFs.** A label is steered only into the VRF that owns it, and the IP lookup after the pop is in that VRF only. With the same prefix in two VRFs, protected in one and not in the other, neither VRF's traffic reached the other's tunnel (`mpls-polkapot15`).
+- **No change without PoT.** A router without a PoT tunnel route steers nothing, and its controller sends its dataplane the same messages as before phase 2 (`docs/research/pot/evidence/adr-0008-phase2/`, compatibility check).
 
 **Deployment rule, whatever else is used.** Place the PoT headend at the ingress of the labelled domain, or route by IP (no labels) between the ingress and the headend. Then the headend's IP lookup sees all the protected traffic. The TC-HET tests follow this rule (`misc/pot/genhet.py`).
 

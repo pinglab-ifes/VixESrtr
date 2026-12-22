@@ -43,6 +43,7 @@ def parse(fr):
             typ = {4: 0x0800, 6: 0x86dd}.get(p[0] >> 4, 0) if p else 0
             break
     pr = pothop.ip_pair(typ, p)
+    pr = pr[:2] if pr else None
     icmp = None
     if typ == 0x0800 and len(p) >= 28 and p[9] == 1:
         h = (p[0] & 15) * 4
