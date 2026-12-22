@@ -1461,6 +1461,32 @@ public class servP4lang extends servGeneric implements prtServS, servGenFwdr, if
     }
 
     /**
+     * get the state of a steered label in this dataplane (ADR-0008)
+     *
+     * @param label label
+     * @param fwd vrf of the label
+     * @return server and state: mylabel when sent as the vrf's own label,
+     * pending when not yet, null when the vrf is not exported here
+     */
+    public String getPotSteer(int label, ipFwd fwd) {
+        servP4langConn c = conn;
+        if (c == null) {
+            return null;
+        }
+        if (findVrf(fwd) == null) {
+            return null;
+        }
+        tabLabelEntry ntry = c.labels.find(new tabLabelEntry(label));
+        if (ntry == null) {
+            return srvName + ":pending";
+        }
+        if ((ntry.potSteer != null) && (ntry.nextHop == null)) {
+            return srvName + ":mylabel";
+        }
+        return srvName + ":pending";
+    }
+
+    /**
      * get the proof of transit counters reported by the dataplane
      *
      * @param ports list to append port rows to: port, server, transit,

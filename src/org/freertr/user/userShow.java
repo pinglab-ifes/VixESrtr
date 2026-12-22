@@ -2499,6 +2499,39 @@ public class userShow {
                     for (int i = 0; i < cfgAll.dmnP4lang.size(); i++) {
                         cfgAll.dmnP4lang.get(i).getPotDataplaneCounters(prt, prf);
                     }
+                    lst = new userFormat("|", "steer|vrf|afi|prefixes|previous|next-hop|out-label|dataplanes");
+                    userFormat exp = new userFormat("|", "steering-disabled|exposed-prefixes");
+                    for (int i = 0; i < cfgAll.vrfs.size(); i++) {
+                        cfgVrf vrf = cfgAll.vrfs.get(i);
+                        if (vrf == null) {
+                            continue;
+                        }
+                        ipFwd[] fwds = new ipFwd[]{vrf.fwd4, vrf.fwd6};
+                        for (int f = 0; f < fwds.length; f++) {
+                            List<String> stl = fwds[f].potSteerRows;
+                            for (int o = 0; o < stl.size(); o++) {
+                                String[] r = stl.get(o).split("\\|");
+                                String dps = "";
+                                for (int d = 0; d < cfgAll.dmnP4lang.size(); d++) {
+                                    String st = cfgAll.dmnP4lang.get(d).getPotSteer(bits.str2num(r[0]), fwds[f]);
+                                    if (st != null) {
+                                        dps += " " + st;
+                                    }
+                                }
+                                lst.add(r[0] + "|" + vrf.name + "|" + fwds[f].ipVersion + "|" + r[1] + "|" + r[2] + "|" + r[3] + "|" + r[4] + "|" + (dps.length() < 1 ? "java" : dps.trim()));
+                            }
+                            if (fwds[f].potSteerOff) {
+                                String e = "";
+                                List<String> exl = fwds[f].potSteerExposed;
+                                for (int o = 0; o < exl.size(); o++) {
+                                    e += " " + exl.get(o);
+                                }
+                                exp.add(vrf.name + ":" + fwds[f].ipVersion + "|" + (e.length() < 1 ? "-" : e.trim()));
+                            }
+                        }
+                    }
+                    rdr.putStrTab(lst);
+                    rdr.putStrTab(exp);
                     lst = new userFormat("|", "dpport|server|transit|ttl-expired|malformed|unsupported|unknown-profile");
                     for (int i = 0; i < prt.size(); i++) {
                         lst.add(prt.get(i));

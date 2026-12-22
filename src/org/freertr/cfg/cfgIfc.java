@@ -121,6 +121,7 @@ import org.freertr.ip.ipCor4;
 import org.freertr.ip.ipCor6;
 import org.freertr.ip.ipFwd;
 import org.freertr.ip.ipFwdIface;
+import org.freertr.ip.ipFwdTab;
 import org.freertr.ip.ipIcmp4;
 import org.freertr.ip.ipIcmp6;
 import org.freertr.ip.ipIfc4;
@@ -10164,6 +10165,7 @@ public class cfgIfc implements Comparable<cfgIfc>, cfgGeneric {
             }
             tunPotProf = prf;
             setup2tunnel();
+            ipFwdTab.potSteerTrigger();
             return;
         }
         if (a.equals("key")) {
@@ -10298,6 +10300,7 @@ public class cfgIfc implements Comparable<cfgIfc>, cfgGeneric {
         if (a.equals("pot-profile")) {
             tunPotProf = null;
             setup2tunnel();
+            ipFwdTab.potSteerTrigger();
             return;
         }
         if (a.equals("key")) {

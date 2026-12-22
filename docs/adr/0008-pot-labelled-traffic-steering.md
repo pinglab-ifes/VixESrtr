@@ -36,7 +36,9 @@ This holds whichever dataplane forwards V: the Java dataplane, or an external on
 **Steered labels.** For every such (P, V), the labels H owns whose forwarding equivalence class covers P are steered:
 - the segment routing node SID of the router that owns P;
 - the prefix SID of P, if one exists;
-- an LDP or BGP per-prefix label for P.
+- an LDP or BGP per-prefix label for P (not in phase 2, see the scope below).
+
+**Scope of phase 2 (maintainer decision, 2026-12-22): segment routing only.** Phase 2 steers the segment routing labels of the first two items, the global block labels of lsrp, isis, ospf, bgp and pvrp. LDP and BGP labelled forwarding are not steered by phase 2. Each gets its own later phase, with its own regression tests and pull request, tracked in #56. Until then, LDP and BGP labelled traffic to a protected prefix can still pass the headend without proof of transit (security model, bypass scenarios).
 
 **What steering does.** A steered label terminates at H: pop it, then IP lookup in V. This is the existing `mylabel4/6 <label> <vrf>` action of the Common Message API, already sent today for labels local to a VRF.
 - **Protected traffic:** a packet to P takes the potroute and enters the tunnel.
@@ -118,6 +120,8 @@ Each phase is its own pull request to `integration/pot`, with tests, evidence an
 Phase 1 status: implemented in PR #57. CI and two VM passes with the real backends are green (16 of 16 each, 8 bypasses reproduced per pass); see the evidence in [docs/research/pot/evidence/adr-0008-phase1/](../research/pot/evidence/adr-0008-phase1/README.md). The Java headend reproduces the bypass for every variant (node SID IPv4 and IPv6, label stack, adjacency SID), so the expectation of the context section is now verified.
 
 **Phase 2: implement and validate.**
+
+Phase 2 status: implemented in #58, segment routing only. Steering is computed in `ipFwdTab` per VRF, recomputed on route, label, profile and policy changes, and exported as `mylabel`. Every validation of the plan below has a test, listed with its results in [docs/research/pot/evidence/adr-0008-phase2/](../research/pot/evidence/adr-0008-phase2/README.md). CI and two VM passes with the real backends are green at 7fea6da6b2 (24 of 24 each, 0 unprotected frames apart from the 12 expected bypasses per pass). Phase 2 does not make every labelled packet fail closed: the bypasses that remain (a stack whose top label is not steered, the adjacency SID itself, LDP and BGP labels, opted-out VRFs) are listed in the security model.
 - Implement sections 1 to 3.
 - The phase 1 tests invert their assertions: the protected traffic is PoT on every hop, and the unprotected traffic of the same router stays MPLS and is delivered.
 - The phase 1 evidence stays as it is.

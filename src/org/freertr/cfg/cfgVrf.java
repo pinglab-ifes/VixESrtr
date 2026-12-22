@@ -199,6 +199,7 @@ public class cfgVrf implements Comparable<cfgVrf>, cfgGeneric {
         new userFilter("vrf definition .*", cmds.tabulator + "report4labels", null),
         new userFilter("vrf definition .*", cmds.tabulator + "report6labels", null),
         new userFilter("vrf definition .*", cmds.tabulator + cmds.negated + cmds.tabulator + "label4same", null),
+        new userFilter("vrf definition .*", cmds.tabulator + cmds.negated + cmds.tabulator + "polka pot label-steering disable", null),
         new userFilter("vrf definition .*", cmds.tabulator + cmds.negated + cmds.tabulator + "label6same", null),
         new userFilter("vrf definition .*", cmds.tabulator + cmds.negated + cmds.tabulator + "unreach4rate", null),
         new userFilter("vrf definition .*", cmds.tabulator + cmds.negated + cmds.tabulator + "unreach6rate", null),
@@ -633,6 +634,7 @@ public class cfgVrf implements Comparable<cfgVrf>, cfgGeneric {
         l.add(cmds.tabulator + "route6limit " + fwd6.routeLimitU + " " + fwd6.routeLimitL + " " + fwd6.routeLimitM + " " + fwd6.routeLimitF + " " + fwd6.routeLimitG);
         cmds.cfgLine(l, !fwd4.sameLabel, cmds.tabulator, "label4same", "");
         cmds.cfgLine(l, !fwd6.sameLabel, cmds.tabulator, "label6same", "");
+        cmds.cfgLine(l, !fwd4.potSteerOff, cmds.tabulator, "polka pot label-steering disable", "");
         cmds.cfgLine(l, !fwd4.mplsPropTtl, cmds.tabulator, "propagate4ttl", "");
         cmds.cfgLine(l, !fwd6.mplsPropTtl, cmds.tabulator, "propagate6ttl", "");
         cmds.cfgLine(l, !fwd4.mplsExtRep, cmds.tabulator, "report4labels", "");
@@ -853,6 +855,10 @@ public class cfgVrf implements Comparable<cfgVrf>, cfgGeneric {
         l.add(null, false, 2, new int[]{-1}, "<name:acl>", "name of access list");
         l.add(null, false, 1, new int[]{2}, "packet6filter", "specify ipv6 packet filter");
         l.add(null, false, 2, new int[]{-1}, "<name:acl>", "name of access list");
+        l.add(null, false, 1, new int[]{2}, "polka", "polka parameters");
+        l.add(null, false, 2, new int[]{3}, "pot", "proof of transit parameters");
+        l.add(null, false, 3, new int[]{4}, "label-steering", "steer labelled traffic of protected prefixes into the pot route");
+        l.add(null, false, 4, new int[]{-1}, "disable", "do not steer, the labelled traffic bypasses proof of transit");
         l.add(null, false, 1, new int[]{-1}, "propagate-ttl", "specify to copy ip ttl to mpls ttl");
         l.add(null, false, 1, new int[]{-1}, "propagate4ttl", "specify to copy ip ttl to mpls ttl");
         l.add(null, false, 1, new int[]{-1}, "propagate6ttl", "specify to copy ip ttl to mpls ttl");
@@ -1219,6 +1225,17 @@ public class cfgVrf implements Comparable<cfgVrf>, cfgGeneric {
         }
         if (a.equals("report6labels")) {
             fwd6.mplsExtRep = true;
+            return;
+        }
+        if (a.equals("polka")) {
+            if (!cmd.word().equals("pot") || !cmd.word().equals("label-steering") || !cmd.word().equals("disable")) {
+                cmd.badCmd();
+                return;
+            }
+            fwd4.potSteerOff = true;
+            fwd6.potSteerOff = true;
+            fwd4.routerStaticChg();
+            fwd6.routerStaticChg();
             return;
         }
         if (a.equals("propagate-ttl")) {
@@ -1769,6 +1786,17 @@ public class cfgVrf implements Comparable<cfgVrf>, cfgGeneric {
         }
         if (a.equals("report6labels")) {
             fwd6.mplsExtRep = false;
+            return;
+        }
+        if (a.equals("polka")) {
+            if (!cmd.word().equals("pot") || !cmd.word().equals("label-steering") || !cmd.word().equals("disable")) {
+                cmd.badCmd();
+                return;
+            }
+            fwd4.potSteerOff = false;
+            fwd6.potSteerOff = false;
+            fwd4.routerStaticChg();
+            fwd6.routerStaticChg();
             return;
         }
         if (a.equals("propagate-ttl")) {

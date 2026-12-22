@@ -25,6 +25,11 @@ on, the measured traffic must not cross the protected region as plain ip (labell
 segment routing would carry it past the headend's pot route), no polka or pot
 frame may be punted to a controller, and a controller may send polka or pot frames out of
 its dataplane only when they are the injected ones (no software fallback).
+A second marker, whose payload says "measured end", ends the measured phase; what follows is
+the after phase of a test (for example the pot profile removed: ADR-0008), where only the
+measured traffic planned with "phase": "after" is checked. A measured flow planned with
+"expect": "bypass" must cross the region unprotected (with "labels", with exactly that label
+stack on every such frame); any other must not cross it as plain ip or mpls.
 Prints a per hop table (routeid, ttl, proof, expected proof, frames) and exits 1 on a
 mismatch.
 """
@@ -95,17 +100,20 @@ def acc(path, upto):
 
 
 def ip_pair(typ, p):
-    """source and destination of an ip packet, under any mpls labels (segment routing)"""
+    """source and destination of an ip packet, under any mpls labels (segment routing), and
+    the label stack"""
+    labels = []
     while typ in (0x8847, 0x8848) and len(p) >= 4:
+        labels.append(struct.unpack(">I", p[:4])[0] >> 12)
         bos = p[2] & 1
         p = p[4:]
         if bos:
             typ = {4: 0x0800, 6: 0x86dd}.get(p[0] >> 4, 0) if p else 0
     try:
         if typ == 0x0800 and len(p) >= 20:
-            return str(ipaddress.ip_address(p[12:16])), str(ipaddress.ip_address(p[16:20]))
+            return str(ipaddress.ip_address(p[12:16])), str(ipaddress.ip_address(p[16:20])), tuple(labels)
         if typ == 0x86dd and len(p) >= 40:
-            return str(ipaddress.ip_address(p[8:24])), str(ipaddress.ip_address(p[24:40]))
+            return str(ipaddress.ip_address(p[8:24])), str(ipaddress.ip_address(p[24:40])), tuple(labels)
     except ValueError:
         pass
     return None
@@ -127,13 +135,15 @@ def check(tdir, meta, csv):
     for li, f in enumerate(meta["legacy"]):
         legacy[potref.route_id(f["path"])] = (li, f)
     injected = {bytes.fromhex(i["frame"]): i for i in meta["inject"]}
-    measured = [(norm(m["src"]), norm(m["dst"]), set(m["region"]), m.get("expect", "protected")) for m in meta["measured"]]
+    measured = [(norm(m["src"]), norm(m["dst"]), set(m["region"]), m.get("expect", "protected"), m.get("phase", "measured"),
+                 tuple(m["labels"]) if m.get("labels") else None) for m in meta["measured"]]
     hops = {}       # (kind, flow, pid, sender, receiver, ttl, rid, body, expected) -> [count, captures]
     seen = {}       # (kind, flow, pid, sender, receiver) -> time of the last frame
     trace = {}      # (rid, pid, inner) -> {hop index: set(ttl)}
     plain = []
     cpu = []
     markers = []
+    ends = []
     injseen = {}
     files = sorted(os.listdir(tdir))
     for fn in files:
@@ -157,7 +167,7 @@ def check(tdir, meta, csv):
                 nb = 2 if k == 1 else 5
                 snd, rcv = (k, nb) if fr[6:12] == genhet.macb(genhet.jmac(k)) else (nb, k)
             if typ == genhet.MARKER:
-                markers.append(t)
+                (ends if b"measured end" in fr else markers).append(t)
                 continue
             p = fr[14:]
             if typ in (0x0800, 0x86dd, 0x8847, 0x8848):
@@ -234,6 +244,10 @@ def check(tdir, meta, csv):
     if not markers:
         bad.append("no marker frame: the start of the measured phase is unknown")
     t0 = min(markers) if markers else 0
+    t1 = min(ends) if ends else float("inf")
+
+    def phase(t):
+        return None if t < t0 else ("measured" if t < t1 else "after")
     # every hop of every planned path, pot with each profile and the legacy path, seen in the
     # measured phase
     for fi, f in enumerate(meta["flows"]):
@@ -266,22 +280,28 @@ def check(tdir, meta, csv):
     # the gap; any other must not
     unprot = 0
     bypass = {}
-    for (t, fn, snd, rcv, (sa, da)) in plain:
-        if t < t0:
+    for (t, fn, snd, rcv, (sa, da, labs)) in plain:
+        ph = phase(t)
+        if ph is None:
             continue
-        for (ms, md, region, want) in measured:
+        for (ms, md, region, want, mph, mlabs) in measured:
+            if mph != ph:
+                continue
             if (sa, da) == (ms, md) and snd in region and rcv in region:
                 if want == "bypass":
-                    bypass[(ms, md)] = bypass.get((ms, md), 0) + 1
+                    if mlabs is not None and labs != mlabs:
+                        bad.append("%s: %s > %s crossed %d>%d with labels %s, planned %s" % (fn, sa, da, snd, rcv, list(labs), list(mlabs)))
+                        continue
+                    bypass[(ms, md, ph)] = bypass.get((ms, md, ph), 0) + 1
                     continue
                 unprot += 1
-                bad.append("%s: measured traffic %s > %s crossed %d>%d as plain ip or mpls" % (fn, sa, da, snd, rcv))
-    for (ms, md, region, want) in measured:
-        if want == "bypass" and not bypass.get((ms, md)):
-            bad.append("expected bypass not reproduced: %s > %s never crossed the region unprotected" % (ms, md))
+                bad.append("%s: measured traffic %s > %s crossed %d>%d as plain ip or mpls (%s phase)" % (fn, sa, da, snd, rcv, ph))
+    for (ms, md, region, want, mph, mlabs) in measured:
+        if want == "bypass" and not bypass.get((ms, md, mph)):
+            bad.append("expected bypass not reproduced: %s > %s never crossed the region unprotected (%s phase)" % (ms, md, mph))
     punts = outs = 0
     for (t, fn, k, d, raw) in cpu:
-        if t < t0:
+        if phase(t) != "measured":
             continue
         if d == "tx":
             punts += 1
@@ -316,9 +336,12 @@ def check(tdir, meta, csv):
     print("packets traced over two hops or more: %d; plain ip frames (mpls included) after the marker: %d checked, %d unprotected" %
           (traced, sum(1 for p in plain if p[0] >= t0), unprot))
     for (k, n) in sorted(bypass.items()):
-        print("expected bypass reproduced: %s > %s crossed the protected region unprotected in %d frames" % (k[0], k[1], n))
-    print("cpu ports after the marker: %d polka or pot frames punted, %d sent by a controller, all injected: %s" %
-          (punts, sum(1 for c in cpu if c[0] >= t0 and c[3] == "rx"), "yes" if outs == sum(1 for c in cpu if c[0] >= t0 and c[3] == "rx") else "no"))
+        print("expected bypass reproduced: %s > %s crossed the protected region unprotected in %d frames (%s phase)" % (k[0], k[1], n, k[2]))
+    if ends:
+        print("measured phase ended by the end marker; after it: %d plain ip frames" % sum(1 for p in plain if p[0] >= t1))
+    sent = sum(1 for c in cpu if phase(c[0]) == "measured" and c[3] == "rx")
+    print("cpu ports in the measured phase: %d polka or pot frames punted, %d sent by a controller, all injected: %s" %
+          (punts, sent, "yes" if outs == sent else "no"))
     for b in bad:
         print("  BAD %s" % b)
     print("%s %s: %d hop records, %d problems" % ("FAIL" if bad else "ok  ", name, len(hops), len(bad)))

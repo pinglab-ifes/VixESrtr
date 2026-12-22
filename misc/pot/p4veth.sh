@@ -23,6 +23,8 @@
 # docs/research/pot/tc-het-proposal.md has one dataplane of each shell, so the names are unique;
 # <shell>:<label> names the files after the label instead (a dry run with one shell for all)
 #
+# with P4VETH_RESTART=<n>, a dataplane that exits is started again, up to n times (see the end)
+#
 # it needs CAP_NET_ADMIN and CAP_NET_RAW (xsk and xdp: root): run the whole tester in a network
 # namespace (misc/pot/netns-tester.sh), so the veths live and die with the namespace and
 # the host is not touched
@@ -93,35 +95,57 @@ done
 # a watchdog cleans up too if this shell is killed without a trap
 # word splitting of the port and device lists is intended
 # shellcheck disable=SC2086
-case "$shell" in
-pcap)
-  "$dir/p4emu.bin" "$addr" "$port" "$cpu" $ports <&0 &
-  ;;
-dpdk)
-  huge="--no-huge -m 512"
-  if [ "$(awk '/^HugePages_Free/ {print $2}' /proc/meminfo)" -ge 256 ] 2>/dev/null; then huge="-m 512"; fi
-  "$dir/p4dpdk.bin" -l 0 --no-pci --in-memory --no-telemetry --iova-mode=va $huge --file-prefix "p4v$tag" $vdevs -- "$addr" "$port" "$cpu" <&0 &
-  ;;
-xsk)
-  "$dir/p4xsk.bin" "$addr" "$port" "$cpu" "${P4VETH_XDP:-drv}" $ports <&0 &
-  ;;
-xdp)
-  mode=${P4VETH_XDP:-drv}
-  if [ "$mode" = drv ]; then
-    for l in $links; do ip link set dev "$l" xdpdrv obj "$dir/p4xdp_pass.bin" sec p4xdp_pass; done
-  fi
-  "$dir/p4xdp_user.bin" "$addr" "$port" "$cpu" "$mode" $ports <&0 &
-  ;;
-*)
-  echo "unknown shell $shell"
-  exit 1
-  ;;
-esac
-dp=$!
-pids="$dp $pids"
+mode=${P4VETH_XDP:-drv}
+if [ "$shell" = xdp ] && [ "$mode" = drv ]; then
+  for l in $links; do ip link set dev "$l" xdpdrv obj "$dir/p4xdp_pass.bin" sec p4xdp_pass; done
+fi
+start_dp() {
+  case "$shell" in
+  pcap)
+    "$dir/p4emu.bin" "$addr" "$port" "$cpu" $ports <&0 &
+    ;;
+  dpdk)
+    huge="--no-huge -m 512"
+    if [ "$(awk '/^HugePages_Free/ {print $2}' /proc/meminfo)" -ge 256 ] 2>/dev/null; then huge="-m 512"; fi
+    "$dir/p4dpdk.bin" -l 0 --no-pci --in-memory --no-telemetry --iova-mode=va $huge --file-prefix "p4v$tag" $vdevs -- "$addr" "$port" "$cpu" <&0 &
+    ;;
+  xsk)
+    "$dir/p4xsk.bin" "$addr" "$port" "$cpu" "$mode" $ports <&0 &
+    ;;
+  xdp)
+    "$dir/p4xdp_user.bin" "$addr" "$port" "$cpu" "$mode" $ports <&0 &
+    ;;
+  *)
+    echo "unknown shell $shell"
+    exit 1
+    ;;
+  esac
+  dp=$!
+  pids="$dp $pids"
+}
+start_dp
+if [ -z "$P4VETH_RESTART" ]; then
+  (
+    trap '' TERM INT
+    while kill -0 "$self" 2>/dev/null && kill -0 "$dp" 2>/dev/null; do sleep 1; done
+    cleanup
+  ) < /dev/null > /dev/null 2>&1 &
+  wait "$dp"
+  exit $?
+fi
+# with P4VETH_RESTART=<n>, a dataplane that exits (the controller closed the connection, as
+# clear p4lang does) is started again on the same veths, up to n times: a test of dataplane
+# reconnection (ADR-0008); the watchdog then follows this shell only
 (
   trap '' TERM INT
-  while kill -0 "$self" 2>/dev/null && kill -0 "$dp" 2>/dev/null; do sleep 1; done
+  while kill -0 "$self" 2>/dev/null; do sleep 1; done
   cleanup
 ) < /dev/null > /dev/null 2>&1 &
-wait "$dp"
+n=0
+while :; do
+  wait "$dp" || true
+  n=$((n + 1))
+  [ "$n" -le "$P4VETH_RESTART" ] || break
+  sleep 1
+  start_dp
+done

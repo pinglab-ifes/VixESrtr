@@ -1,0 +1,6 @@
+mpls: on 232 cases, 0 failed
+rout-lsrp-sr: on 9 cases, 0 failed
+rout-isis-sr: on 13 cases, 0 failed
+rout-ospf-sr: on 7 cases, 0 failed
+rout-pvrp-sr: on 6 cases, 0 failed
+rout-bgp-sr: on 9 cases, 0 failed
