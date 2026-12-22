@@ -39,6 +39,25 @@ This directory keeps the raw results behind every validation claim of the PoT in
 
 - **Cite a commit, not a branch.** `integration/pot` moves; the commit of each pass is in its `env.txt`.
 - **State the scope.** These runs show functional behaviour on a test VM with veth links and no NIC. They are not performance results (M8). CRC4EVER detects misconfiguration and accidental deviation, not deliberate forgery ([crc4ever-limitations.md](../crc4ever-limitations.md)). Label steering covers segment routing only, and the remaining bypasses are listed in [security-model.md](../security-model.md).
-- **Long-term copy (proposed, not done).** A Git repository is not an archive. Two options, both for the maintainers to decide:
-  - an annotated tag on the `integration/pot` merge commit of each validated phase;
-  - a deposit of the archives with a DOI (for example Zenodo) when a paper is submitted.
+- **Cite a tag for a milestone.** Each validated milestone has an annotated tag on its `integration/pot` merge commit (see below). The tag message records the pull requests, the validated commit, the evidence directory and the archive SHA-256 values, so it survives branch deletion.
+- **Long-term copy (proposed, not done).** A Git repository is not an archive. A deposit of the archives with a DOI (for example Zenodo) when a paper is submitted is for the maintainers to decide.
+
+## Milestone tags
+
+Created on 2026-12-22, when the merged feature and docs branches were deleted. Every tag points at the merge commit of the milestone in `integration/pot`. "Validated at" is the commit that the evidence was recorded on; where the evidence README names only a branch and its base, the base is given.
+
+| Tag | Target (merge) | Pull requests | Validated at | Evidence |
+| --- | --- | --- | --- | --- |
+| `pot/java-crc4ever` | 135d73b56a | #33, #35, #36 | `feature/pot-selftests` on 113f96a943 | [slice4/](slice4/README.md) |
+| `pot/engine-crc4ever` | d5338db7fc | #45 | `feature/pot-engine-crc4ever` on 8142e08085 | [engine-crc4ever/](engine-crc4ever/README.md) |
+| `pot/p4pcap` | eecfd404ff | #46 | `feature/pot-p4pcap-validation` on d5338db7fc | [p4pcap/](p4pcap/README.md) |
+| `pot/p4dpdk` | 7c5f9e7315 | #47 | 00c4a2310d | [p4dpdk/](p4dpdk/README.md) |
+| `pot/p4xsk` | 06d89a16f8 | #49 | e983d354f0 | [p4xsk/](p4xsk/README.md) |
+| `pot/p4xdp` | 692956e8e8 | #50 | 7a174bd2fc | [p4xdp/](p4xdp/README.md) |
+| `pot/tc-het` | b0e90beb11 | #53 | 122c0217c7 | [tc-het/](tc-het/README.md) |
+| `pot/adr0008-phase1` | 305a0245a4 | #57 | c82402e982 (the bypass reproduced, not a fix) | [adr-0008-phase1/](adr-0008-phase1/README.md) |
+| `pot/adr0008-phase2` | 5ae3595d1c | #58 | 7fea6da6b2 | [adr-0008-phase2/](adr-0008-phase2/README.md) |
+
+Every archive hash above was checked against the file at the tagged commit before the tags were pushed. To list them: `git tag -l 'pot/*' -n20`.
+
+The deleted branches, all fully contained in `integration/pot` (0 unique commits), with their last commit: `docs/adr-0008-pot-label-steering` b3ad54fa0c (#55), `docs/pot-roadmap-m3` b1435a619d (#52), `docs/pot-roadmap-tc-het` 154ec01465 (#54), `docs/pot-post-adr0008-phase2` f0fc5d052d (#59), `feature/pot-engine-crc4ever` 3578757381 (#45), `feature/pot-p4pcap-validation` 1afccf8595 (#46), `feature/pot-dpdk-validation` 3d36324c46 (#47), `feature/pot-xsk-validation` bee145eb2b (#49), `feature/pot-xdp-crc4ever` f357043c94 (#50), `feature/pot-tc-het` 35896aab0b (#53), `feature/pot-adr0008-phase1` 1f7931ca43 (#57), `feature/pot-adr0008-phase2` 059ae9adca (#58), `tools/pot-wireshark` 4dc8c8bfa3 (#44).
