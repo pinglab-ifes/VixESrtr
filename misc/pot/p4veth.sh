@@ -61,12 +61,19 @@ cleanup() {
   if [ "$shell" = bmv2v ]; then
     docker rm -f "p4v$tag" > /dev/null 2>&1 || true
     if [ -n "$P4VETH_PCAP" ]; then
-      for f in forwarder.log switch.log; do cp "$dir/bmv2-p4v$tag/$f" "$P4VETH_PCAP/$label-$f" 2>/dev/null || true; done
+      # appended: a tester retry starts a new shell, every attempt is kept
+      for f in forwarder.log switch.log; do
+        [ -e "$dir/bmv2-p4v$tag/$f" ] && { echo "== p4veth $tag $(date -u +%H:%M:%S)"; cat "$dir/bmv2-p4v$tag/$f"; } >> "$P4VETH_PCAP/$label-$f"
+      done
     fi
     rm -rf "$dir/bmv2-p4v$tag"
   fi
 }
-trap cleanup EXIT INT TERM
+# a signal ends the shell after the cleanup: with P4VETH_RESTART the restart loop would otherwise
+# go on and start the dataplane again after the cleanup (a bmv2v container would then keep its
+# ports in the namespace, a C engine fail on the deleted veths)
+trap cleanup EXIT
+trap 'cleanup; trap - EXIT; exit 143' INT TERM
 i=0
 ports=""
 vdevs=""
@@ -132,7 +139,7 @@ start_dp() {
     # the forwarder and program of this checkout, copied for each start (the forwarder writes
     # its p4runtime log in its directory; the logs are appended across restarts); the
     # container is gone when the forwarder exits
-    w="$dir/bmv2-p4v$tag"
+    w="$(cd "$dir" && pwd)/bmv2-p4v$tag"
     mkdir -p "$w/p4runtime_lib"
     src=$(cd "$(dirname "$0")/../p4bmv2" && pwd)
     cp "$src/forwarder.py" "$src/router.json" "$src/router.txtpb" "$w/"
