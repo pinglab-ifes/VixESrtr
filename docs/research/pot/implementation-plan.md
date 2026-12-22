@@ -86,7 +86,7 @@ Still open from M3 work:
 - **Segment routing past a dataplane headend (found by TC-HET, #51):**
   - **What happens:** a dataplane headend label-switches traffic that arrives with a segment-routing label, without the IP lookup that leads into its potroute. That traffic crosses the PoT path as plain MPLS.
   - **In the tests:** they avoid it with unadvertised destinations and plain static routes.
-  - **Still open:** [ADR-0008](../../adr/0008-pot-labelled-traffic-steering.md) is accepted in principle with requirements and is under final review. It will be implemented in phases: reproduce first, then steer. Egress protection is #56, a future ADR. The remaining bypass scenarios are in [security-model.md](security-model.md). A Java headend receiving labelled traffic was not tested. See [tc-het-proposal.md](tc-het-proposal.md).
+  - **Since then:** fixed for segment routing labels by [ADR-0008](../../adr/0008-pot-labelled-traffic-steering.md) phase 2 (#58); see the status update of 2026-12-22 below.
 - **Dataplane PoT counters are totals (found by TC-HET):**
   - **What happens:** `clear polka pot counters` clears only the Java counters.
   - **In the tests:** they check growth against a snapshot.
@@ -94,6 +94,34 @@ Still open from M3 work:
 - **TC-HET as a required check:** whether `selftest-heterogeneous` becomes required on `integration/pot` is not decided.
 - **ADR-0007 (remote egress confirmation):** still pending, as decided.
 - **Tofino:** the PolKA work merged in `master` (#48) is not yet in `integration/pot`; it reaches it with the next `master` sync.
+
+## Status update (2026-12-22): ADR-0008, labelled traffic steered into PoT
+
+| Phase | State | Pull request | Evidence |
+| --- | --- | --- | --- |
+| 0: record, security model, #56 | merged | #55 | — |
+| 1: reproduce the bypass on Java and every dataplane | merged | #57 | `evidence/adr-0008-phase1/` |
+| 2: steer segment routing labels (lsrp, isis, ospf, bgp, pvrp global blocks) | merged into `integration/pot` at 5ae3595d1c | #58 | `evidence/adr-0008-phase2/` |
+| LDP labelled forwarding | not started, needs approval | — | #56 |
+| BGP labelled unicast | not started, needs approval | — | #56 |
+
+What phase 2 established:
+- **Tests:** `mpls-polkapot11` to `15` (Java) and `p4lang-polkahet12` to `19` (pcap, dpdk, xsk and xdp headends). They cover reconnection, reconvergence, two VRFs, label stacks and adjacency SIDs, profile removal and owner change.
+- **Results:** green in CI and in two VM passes with the real dataplanes, at 7fea6da6b2. Each pass gave 24 of 24 tests, and no unprotected frame in the measured phase apart from the 12 expected bypasses.
+- **Compatibility:** without PoT the exported label table is byte-identical to the base. 276 MPLS and segment routing self-tests pass.
+- **Remaining bypasses:** steering does not make all labelled traffic fail closed. The open cases are in [security-model.md](security-model.md):
+  - a stack whose top label is not steered;
+  - a steered label with further labels below it;
+  - the adjacency SID itself;
+  - LDP, BGP and other labels;
+  - opted-out VRFs;
+  - traffic that never reaches the headend.
+
+Next, each step waiting for the maintainer's approval:
+- **CRC4EVER on BMv2, then Tofino:** proposal in [crc4ever-bmv2-tofino-proposal.md](crc4ever-bmv2-tofino-proposal.md). Implementation is not started.
+- **LDP and BGP steering phases (#56):** not started.
+- **ADR-0007 (remote egress confirmation):** still pending, as decided.
+- **`master`:** unchanged at f1b4a22fb6. Nothing from `integration/pot` goes to `master` without its integration PR (section "Branch model").
 
 ## Milestones, acceptance criteria and risks
 

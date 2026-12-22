@@ -44,9 +44,9 @@ Only the keyed PathSec profiles resist a deliberate on-path forger. CRC4EVER det
 
 **What TC-HET showed (#51).** Traffic labelled by segment routing was switched by dataplane headends past their potroute.
 
-**What ADR-0008 does about it.** Phase 2 implements it for segment routing labels (the global block labels of lsrp, isis, ospf, bgp and pvrp). A label is steered only when it covers a protected prefix, and only where the label table looks at it: on top of the stack, or after the headend popped one of its own local labels above it.
+**What ADR-0008 does about it.** Phase 2, merged in #58, implements it for segment routing labels (the global block labels of lsrp, isis, ospf, bgp and pvrp). A label is steered only when it covers a protected prefix, and only where the label table looks at it: on top of the stack, or after the headend popped one of its own local labels above it.
 
-The following scenarios remain open with ADR-0008 implemented. They are not detected, and nothing fails closed for them:
+The following scenarios remain open with ADR-0008 phase 2 merged. They are not detected, and nothing fails closed for them. Results and papers that use label steering must list them:
 
 | Scenario | Why it bypasses | Status |
 | --- | --- | --- |
