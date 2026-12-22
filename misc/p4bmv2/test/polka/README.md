@@ -107,7 +107,7 @@ Limitations specific to BMv2 are listed in `docs/research/pot/evidence/bmv2/READ
 
 - **test:** a `cfg/` test. `p4lang-polkapot01`: BMv2 is the headend (potroute). `02`: BMv2 is transit and egress, with the negatives route-mismatch and missing in enforce. `03`: a refused potroute is punted, never left to a covering route. `p4lang-rout180`/`181`: legacy PolKA.
 - **variant:** `crc32c` runs the committed test. `rb` is the same test with `crc4ever-crc32c-rb` (0x02) everywhere (`potvariant.py`: interfaces, every profile on the headends and verifiers, the expected install keys); the `cfg/` files stay as they are, because they run on the C dataplanes in CI. `-` is for the tests without PoT.
-- **mode:** `pot` runs `forwarder.py --polka --pot`. `nopot` runs `forwarder.py --polka`, as before B2; the r1 expectations that need an offload are replaced by expectations that nothing is installed.
+- **mode:** `pot` runs `forwarder.py --polka --pot`. `nopot` runs `forwarder.py --polka`, as before B2; the r1 expectations that need an offload are replaced by expectations that nothing is installed, and tping rounds are capped at 1. A test with `e2e/nopot-baseline/<test>.txt` must give exactly those outcomes (`outcomes.py`: every ping and dping verdict and every failed counter check). The baseline was taken with the dataplane of before B2 (integration/pot d68ead118a). `p4lang-polkapot02` has one: without `--pot`, BMv2 does not carry proof of transit (neither before nor after B2), so the pings through its PoT tunnels fail the same way.
 - **res:** then `resilience.py` in the same lab; **obs** records it without counting it (for `nopot`).
 
 The pieces:

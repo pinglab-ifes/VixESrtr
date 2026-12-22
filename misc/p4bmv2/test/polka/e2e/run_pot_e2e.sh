@@ -8,7 +8,9 @@
 #              proof of transit);
 #              with mode nopot only crc32c, which then takes the nopot expectations
 #     mode     pot    forwarder.py --polka --pot
-#              nopot  forwarder.py --polka (as before B2)
+#              nopot  forwarder.py --polka (as before B2); tping rounds capped at 1 unless
+#                     E2E_MAX_ROUNDS says otherwise; a test with nopot-baseline/<test>.txt must
+#                     give exactly those outcomes (outcomes.py), the ones of before B2
 #     res      then resilience.py in the same lab (polkapot01/02 with pot, rout180)
 #     obs      the same, recorded but not counted (mode nopot: the forwarder of before B2 does not
 #              leave on a closed control connection nor notice a switch restart; compared with
@@ -86,6 +88,9 @@ for case in "$@"; do
   cp "$dptree/misc/p4bmv2/p4runtime_lib/"*.py "$lab/dp/p4runtime_lib/"
   cp "$here/dp-entry.sh" "$here/dp-evidence.sh" "$here/dp-capture.sh" "$lab/dp/"
   if [ "$mode" = "pot" ]; then echo "--pot" > "$lab/dp/fwd-args"; else : > "$lab/dp/fwd-args"; fi
+  # without --pot some tests fail by design (as before B2): cap the tping rounds, the same cap as
+  # the baseline was taken with
+  if [ "$mode" = "nopot" ]; then export E2E_MAX_ROUNDS=${E2E_MAX_ROUNDS:-1}; else unset E2E_MAX_ROUNDS; fi
   containerlab deploy -t "$lab/topo.clab.yml" --reconfigure > "$d/deploy.log" 2>&1 || { echo "$name FAIL deploy" >> "$out/summary.txt"; rc=1; continue; }
   docker exec clab-polka-e2e-dp sh /dp/dp-capture.sh start
   sleep 60
@@ -130,6 +135,19 @@ for case in "$@"; do
       grep "RESULT\|PROBLEM" "$d/pote2e.txt" | head -20
       ;;
   esac
+  # without --pot and with a baseline: the outcomes must be those of the dataplane of before B2
+  base="$here/nopot-baseline/$test.txt"
+  if [ "$mode" = "nopot" ] && [ -e "$base" ]; then
+    python3 "$here/outcomes.py" "$d" > "$d/outcomes.txt"
+    grep -v '^#' "$base" > "$d/baseline.txt"
+    if diff "$d/baseline.txt" "$d/outcomes.txt" > "$d/baseline-diff.txt" 2>&1; then
+      echo "outcomes as before B2 ($(grep -c FAIL "$d/outcomes.txt") failures, every one in the baseline)"
+      crc=0; pres=0
+    else
+      echo "outcomes differ from before B2:"; head -20 "$d/baseline-diff.txt"
+      crc=1
+    fi
+  fi
   st=PASS
   [ $crc -ne 0 ] || [ $rres -ne 0 ] || [ $pres -ne 0 ] || [ $cres -ne 0 ] && { st=FAIL; rc=1; }
   echo "$name $st script=$crc resilience=$rres pot-expect=$pres captures=$cres" | tee -a "$out/summary.txt"

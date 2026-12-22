@@ -867,12 +867,13 @@ jobs:
         # (polkapot02; +t6 adds an IPv6 transit tunnel), punt fallback (polkapot03), controller
         # loss, controller disconnection and
         # switch restart (res); legacy PolKA with and without --pot, and the tests without --pot
+        # (polkapot02 must give the outcomes of before B2: e2e/nopot-baseline)
         - set: crc32c
           cases: p4lang-polkapot01:crc32c:pot:res p4lang-polkapot02:crc32c:pot:res p4lang-polkapot02:crc32c+t6:pot p4lang-polkapot03:crc32c:pot
         - set: rb
           cases: p4lang-polkapot01:rb:pot:res p4lang-polkapot02:rb+t6:pot:res p4lang-polkapot03:rb:pot
         - set: legacy
-          cases: p4lang-rout180:-:pot:res p4lang-rout181:-:pot p4lang-rout180:-:nopot:obs p4lang-rout181:-:nopot p4lang-polkapot01:crc32c:nopot p4lang-polkapot02:crc32c:nopot
+          cases: p4lang-rout180:-:pot:res p4lang-rout181:-:pot p4lang-rout180:-:nopot:obs p4lang-rout181:-:nopot p4lang-polkapot01:crc32c:nopot p4lang-polkapot02:crc32c:nopot p4lang-polkapot03:crc32c:nopot
     steps:
     - name: Checkout repository
       uses: actions/checkout@v6

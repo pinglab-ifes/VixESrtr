@@ -62,7 +62,8 @@ class Cli:
             except socket.timeout:
                 continue
             if not d:
-                break
+                # the router closed the session (freeRtr ends an idle one): a new session
+                raise OSError('session closed by ' + self.node)
             self.buf += re.sub(rb'\xff[\xfb-\xfe].|\xff[^\xfb-\xfe]', b'', d)   # drop telnet negotiation
         return None
 

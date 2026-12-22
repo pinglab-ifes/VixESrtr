@@ -67,7 +67,9 @@ PLANS = {
                        protected={'2.2.2.203': 'eth3', '4321::203': 'eth3', '2.2.2.214': 'eth4', '2.2.2.201': CPU}),
     'polkapot03': dict(kinds=[], negatives=[], software=True, protected={}),
     'nopot01': dict(kinds=[], negatives=[], software=True, protected={}),
-    'nopot02': dict(kinds=[], negatives=['2.2.2.211', '2.2.2.212'], software=True, protected={}),
+    # without --pot BMv2 hands plain PolKA on the protected route to Java, which drops it
+    # (r1 counts missing): a negative destination on the CPU port is the behaviour of before B2
+    'nopot02': dict(kinds=[], negatives=[], software=True, protected={}),
     'nopot03': dict(kinds=[], negatives=[], software=True, protected={}),
 }
 

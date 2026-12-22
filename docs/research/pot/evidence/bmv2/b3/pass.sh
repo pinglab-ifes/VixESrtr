@@ -18,7 +18,7 @@ rm -rf "$R"; mkdir -p "$(dirname "$R")"
 cases="p4lang-polkapot01:crc32c:pot:res p4lang-polkapot02:crc32c:pot:res p4lang-polkapot02:crc32c+t6:pot
 p4lang-polkapot03:crc32c:pot p4lang-polkapot01:rb:pot:res p4lang-polkapot02:rb+t6:pot:res p4lang-polkapot03:rb:pot
 p4lang-rout180:-:pot:res p4lang-rout181:-:pot p4lang-rout180:-:nopot:obs p4lang-rout181:-:nopot
-p4lang-polkapot01:crc32c:nopot p4lang-polkapot02:crc32c:nopot"
+p4lang-polkapot01:crc32c:nopot p4lang-polkapot02:crc32c:nopot p4lang-polkapot03:crc32c:nopot"
 rc=0
 sh "$repo/misc/p4bmv2/test/polka/e2e/run_pot_e2e.sh" "$R" $cases || rc=1
 # the text results: everything but the captures and the lab configurations
@@ -27,7 +27,8 @@ mkdir -p "$T"
 cp "$R/env.txt" "$R/summary.txt" "$T/"
 for d in "$R"/p4lang-*/; do
   c=$(basename "$d"); mkdir -p "$T/$c"
-  for f in script.log pot-expect.txt pote2e.txt resilience.log evidence.txt events.log marks.txt test.tst "$d"/*.pot; do
+  for f in script.log pot-expect.txt pote2e.txt resilience.log evidence.txt events.log marks.txt test.tst \
+      outcomes.txt baseline-diff.txt "$d"/*.pot; do
     f=$(basename "$f"); [ -e "$d/$f" ] && cp "$d/$f" "$T/$c/"
   done
 done
