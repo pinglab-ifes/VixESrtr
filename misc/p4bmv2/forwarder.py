@@ -4918,7 +4918,10 @@ class PotState:
     # --- helpers
 
     def state(self, table, op, keys, err):
-        keys = list(keys) + ["-"] * (4 - len(keys))
+        # an empty field of a refused message is answered as "-": every field of the answer
+        # stays one word
+        keys = [k if k else "-" for k in list(keys) + ["-"] * (4 - len(keys))]
+        op = op if op else "-"
         self.send("potstate %s %s %s %s %s %s %s\r\n" % (table, op, keys[0], keys[1], keys[2], keys[3],
                                                      "ok" if err is None else "fail " + err))
 
@@ -5372,19 +5375,18 @@ def main(p4info_file_path, bmv2_file_path, p4runtime_address, freerouter_address
                     pot.node_changed()
             continue
 
-        if cmds[0] == "potport":
+        if cmds[0] in ("potport", "potprof", "potroute4", "potroute6"):
+            # Java ends every line with " \n" (servP4lang.sendLine): trailing blanks end the
+            # line, as in the C engine (p4emu_msg.h doOneCommand: the field after the last one
+            # must be empty); every other field must be present and not empty
+            args = line.rstrip("\r\n ").split(" ")[1:]
             if pot is not None:
-                pot.potport(mode, [x.strip() for x in splt[1:]])
-            continue
-
-        if cmds[0] == "potprof":
-            if pot is not None:
-                pot.potprof(mode, [x.strip() for x in splt[1:]])
-            continue
-
-        if cmds[0] == "potroute4" or cmds[0] == "potroute6":
-            if pot is not None:
-                pot.potroute(cmds[0][-1], mode, [x.strip() for x in splt[1:]])
+                if cmds[0] == "potport":
+                    pot.potport(mode, args)
+                elif cmds[0] == "potprof":
+                    pot.potprof(mode, args)
+                else:
+                    pot.potroute(cmds[0][-1], mode, args)
             continue
 
         if cmds[0] == "polkaidx":

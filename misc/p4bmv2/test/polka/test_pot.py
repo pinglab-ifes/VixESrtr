@@ -104,9 +104,25 @@ class Controller:
                 self.counters[('prof', int(w[1]), int(w[2]))] = (now, [int(x) for x in w[3:]])
 
     def send(self, *lines):
+        # the framing of the Java controller: servP4lang.sendLine ends every line with " \n"
         for l in lines:
-            self.wf.write(l + '\r\n')
+            self.wf.write(l + ' \n')
         self.wf.flush()
+
+    def send_raw(self, text):
+        self.wf.write(text)
+        self.wf.flush()
+
+    def pot_raw(self, table, op, text, timeout=10):
+        """as pot(), with the bytes of the line given as they are"""
+        self.send_raw(text)
+        t = time.time()
+        while time.time() - t < timeout:
+            for _, st in self.states:
+                if st[0] == table and st[1] == str(op):
+                    return st
+            time.sleep(0.05)
+        return None
 
     def nextop(self):
         self.op += 1
@@ -287,6 +303,8 @@ bad = [
     ('potport', 'potport_add {op} 1 1', 'bad-alg'),
     ('potport', 'potport_add {op} 1 01,', 'bad-alg'),
     ('potport', 'potport_add {op} 1 01 extra', 'bad-count'),
+    ('potport', 'potport_add {op}  1 01', 'bad-port'),
+    ('potport', 'potport_add {op} 1  01', 'bad-count'),
     ('potprof', 'potprof_add {op} x 101 01 0 enforce %s 9944875d' % R, 'bad-vrf'),
     ('potprof', 'potprof_add {op} 1 0 01 0 enforce %s 9944875d' % R, 'bad-profile'),
     ('potprof', 'potprof_add {op} 1 101 0A 0 enforce %s 9944875d' % R, 'bad-alg'),
@@ -319,6 +337,12 @@ st = c.pot('potport', 'potport_add %d 1 01,02' % c.nextop())
 check('B valid potport accepted', st is not None and st[-1] == 'ok')
 st = c.pot('potport', 'potport_add %d 1 01' % c.nextop())
 check('B potport add on an existing port: accepted as a change', st is not None and st[-1] == 'ok')
+# line framing: Java sends "<fields> \n" (send() above); a line ending without the blank, with
+# \r\n, or with more blanks is the same message, as in the C engine
+for name, end in (('without the trailing blank', '\n'), ('with \\r\\n', '\r\n'), ('with two trailing blanks', '  \n')):
+    op = c.nextop()
+    st = c.pot_raw('potport', op, 'potport_mod %d 1 01,02%s' % (op, end))
+    check('B potport line %s accepted' % name, st is not None and st[-1] == 'ok', ' '.join(st) if st else 'no answer')
 
 # ================================================================== C
 section = 'C'

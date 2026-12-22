@@ -841,3 +841,77 @@ jobs:
         # forwarder and switch restart, CRC programming failure)
         ./run_pot.sh | tee pot-b2.txt
         grep -q '^RESULT: [0-9]* checks, 0 failed' pot-b2.txt
+
+  bmv2-e2e:
+    name: BMv2 end to end with Java (${{ matrix.set }})
+    needs: [ changes ]
+    if: needs.changes.outputs.bmv2 == 'true' || needs.changes.outputs.java == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        # issue #61, B3: freeRtr p4lang tests in Containerlab with the BMv2 node (forwarder.py),
+        # both CRC4EVER algorithms, headend (polkapot01), transit and egress with negatives
+        # (polkapot02; +t6 adds an IPv6 transit tunnel), punt fallback (polkapot03), controller
+        # loss, controller disconnection and
+        # switch restart (res); legacy PolKA with and without --pot, and the tests without --pot
+        - set: crc32c
+          cases: p4lang-polkapot01:crc32c:pot:res p4lang-polkapot02:crc32c:pot:res p4lang-polkapot02:crc32c+t6:pot p4lang-polkapot03:crc32c:pot
+        - set: rb
+          cases: p4lang-polkapot01:rb:pot:res p4lang-polkapot02:rb+t6:pot:res p4lang-polkapot03:rb:pot
+        - set: legacy
+          cases: p4lang-rout180:-:pot:res p4lang-rout181:-:pot p4lang-rout180:-:nopot:obs p4lang-rout181:-:nopot p4lang-polkapot01:crc32c:nopot p4lang-polkapot02:crc32c:nopot
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v6
+
+    - name: Setup java
+      uses: actions/setup-java@v5
+      with:
+        distribution: 'temurin'
+        java-version: '25'
+
+    - name: Build the router
+      working-directory: src
+      run: |
+        ./d.sh
+        ./cj.sh
+        ./cp.sh
+        test -s rtr.jar
+
+    - name: Compile router.p4 with p4c
+      working-directory: misc/p4bmv2
+      run: |
+        docker run --rm -u $(id -u):$(id -g) -v "$PWD:/p4" -w /p4 p4lang/p4c \
+          p4c-bm2-ss --Wwarn --std p4-16 --target bmv2 --arch v1model --p4runtime-files router.txtpb -o router.json router.p4
+
+    - name: Install containerlab (pinned release, checksum checked)
+      run: |
+        # the version the VM evidence was taken with; checksum from the release's checksums.txt
+        deb=containerlab_0.83.0_linux_amd64.deb
+        curl -sSfL -o "$RUNNER_TEMP/$deb" "https://github.com/srl-labs/containerlab/releases/download/v0.83.0/$deb"
+        echo "679bce04e29f9f96784b6415d04675bb57ab52ffac3a63277f6157ee3635b998  $RUNNER_TEMP/$deb" | sha256sum -c -
+        sudo apt-get install -y -qq "$RUNNER_TEMP/$deb" tcpdump > /dev/null
+        sudo usermod -aG clab_admins "$USER" || true
+        containerlab version | head -3
+
+    - name: End to end on BMv2 (${{ matrix.set }})
+      env:
+        CASES: ${{ matrix.cases }}
+      run: |
+        # containerlab (setuid) runs for members of clab_admins, a group new in this session: sg
+        rc=0
+        sg clab_admins -c "sh misc/p4bmv2/test/polka/e2e/run_pot_e2e.sh '$RUNNER_TEMP/b3' $CASES" || rc=$?
+        cat "$RUNNER_TEMP/b3/summary.txt"
+        exit $rc
+
+    - name: Keep the end-to-end evidence
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: bmv2-e2e-evidence-${{ matrix.set }}
+        path: ${{ runner.temp }}/b3
+        if-no-files-found: ignore
+        retention-days: 30

@@ -12,7 +12,7 @@ Tests for the experimental PolKA support in the BMv2 dataplane (issue #22). They
 | `run_pot_vectors.py` | runs the CRC4EVER Java golden vectors and `misc/pot/potref.py` vectors through `pot_hash.p4`, with five wrong-parameter controls |
 | `test_pot.py`, `run_pot.sh` | CRC4EVER through the full `router.p4` (#61, B2): `forwarder.py --polka --pot` with a scripted control plane. It covers message validation, every golden vector (headend, transit, egress, every reason), epoch change, legacy PolKA next to PoT, and the stale-state scenarios of ADR-0006 section 12.3 |
 | `test_failclosed.py` | runs `simple_switch_grpc` and the real `forwarder.py --polka` with a fake control plane, and counts `tbl_polka` entries after each step |
-| `e2e/` | phase F2: a freeRtr p4lang self-test (`cfg/p4lang-rout180.tst`, `181`) run end to end in Containerlab, with BMv2 instead of the KVM VM |
+| `e2e/` | phase F2: a freeRtr p4lang self-test (`cfg/p4lang-rout180.tst`, `181`) run end to end in Containerlab, with BMv2 instead of the KVM VM; and #61 B3: the proof of transit tests `p4lang-polkapot01`–`03` with both CRC4EVER algorithms, BMv2 port captures checked against `potref.py`, and controller loss, controller disconnection and switch restart (`run_pot_e2e.sh`) |
 | `test_forwarding.py`, `run_forwarding.sh`, `Dockerfile` | phase F1: packets through the full `router.p4` (headend IPv4/IPv6, transit, egress, TTL, polynomial change) in a privileged test container with veth ports |
 
 ## Running
@@ -50,6 +50,10 @@ python3 test_failclosed.py ../.. p4lang/behavioral-model
 # 5. end to end with freeRtr routers (needs containerlab; about 10 minutes each)
 e2e/run_e2e.sh p4lang-rout180
 e2e/run_e2e.sh p4lang-rout181
+
+# 6. proof of transit end to end (issue #61, B3; containerlab, user in clab_admins; 5 to 8 minutes a case)
+e2e/run_pot_e2e.sh /tmp/b3 p4lang-polkapot01:crc32c:pot:res p4lang-polkapot02:rb:pot:res \
+  p4lang-polkapot03:crc32c:pot p4lang-rout180:-:nopot
 ```
 
 `run_vectors.py` needs `python3-scapy`. Both scripts exit non-zero on any failure. `test_failclosed.py` uses the host network and ports 9080, 9090 and 9559; its run directories (`polka-fw-runs/`) contain root-owned files from the container. `run_forwarding.sh` runs in its own network namespace and changes nothing on the host network.
@@ -96,3 +100,32 @@ Limitations specific to BMv2 are listed in `docs/research/pot/evidence/bmv2/READ
 - `dp-entry.sh` starts `simple_switch_grpc` with the port layout of `misc/p4bmv2/r.sh` and `forwarder.py --polka`, connecting to the controller at 10.10.10.227 as in the original test.
 - `run_tping.py` runs the test's `tping` lines over telnet with the tester's semantics (up to rounds + 1 pings, one second apart).
 - `dp-evidence.sh` reads BMv2's per-entry hit counters before teardown, to show that the dataplane, not the controller's software path, handled PolKA.
+
+### Proof of transit end to end (issue #61, B3)
+
+`run_pot_e2e.sh OUT CASE...` runs each case in a fresh lab and keeps everything in `OUT/<case>/`. A case is `<test>:<variant>:<mode>[:res|:obs]`:
+
+- **test:** a `cfg/` test. `p4lang-polkapot01`: BMv2 is the headend (potroute). `02`: BMv2 is transit and egress, with the negatives route-mismatch and missing in enforce. `03`: a refused potroute is punted, never left to a covering route. `p4lang-rout180`/`181`: legacy PolKA.
+- **variant:** `crc32c` runs the committed test. `rb` is the same test with `crc4ever-crc32c-rb` (0x02) everywhere (`potvariant.py`: interfaces, every profile on the headends and verifiers, the expected install keys); the `cfg/` files stay as they are, because they run on the C dataplanes in CI. `-` is for the tests without PoT.
+- **mode:** `pot` runs `forwarder.py --polka --pot`. `nopot` runs `forwarder.py --polka`, as before B2; the r1 expectations that need an offload are replaced by expectations that nothing is installed.
+- **res:** then `resilience.py` in the same lab; **obs** records it without counting it (for `nopot`).
+
+The pieces:
+
+- `dp-entry.sh` supervises `simple_switch_grpc` and `forwarder.py`. Either is started again when it exits. The forwarder options come from `/dp/fwd-args`. While `/dp/hold` exists, nothing is started again (the outage windows of `resilience.py`). Every start and exit is logged with its time in `events.log`.
+- `run_script.py` runs the whole test script, with the semantics of `userTester.java`: `tping`, `dping` (the byte counters of r1's software path must grow by less than 500 kB), `send`, `sync`, `pcap`, `output` and the output block, which writes the `.pot` file that `.github/scripts/pot-expect.py` checks. It marks the measured phase (from the first `clear polka pot counters`) in `marks.txt`.
+- `dp-capture.sh` captures every BMv2 port in each direction (`cap/eth<N>-in.pcap`, `-out.pcap`; eth2 is the CPU port) and the control channel (`cap/ctl.pcap`, the ADR-0006 messages in plain text).
+- `pote2e.py` checks the captures. Every proof is recomputed with `misc/pot/potref.py`, which shares no code with `forwarder.py`, `router.p4` or Java:
+  - transit: routeID, profile, algorithm and epoch kept, TTL one less, and the proof equal to `hop(received, POLY[1], next)`;
+  - headend: the proof equal to `seed(alg, profile, routeID)`, the routeID ending at the verifier, and never a received egress header sent on;
+  - every frame carries the algorithm of the variant;
+  - in the measured phase, no PolKA or PoT frame on the CPU port (no Java fallback), and none to a negative destination delivered;
+  - in every outage window, nothing to a protected destination leaves BMv2 on its segment port;
+  - over the whole run, a packet to a protected destination leaves its segment port only as PoT.
+- `resilience.py` runs three phases, each held for 15 s with protected probes that must fail and plain-PolKA probes that must pass, then released, with the recovery time measured:
+  - **agent-kill:** `forwarder.py` is killed with SIGKILL; its entries stay and the lease must close every protected path;
+  - **ctl-clear:** r1 runs `clear p4lang p4`;
+  - **switch-kill:** `simple_switch_grpc` is killed with SIGKILL.
+
+  After each phase, r1 must show every PoT entry installed again. Over the whole run, the verifiers must count no fail and no missing.
+- `dp-evidence.sh` also dumps the PoT tables, the potroute hit counters, the PoT counters and the lease register.
