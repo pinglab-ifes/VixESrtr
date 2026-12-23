@@ -1,0 +1,120 @@
+# ADR-0009: Protected prefixes stay closed through withdrawal, reconvergence and resynchronisation
+
+- Status: **accepted** (2026-12-23, review in PR #70), with the decisions in "Decided in review".
+- Implementation: not started. Each phase of "Plan, with gates" is its own pull request, merged only after the maintainer's approval.
+- Date: 2026-12-23
+- Issues: #67 (found in #61, B3 on BMv2); relates to ADR-0006 sections 4 and 10, ADR-0008
+- Scope: CRC4EVER only. Java and every dataplane that installs `potroute`: the p4emu engines (pcap, dpdk, xsk, udp), p4xdp, BMv2, Tofino
+
+## Context
+
+A PoT-protected destination is protected only while its route points at a PoT tunnel. ADR-0006 section 4 already closes one gap: on **installation**, Java punts the prefix (`myaddr_add`) before it sends `potroute_add`, so no less specific route can carry the traffic while the dataplane decides. Nothing equivalent covers **withdrawal**.
+
+**Verified in the code** (`servP4langConn.doRoutes`, integration/pot d6609e98e6):
+- **Neighbour known:** when the PoT route leaves the routing table, Java sends `potroute_del`. The dataplane removes the entry.
+- **Neighbour unknown:** this is the case right after a reconnection, while the neighbour table is rebuilt. Java sends the generic `myaddr_del <prefix> -1 <vrf>`. It is not a PoT message.
+- **Ownership:** every dataplane deletes by key, whatever the entry is:
+  - the p4emu engines: `tree_del` on (vrf, prefix), `misc/forward/p4emu_msg.h`;
+  - p4xdp: `bpf_map_delete_elem`, `misc/forward/p4xdp_msg.h`;
+  - BMv2 and Tofino: the LPM entry of the key.
+
+  So a `myaddr_del` removes a `potroute` it did not create.
+- **Result in both cases:** the prefix has no entry, and the longest-prefix match falls to whatever is left. A default route, an aggregate or a legacy PolKA tunnel then forwards the traffic **without** proof of transit. If that route leads somewhere that is not a PoT egress, `enforce` never sees it.
+- **Java's own forwarding follows the same table.** It has the same window. This is inferred from the code and not tested yet.
+
+**Observed (B3).** After every reconnection, BMv2 received `myaddr4_del 2.2.2.203/32` and `myaddr6_del 4321::203/128`, in the burst that also deletes every tunnel interface address. Java reinstalled `myaddr` and `potroute` about 1 s later. The B3 topologies have no covering route, so the packets were dropped, and the captures show 0 unprotected packets. That is a property of the topology, not a guarantee.
+
+**Other ways into the same window:**
+- a PoT tunnel that really goes down;
+- a profile that becomes unresolved;
+- an operator change of the route;
+- a dataplane restart, before Java has reinstalled it.
+
+## Decision
+
+### 1. Protected prefixes are declared
+
+A **protected prefix** is a (VRF, prefix) that must leave a headend only through PoT. The set is derived from the configuration, never from the current routing state, so it survives a tunnel that is down or never came up:
+- every static route whose target is a PolKA tunnel with a `pot-profile`, which is how a PoT route is made today (ADR-0005, ADR-0008 section 1).
+
+There is no explicit `polka pot protect` configuration command for now (decided in review). Prefixes reached through other means are not protected by this ADR; a command for them needs a later decision.
+
+`show polka pot protect` lists the set, the profile and the current state of each prefix (section 2).
+
+### 2. The invariant
+
+For every protected prefix P in VRF V and every dataplane D of V, at every moment D holds for P exactly one of:
+1. **offload:** a `potroute`;
+2. **software path:** a punt to Java (`myaddr`, ADR-0006 section 4 outcome 2), where Java applies the same PoT policy itself;
+3. **drop:** a `droproute`.
+
+P is never absent from D, and never covered by a plain, legacy PolKA or labelled route.
+
+Java's own forwarding follows the same invariant. While P has no usable PoT route, a **guard route** is selected for P in V's table: a discard route for P installed with the worst administrative distance. It is more specific than any covering route, and less preferred than the PoT route. Java software therefore drops P exactly when it has no PoT path. On export, the guard route becomes outcome 2 or 3 (section 4).
+
+### 3. Ownership of a dataplane key
+
+Each (VRF, prefix) key in a dataplane has one owner, the kind of entry Java installed. Java tracks it per connection, for the keys of protected prefixes:
+- **Replacing:** a change of kind for a protected key is always a replacement on the same key (`_mod`, or an add over the existing entry). It is never a delete followed by an add.
+- **Deleting:** a delete uses the message of the kind installed (`potroute_del`, `myaddr_del`, `droproute_del`). For a protected prefix, a delete is only sent when P leaves the protected set (section 1). Otherwise the entry is replaced by a punt or a drop.
+- **Defence in depth in the dataplanes:** a delete whose kind does not match the installed entry is refused and counted, with a log line. This applies to `myaddr_del` on a `potroute`, and `potroute_del` on a punt. With section 3 correct in Java this never happens, so the counter is a regression detector. For the C engines this needs the entry kind in the delete path (`command` in `route4_ntry`); for p4xdp, BMv2 and Tofino, a read of the installed action before the delete.
+
+### 4. Update ordering
+
+- **Withdrawal** of a PoT route for protected P: first the replacement on the same key (punt when the software path is available, a drop otherwise, as ADR-0006 section 4 defines it), then nothing. The `potprof`, `potkey` and `potport` withdrawals of ADR-0006 section 10 follow afterwards, unchanged.
+- **Neighbour not known yet** (reconnection, a neighbour that left): a protected P is exported as punt or drop, never deleted. This replaces the `myaddr_del` of today's path for those keys.
+- **Reconnection and dataplane restart:** after the new `capabilities` line, the punt or drop of every protected prefix of the connection is sent **before any other route** of the VRF. Then installation proceeds as in ADR-0006 section 10, and each `potroute` replaces its punt once acknowledged. A dataplane that restarts has empty tables, so nothing covers P before its guard arrives. The guard is sent first, so no covering route can arrive before it.
+- **Profile unresolved or policy off:** same as withdrawal.
+
+### 5. Software path and policy
+
+- **Under the guard,** Java applies the profile's policy to P:
+  - with a usable PoT path elsewhere (another tunnel), Java encapsulates (outcome 2);
+  - without one, the packet is dropped and counted under `enforce` and `monitor` alike. ADR-0006 section 4 allows `monitor` to deliver a packet that was verified and failed, never one that was not verified at all.
+- **No unprotected fallback** (decided in review): there is no option that lets traffic to P take a covering route while no PoT path exists. A protected prefix without a PoT path is punted or dropped, never forwarded plain.
+
+### 6. Visibility and counters
+
+- **Per protected prefix and dataplane:** the state (offload, software, drop) and the reason (`withdrawn`, `no-neighbour`, `reconnected`, `restart`, `unresolved`, `operator`).
+- **Counters:** `guard-drop` and `guard-punt` per protected prefix. Each dataplane counts `ownership-refused` when it refuses a delete of the wrong kind.
+- **Logs:** a line on every change of state.
+
+## Regression tests (required before merge of each phase)
+
+Every test runs with a **covering route present**: a default route and an aggregate pointing at a legacy PolKA tunnel or plain IP next hop. Every test checks by captures at every dataplane port, as TC-HET and B3 do. The result must be 0 packets to P leaving the headend without proof of transit, at any time:
+1. **PoT tunnel down, then up:** P dropped or punted and counted, never forwarded plain, back to offload after recovery.
+2. **Operator changes of the PoT route:** while the static route moves to another PoT tunnel or profile, the guard holds P and no packet leaves plain. When the operator removes the static route, P leaves the protected set (section 1): the covering route applies, and the change is logged.
+3. **Controller reconnection** (the B3 phases `agent-kill`, `ctl-clear`, `partition` for every dataplane), with a covering route: the protected keys never disappear, as captures and the dataplane's entry dump show.
+4. **Dataplane restart** (`switch-kill` for BMv2 and Tofino, process restart for the engines): the guard is the first route installed for the VRF.
+5. **Ownership:** a scripted controller sends `myaddr_del` and `droproute_del` for a key holding a `potroute`, and `potroute_del` for a key holding a punt. The entry stays, `ownership-refused` grows, and frames prove it for each backend.
+6. **Java software path:** the same scenarios with Java forwarding (`mpls-polkapot*` style self-tests).
+7. **Unchanged behaviour:** prefixes not protected, legacy PolKA, mPolKA and every existing test (`p4lang-rout18*`, `mpls-polka*`, `p4lang-polkapot*`, TC-HET 01 to 25) give identical results.
+8. **Monitor vs enforce** under the guard: dropped in both (section 5); no packet to P leaves plain in either mode.
+
+## Plan, with gates
+
+Each phase is its own pull request into `integration/pot`, merged only after the maintainer's approval.
+1. **Reproduction (evidence before any change).** Tests 1, 3 and 5 with a covering route, on Java, one C engine and BMv2. They are expected to show unprotected packets today, and that evidence is kept, as in ADR-0008 phase 1.
+2. **Java:** protected set, guard route, ownership tracking, reconnection order, counters and `show` output. Tests 1 to 4, 6, 7, 8 on Java and every existing dataplane, unchanged.
+3. **Dataplanes:** the ownership check (test 5), one pull request per backend family: the C engines with p4xdp, BMv2, Tofino.
+4. **TC-HET:** the covering-route variants of the heterogeneous chains.
+
+## Consequences
+
+- **The guarantee:** the protection of a destination no longer depends on the routing state of the moment.
+- **The cost is availability:** a protected destination without a PoT path is unreachable through the dataplane: it is punted to Java when a software path exists, and dropped otherwise. There is no fallback to unprotected forwarding.
+- **No new message and no wire change.** Ownership checks are added to existing delete paths, and the guard uses existing messages (`myaddr`, `droproute`). The Common Message API changes only in semantics: a delete must match the kind installed. ADR-0006 gets a note.
+- **Java:** the export code gains a per-connection record of protected keys. The reconnection gains one ordered step.
+
+## Alternatives considered
+
+- **B. Make before break only:** `potroute_mod` instead of delete and add when only the next hop or routeID changes. It narrows the reconnection window but does not cover a real withdrawal or the neighbour-unknown path. It is kept as a refinement inside section 4, not as the decision.
+- **C. Dataplane memory:** the dataplane keeps a protected key after its deletion. Rejected: the dataplane would decide policy that belongs to Java, the state would differ per backend, and a restarted dataplane would forget it.
+- **Derive the set from the last installed `potroute`:** this is routing state, which a restart or a reconnection loses exactly when it is needed. Rejected in favour of configuration (section 1).
+- **Drop everything without a PoT path in the VRF:** this protects more than the operator asked for and breaks legacy traffic. Rejected.
+
+## Decided in review
+
+- **Default replacement: punt.** When the software path exists, the replacement for a protected prefix without a usable PoT route is a punt to Java, which applies the same PoT policy at software rates. A drop is used only when there is no software path. This is the rule sections 2 and 4 already state, and the one ADR-0006 section 4 uses for refused routes. (Maintainer decision, 2026-12-23, PR #70.)
+- **No explicit `protect` command for now.** The protected set is only the implicit one of section 1. (Maintainer decision, 2026-12-23, PR #70.)
+- **No `unprotected-fallback` opt-in.** Section 5 has no path that forwards a protected prefix plain. (Maintainer decision, 2026-12-23, PR #70.)
