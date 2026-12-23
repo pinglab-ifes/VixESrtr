@@ -59,9 +59,39 @@ The full table is in `t1/resources.md`.
 
 **Not established yet.** Nothing has run: the controller modules, the golden vectors on `tofino-model`, and the message, counter and stale-state tests are T2. Interoperability with the other dataplanes comes after T2. Hardware (T3) is not available.
 
-**Decision needed.** Which profile carries PoT on Tofino. Options:
-1. **A PolKA-only PoT profile for both targets.** It fits Tofino 1 and Tofino 2, but has no MPLS: PoT over an MPLS inner packet, and label steering (ADR-0008) on Tofino, would not be available.
-2. **The full PolKA profile with PoT, on Tofino 2 only.** It uses all 20 stages, so any later feature needs a stage given back.
-3. **Both:** option 1 for Tofino 1, and PolKA with MPLS and mPolKA plus PoT (18 of 20) for Tofino 2. This keeps 2 stages free and allows mPolKA to be tested next to PoT, which BMv2 could not do.
+**Decision (maintainer, 2026-12-23).** Both generations are supported, and PoT stays an explicit compile option. The standard profiles without PoT keep every feature they have.
 
-Nothing is reduced or dropped until this is decided.
+| Script | Target | Flags | Ingress stages |
+| --- | --- | --- | --- |
+| `c-polka-pot.sh` | Tofino 1 (also builds for Tofino 2) | `HAVE_POLKA HAVE_POLKA_POT` | 12 of 12, no stage left |
+| `c-polka-pot-t2.sh` | Tofino 2 | `HAVE_MPLS HAVE_POLKA HAVE_MPOLKA HAVE_POLKA_POT` | 18 of 20, 2 left |
+| `c-polka-pot-t2full.sh` | Tofino 2, **experimental** | the whole `c-polka.sh` profile plus `HAVE_POLKA_POT` | 20 of 20: no headroom, any later feature needs a stage given back |
+
+mPolKA next to CRC4EVER in `c-polka-pot-t2.sh` is coexistence only: PoT never applies to mPolKA frames (ADR-0004), and **there is no multicast proof of transit**.
+
+**Per-stage allocation and memory** of the chosen profiles and their baselines, as `mau.resources.log` reports them (exact and ternary crossbar, hash bits, hash distribution units, gateways, SRAM, map RAM, TCAM, VLIW instructions, meter and stats ALUs, buses, per MAU stage): `t1/stages/`.
+- `potmin-tofino.txt` (`c-polka-pot.sh`) against `base-polka-tofino.txt`;
+- `pot-mpls-mpolka-tofino2.txt` (`c-polka-pot-t2.sh`) against `base-polka-mpls-mpolka-tofino2.txt`;
+- `pot-tofino2.txt` (the experimental profile) against `base-full-tofino2.txt`.
+
+The PHV allocation, table placement and dependency summaries of every compile are in `t1.tar.xz`.
+
+**Pipeline limitations recorded.**
+- **Tofino 1 has no stage left** in the PoT profile, and no MPLS. With MPLS (13 to 15 stages) or the full profile (17), PoT does not fit Tofino 1.
+- **No MPLS inner packet on Tofino 1 with PoT.** A PoT frame whose inner packet is MPLS is verified and counted at the egress, then dropped, because the profile cannot route it. T2 tests this behaviour explicitly.
+- **The lease bound** is 4.3 s instead of exactly 3 s (a bf-p4c internal error, above).
+- **The hop hash must be programmed at runtime** (T2 below), although the P4 names CRC-32C.
+
+## T2: controller and tofino-model (in progress)
+
+**Built.**
+- **Controller:** `rare/api/pot.py`, wired into `bf_forwarder`. It ports the BMv2 controller logic to BfRuntime: validation and `potstate`, potport, potprof and potroute with rollback and the punt fallback, counters, the sequence lease, the idle timeout of #66, and shutdown before the forwarder exits.
+- **Tests:** `tools/tofino-model-test/run_pot.sh` and `test_pot_tofino.py`, the Tofino twin of the BMv2 test. They run on `tofino-model` with the real `bf_switchd` and `bf_forwarder.py`, and recompute every expectation with `potref.py`.
+
+**Findings so far** (Tofino 1 profile; not yet evidence, the runs are development runs):
+- **The hop hash.** The driver reports the compiled Hash as "pre_defined CRC_32" plus a seed, without its polynomial. Programming it as `user_defined` with init and final XOR 0xFFFFFFFF and seed 0 gives CRC-32C with init 0 and no final XOR: the model does not apply those two fields, and folds them into the seed. The controller now programs a pure CRC-32C with seed 0xe3ddf06b, which equals init and final XOR 0xFFFFFFFF for an 80-bit input (checked against `potref` on 20,000 random inputs). It then confirms every field on read-back, and refuses PoT otherwise. Every transit vector then matches Java's bytes.
+- **The lease, as built in T1, is weaker than BMv2's.** The deadline is anchored by the first packet after a sequence change. If no packet passes between the last refresh and the controller's death, the next packet, whenever it arrives, still gets 3 s of PoT. The test shows it: PoT transit was forwarded 5 s after the forwarder was stopped or killed, then dropped. A fix is pending a decision (the packet generator, below).
+- **Frames truncated inside the PoT headers** are dropped by the parser, before the malformed counter, and one case was delivered. This is under investigation.
+- **One route-mismatch under enforce** was delivered once and dropped in other runs. This is under investigation.
+
+Latest development run: 119 checks, 5 failed (the open points above). Everything else passes, including both algorithms, headend IPv4 and IPv6, every egress verdict, path deviation with the routeID unchanged under enforce and monitor, the epoch change, legacy PolKA, connection closed and the idle timeout.

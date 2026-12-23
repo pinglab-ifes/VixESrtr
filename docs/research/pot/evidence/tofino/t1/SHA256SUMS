@@ -46,3 +46,9 @@ b6b8cd2ddfd453d61e0e890fcf86cca175816351112aecf250bbefccc672a38e  ./compiles/pot
 1e363e930b85ecfd6c180c23b14beef639cc788baab2bc14018544827b1bf73a  ./env.txt
 c1d87192ebd1a4fac68ef41d015901d5b970952ab25d82d0d32de72ba7e444b1  ./resources.md
 586f1d4f2bb9c5d5063b3962b1e5c71fc77e2f8abb3d7f3f3c3b6278cb027983  ./round3.sh
+9cfae4515580836fc8e73d59055979e6f7e999561aa51fd9d5aa51d1ca74c1c1  ./stages/base-full-tofino2.txt
+c23cfdff489dbddd40da5a5ce6a0de8eb8922f5611de943360c325562023117c  ./stages/base-polka-mpls-mpolka-tofino2.txt
+0f31a65c7de11d33d72d8f277d8071207fc568522486ef4ce8eb05282a310c9c  ./stages/base-polka-tofino.txt
+49fc4dee032135e318fe44f8f3f04b8b8b2c31270004b1337e0fecee67f8ee25  ./stages/pot-mpls-mpolka-tofino2.txt
+af2f2363c2a9bd186d6dad8ad2a03a55fc87f3a2a8ed1e7577b6e8df8fdf0287  ./stages/pot-tofino2.txt
+a25e997c3b89ec53657b91285b615d5e47c3f6ced3ae489e1da0d6b390f1554c  ./stages/potmin-tofino.txt
