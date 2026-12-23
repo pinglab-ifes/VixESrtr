@@ -134,7 +134,7 @@ This is reproduced in both passes:
 - `r3 tping 0 2.2.2.204` and `r4 tping 0 2.2.2.203` pass;
 - the captures are in the archives.
 
-It was seen on a legacy PolKA tunnel. A PoT tunnel resolved the same way would presumably be exported towards the wrong first hop too, and its verifier would then count the path deviation; that is inferred, not tested. It is outside ADR-0009, and it has no issue yet.
+It was seen on a legacy PolKA tunnel. A PoT tunnel resolved the same way would presumably be exported towards the wrong first hop too, and its verifier would then count the path deviation; that is inferred, not tested. It is outside ADR-0009: issue #72.
 
 ## Files
 
