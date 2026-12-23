@@ -110,7 +110,7 @@ The PHV allocation, table placement and dependency summaries of every compile ar
 An earlier pair of runs at e4e11a4ed6, without section R, gave 126 of 126 on both profiles.
 
 What the checks cover, per section:
-- **A:** golden vectors agree with `potref`; the hop hash is read back as CRC-32C; tokens are exactly `POT_VALIDATED` (none yet); the lease clock anchors in every pipe.
+- **A:** golden vectors agree with `potref`; the hop hash is read back as CRC-32C; tokens are exactly `POT_VALIDATED` (none at 8111023eae; set at a28bf1f8cb, below); the lease clock anchors in every pipe.
 - **B:** every malformed `potport`, `potprof` and `potroute` field is refused, and nothing is applied; a refused potroute leaves its prefix punted, never routed.
 - **C:** 64 golden vectors of both algorithms (2 skipped: an MPLS inner packet at the headend is not routed by this runner). They cover headend IPv4 and IPv6, transit with Java's bytes, and every egress verdict under enforce and monitor (pass, fail, route-mismatch, stale-epoch, alg-mismatch, unknown-profile, malformed, unsupported, ttl-expired, missing). The reason is read from the switch counters. Path deviation with the routeID unchanged is dropped as fail under enforce, and delivered and counted under monitor. On Tofino 1, an MPLS inner packet is verified and counted, then dropped, because the profile has no MPLS; on Tofino 2 it is delivered.
 - **D:** epoch change; legacy PolKA next to PoT.
@@ -126,7 +126,7 @@ What the checks cover, per section:
 **Not covered by T2:**
 - a restart of the model itself (the ASIC losing its state with power): on `tofino-model` that is a new container, and a cold boot of `bf_switchd`, covered by R, leaves the same empty tables;
 - heterogeneous interoperability: see TC-HET below;
-- tokens: `POT_VALIDATED` stays empty, so the forwarder announces no PoT capability (ADR-0006 section 3).
+- tokens: `POT_VALIDATED` was empty at that commit, so the forwarder announced no PoT capability (ADR-0006 section 3); set later, see Tokens below.
 
 ## TC-HET: Tofino with the other dataplanes
 
@@ -137,7 +137,7 @@ What the checks cover, per section:
 - **The chain** is that of `polkahet20` to `25`, with Tofino at node 4 in place of BMv2 and BMv2 at node 5 in place of XDP. The two P4 targets are neighbours, and with no XSK or XDP the tests need no root. Tofino takes every role: transit (26, 28, 29), headend (27), egress (30), and the negatives at its egress (31).
 - **The Tofino 2 profile** (`c-polka-pot-t2.sh`), not the Tofino 1 one. The chain's IGP labels its traffic (segment routing). In a first run with the Tofino 1 profile, which has no MPLS, the labelled pings to node 4's own loopback arrived as MPLS and were dropped.
 - **The `tof2v` shell** of `misc/pot/p4veth.sh` runs `tofino-model`, `bf_switchd` and this checkout's `bf_forwarder.py` in a privileged open-p4studio container that enters the tester's network namespace, as `bmv2v` does (`tools/tofino-model-test/tofv_inside.sh`). `build_tofv.sh` compiles the program once. The model reserves ports 1, 2 and 6, so the controller of node 4 exports ports 8 and 9 (`EXPORT_PORTS` in `genhet.py`), and the CPU port is 2.
-- **Tokens, in the test only.** The forwarder copy of each start announces the PoT tokens, as BMv2's does, so that Java hands PoT to the dataplane. `rare/api/pot.py` itself keeps `POT_VALIDATED` empty.
+- **Tokens, in the test only, at 9c977e9a1b.** The forwarder copy of each start announced the PoT tokens, as BMv2's does, so that Java handed PoT to the dataplane; `rare/api/pot.py` itself still had `POT_VALIDATED` empty. Since a28bf1f8cb the copy is used as it is (Tokens, below).
 - **`pothop.py`** takes the node of each shell from the plan of each test, since BMv2 sits at node 4 in 20 to 25 and at node 5 here. Re-checking the B4 captures gives the same result as before (25 tests, ok).
 
 **Found on the way:**
@@ -183,4 +183,24 @@ Image digests and program hashes are in `het/run<n>/env.txt`. Both passes give t
 - **The Tofino 1 profile is not in TC-HET**, because it has no MPLS. It is covered by T2 alone.
 - **Algorithm 0x01 only**, as in all of TC-HET; 0x02 on Tofino is covered by T2.
 
-**Still open for Tofino:** the tokens. With T2 and TC-HET passed, `POT_VALIDATED` can name what was validated; that is a separate decision (ADR-0006 section 3).
+## Tokens
+
+**Decision (maintainer, 2026-12-23).** After T2 and TC-HET, the Tofino forwarder announces the same tokens as BMv2 (a28bf1f8cb):
+
+    pot pot-v1 pot-verify pot-enforce pot-crc4ever-crc32c pot-crc4ever-crc32c-rb
+
+They apply to both profiles. As before, they are announced only when the hop hash reads back as CRC-32C and the lease clock anchors in every pipe; otherwise none are announced, and Java keeps proof of transit in software. The `tof2v` shell no longer rewrites them.
+
+**Checked at a28bf1f8cb** (`tokens/`, with `SHA256SUMS`):
+
+| Run | Result |
+| --- | --- |
+| `tofino-model`, Tofino 1 profile | 140 checks, 0 failed (A 5, B 22, C 64, D 5, E 15, F 3, G 7, H 6, R 13) |
+| `tofino-model`, Tofino 2 profile | 140 checks, 0 failed |
+| TC-HET, polkahet26 to 31, the real forwarder | 6 of 6; pot counters 0 failed; hop by hop 0 problems |
+| CI run 51362561496 | 31 TC-HET tests ran and passed; pot counters 0 failed; hop by hop ok |
+
+- **A2:** the tokens announced are exactly `POT_VALIDATED`, both algorithms, verify and enforce included.
+- **Java accepted them:** in polkahet27, r6 has both potroutes installed in Tofino and none in software.
+
+**What the tokens rest on.** These are functional results of `tofino-model`, within the limits above. No ASIC has run this code (T3).
