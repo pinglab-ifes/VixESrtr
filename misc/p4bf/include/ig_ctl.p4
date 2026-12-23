@@ -49,6 +49,9 @@ control ig_ctl(inout headers hdr, inout ingress_metadata_t ig_md,
 #ifdef HAVE_MPLS
     IngressControlMPLS()ig_ctl_mpls;
 #endif
+#ifdef HAVE_POLKA_POT
+    IngressControlPotLease() ig_ctl_pot_lease;
+#endif
 #ifdef HAVE_POLKA
     IngressControlPOLKA()ig_ctl_polka;
 #endif
@@ -161,6 +164,9 @@ control ig_ctl(inout headers hdr, inout ingress_metadata_t ig_md,
             ig_ctl_qos_in.apply(hdr, ig_md, ig_intr_md, ig_dprsr_md, ig_tm_md);
 #endif
             ig_ctl_vrf.apply(hdr, ig_md);
+#ifdef HAVE_POLKA_POT
+            ig_ctl_pot_lease.apply(ig_md, ig_prsr_md);
+#endif
 #ifdef HAVE_POLKA
             ig_ctl_polka.apply(hdr, ig_md, ig_intr_md, ig_dprsr_md, ig_tm_md);
 #endif
@@ -189,6 +195,12 @@ control ig_ctl(inout headers hdr, inout ingress_metadata_t ig_md,
             } else if (ig_md.arp_valid == 1) {
                 ig_md.nexthop_id = CPU_PORT;
             }
+#ifdef HAVE_POLKA_POT
+            if ((ig_md.pot_headend == 1) && (ig_md.pot_live == 0)) {
+                // potroute without a current controller lease: never forwarded, never plain
+                ig_dprsr_md.drop_ctl = 1;
+            }
+#endif
 #ifdef HAVE_SRV6
             if (ig_md.srv_op_type == 4) {
                 ig_ctl_ipv4b.apply(hdr, ig_md, ig_intr_md, ig_dprsr_md, ig_tm_md);

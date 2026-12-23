@@ -106,6 +106,12 @@ struct ingress_metadata_t {
     bit <1> mpls0_valid;
     bit <1> mpls1_valid;
 #endif
+#ifdef HAVE_POLKA_POT
+    bit<1>  pot_valid;      // the parser saw 0x88B5 (set before extraction: truncation is malformed)
+    bit<1>  pot_live;       // the controller lease is current (ADR-0006 section 12.3)
+    bit<1>  pot_remove;     // egress of a pot packet: strip the pot headers too
+    bit<1>  pot_headend;    // a potroute encapsulated this packet
+#endif
 #ifdef HAVE_POLKA
     bit <1> polka_valid;
 #endif
