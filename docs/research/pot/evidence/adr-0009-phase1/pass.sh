@@ -111,16 +111,16 @@ mkdir -p "$out/p4udp-test5"
 python3 -I ../misc/pot/ownership.py ../binTmp/p4udp.bin "$out/p4udp-test5/engine.log" > "$out/p4udp-test5/ownership.txt" 2>&1 || fails=$((fails + 1))
 echo "p4udp-test5: $(grep RESULT "$out/p4udp-test5/ownership.txt")" >> "$out/summary.txt"
 
-# the messages that matter, from the engines' own logs
+# the messages that matter, from the engines' own logs: every message on a protected key or a
+# covering route (the potroutes carry their operation before the prefix), in the order received
+keys() { grep -a -E "^[> ]*(respawn|rx: '[a-z0-9]+' '(add|mod|del)'.*'(2\.2\.2\.203|4321::203)' '(32|128)'|rx: '(route4|route6)' '(add|mod|del)' '(2\.2\.2\.0' '24|4321::' '16)')" "$1" | sed "s/^[> ]*//" | cut -c1-120; }
 {
-  echo "== p4udp-test1: the protected keys and the covering routes, in the order the engine got them"
-  grep -a -E "rx: '(potroute4|potroute6|route4|route6|myaddr4|myaddr6)' '(add|del)' '(2\.2\.2\.(0|203)|4321::(203)?|[0-9]+)' " "$out/p4udp-test1/p4lang-polkapot04-engine.log" \
-    | grep -E "2\.2\.2\.(0|203)'|4321::(203)?'" | cut -c1-110
-  echo "== p4udp-test3: after the reconnection (respawn: start 1)"
-  awk '/respawn: start 1/{on=1} on' "$out/p4udp-test3/p4lang-potreconn01-engine.log" \
-    | grep -a -E "respawn|rx: '(potroute4|potroute6|route4|route6|myaddr4|myaddr6)' '(add|del)' '(2\.2\.2\.(0|203)|4321::(203)?)'" | cut -c1-110
+  echo "== p4udp-test1: tunnels up, shut, up again"
+  keys "$out/p4udp-test1/p4lang-polkapot04-engine.log"
+  echo "== p4udp-test3: the first connection, then the reconnection (respawn: start 1)"
+  keys "$out/p4udp-test3/p4lang-potreconn01-engine.log"
   echo "== side-stale-polroute: the legacy tunnel routes and the covering routes"
-  grep -a -E "rx: '(polroute4|polroute6|route4|route6)' '(add|mod|del)'" "$out/side-stale-polroute/p4lang-adr9side01-engine.log" | cut -c1-130
+  grep -a -E "rx: '(polroute4|polroute6|route4|route6)' '(add|mod|del)'" "$out/side-stale-polroute/p4lang-adr9side01-engine.log" | sed "s/^[> ]*//" | cut -c1-130
 } > "$out/messages.txt"
 
 cd "$out" && find . -type f ! -name SHA256SUMS | sort | xargs sha256sum > SHA256SUMS
