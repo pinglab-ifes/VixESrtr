@@ -68,6 +68,11 @@ PLANS = {
                        negatives=['2.2.2.211', '2.2.2.212'], software=False,
                        protected={'2.2.2.203': 'eth3', '4321::203': 'eth3', '2.2.2.214': 'eth4', '2.2.2.201': CPU}),
     'polkapot03': dict(kinds=[], negatives=[], software=True, protected={}),
+    # ADR-0009 phase 1 (reproduction): with the pot tunnels shut, the covering routes carry the
+    # protected destinations as plain ip; those frames are the gap the phase records, so they
+    # must exist, and are not problems; phase 2 removes gap and they become problems again
+    'polkapot04': dict(kinds=['headend4', 'headend6'], negatives=[], software=False,
+                       protected={'2.2.2.203': 'eth3', '4321::203': 'eth3'}, gap=True),
     'nopot01': dict(kinds=[], negatives=[], software=True, protected={}),
     # without --pot BMv2 hands plain PolKA on the protected route to Java, which drops it
     # (r1 counts missing): a negative destination on the CPU port is the behaviour of before B2
@@ -265,7 +270,11 @@ def main(argv):
         for t, r in frames[(ifc, 'out')]:
             if plan['protected'].get(r.get('dst')) == ifc and r['kind'] != 'pot':
                 unprotected += 1
-                problems.append('%s to protected %s left %s at %.3f without proof of transit' % (r['kind'], r['dst'], ifc, t))
+                if not plan.get('gap'):
+                    problems.append('%s to protected %s left %s at %.3f without proof of transit' % (r['kind'], r['dst'], ifc, t))
+    if plan.get('gap') and unprotected == 0:
+        problems.append('the plan records the gap of ADR-0009 (covering routes), but no packet to a protected '
+                        'destination left without proof of transit')
     outage_rows = []
     for phase, t0, t1 in outages:
         leaked = 0
@@ -315,7 +324,8 @@ def main(argv):
           'egress %(egress4)d/%(egress6)d' % seen)
     print('measured phase: polka/pot frames on the CPU port %d; pot frames built by Java and sent on by BMv2 %d'
           % (cpu_pot, software_out))
-    print('whole run: packets to protected destinations sent on a data port without proof of transit %d' % unprotected)
+    print('whole run: packets to protected destinations sent on a data port without proof of transit %d%s'
+          % (unprotected, ' (expected: the gap ADR-0009 phase 1 records)' if plan.get('gap') else ''))
     for phase, dur, given_n, leaked in outage_rows:
         print('outage %-12s %5.1f s: %d packets to protected destinations given to BMv2, %d sent on' % (phase, dur, given_n, leaked))
     for phase, dur, given_n, with_pot, without in active_rows:
