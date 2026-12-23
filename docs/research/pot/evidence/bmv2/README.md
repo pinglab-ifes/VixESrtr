@@ -189,7 +189,26 @@ In every case, captures over the whole run show 0 packets to a protected destina
   - After the partition was lifted, the first full pass came after 13.8 s (`polkapot01`), and recovery was confirmed by 30 s without a loss.
   - Each case has exactly 4 forwarder exits, one per phase. The idle timeout never fired during normal operation with Java's real keepalive cadence.
 
-**What remains.** Up to `--pot-idle` seconds of PoT after a silent partition (100 s by default). A faster detection with `TCP_USER_TIMEOUT` on the control socket is listed in #66 as an option, not implemented.
+**Before and after the timeout** (`idle-v2/`, commit `a74d679872`, the same forwarder; the test also measures the part of the partition before the timeout).
+
+The first runs (`idle/`) answer only for the period **after** the timeout. Their "0 protected packets sent on" covers the window that starts once the forwarder has left, plus the lease and 2 s. No probe ran before the timeout, so for that period only the whole-run invariant applied: no packet to a protected destination left without PoT. `resilience.py` now also probes 10 s into the partition, and `pote2e.py` counts that window (`active` in `marks.txt`).
+
+| Period of the partition | PoT state in BMv2 | What the captures show (polkapot01 crc32c; polkapot02 rb+t6) |
+| --- | --- | --- |
+| before the timeout (up to 100 s) | **still active.** The controller's last state stays in force: this is the exposure the timeout bounds | protected probes 100 %. Every protected packet sent on carried its proof: 10 of 10, and 30 (the other 5 ended at BMv2, the egress, towards Java). **0 without PoT** |
+| the timeout expires | the forwarder removes every PoT entry, expires the lease and exits (after 95.2, 85.3 and 94.0 s) | |
+| after the timeout | **closed** | protected probes 0 %. **0 protected packets sent on**, of 10 and 25 given to BMv2. Plain PolKA 100 % |
+| whole run, every phase | | 0 packets to a protected destination left a data port without PoT |
+
+So the zero-leakage result holds in two different senses:
+- **Before the timeout:** nothing left without proof of transit, but protected traffic still flowed on the state the controller had installed.
+- **After the timeout:** nothing protected left at all.
+
+The 3 cases passed again, with 4 forwarder exits each.
+
+**What remains, and the default.**
+- **Default kept:** `--pot-idle` stays configurable with a default of 100 s, so PoT can stay active for up to 100 s after a silent partition. During that time it acts on the last state the controller installed, which may no longer be what the controller wants.
+- **Faster detection, a future improvement** (not implemented): `TCP_USER_TIMEOUT` on the control socket would detect a partition in seconds, because the forwarder writes counters every 2 s and a partition stops the acknowledgements. Another option is a shorter keepalive period from Java. Both are listed in #66.
 
 ## Limitations of CRC4EVER on BMv2
 

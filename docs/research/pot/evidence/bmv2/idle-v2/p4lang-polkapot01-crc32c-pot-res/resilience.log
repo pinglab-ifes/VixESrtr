@@ -1,0 +1,86 @@
+== before
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 before: 100%
+  PASS  r4 ping 4321::203 vrf v1 sou lo1 before: 100%
+  PASS  r6 ping 2.2.2.205 vrf v1 sou lo1 before: 100%
+  dataplane state: RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 105688286
+== phase agent-kill
+  dataplane state in the window: RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 105688286
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 in the window: 0% (expected 0%: dropped)
+  PASS  r4 ping 4321::203 vrf v1 sou lo1 in the window: 0% (expected 0%: dropped)
+  PASS  r6 ping 2.2.2.205 vrf v1 sou lo1 (plain PolKA) in the window: 100% (expected 100%)
+  PASS  every probe at 100%: first full pass 12.7 s, then without a loss for 30 s from 12.7 s after the hold was removed (window entered 20.5 s before)
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 after recovery: 100%
+  PASS  r4 ping 4321::203 vrf v1 sou lo1 after recovery: 100%
+  PASS  r6 ping 2.2.2.205 vrf v1 sou lo1 after recovery: 100%
+  PASS  r1: 3 potport/potprof/potroute entries, all installed
+  dataplane state after recovery: RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 170321969
+== phase ctl-clear
+  dataplane state in the window: RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 0
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 in the window: 0% (expected 0%: dropped)
+  PASS  r4 ping 4321::203 vrf v1 sou lo1 in the window: 0% (expected 0%: dropped)
+  PASS  r6 ping 2.2.2.205 vrf v1 sou lo1 (plain PolKA) in the window: 100% (expected 100%)
+  PASS  every probe at 100%: first full pass 2.6 s, then without a loss for 30 s from 13.9 s after the hold was removed (window entered 20.5 s before)
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 after recovery: 100%
+  PASS  r4 ping 4321::203 vrf v1 sou lo1 after recovery: 100%
+  PASS  r6 ping 2.2.2.205 vrf v1 sou lo1 after recovery: 100%
+  PASS  r1: 3 potport/potprof/potroute entries, all installed
+  dataplane state after recovery: RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 235597743
+== phase switch-kill
+  dataplane state in the window: Could not connect to thrift client on port 9090
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 in the window: 0% (expected 0%: dropped)
+  PASS  r4 ping 4321::203 vrf v1 sou lo1 in the window: 0% (expected 0%: dropped)
+  info  r6 ping 2.2.2.205 vrf v1 sou lo1 in the window: 0%
+  PASS  every probe at 100%: first full pass 18.2 s, then without a loss for 30 s from 18.2 s after the hold was removed (window entered 20.4 s before)
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 after recovery: 100%
+  PASS  r4 ping 4321::203 vrf v1 sou lo1 after recovery: 100%
+  PASS  r6 ping 2.2.2.205 vrf v1 sou lo1 after recovery: 100%
+  PASS  r1: 3 potport/potprof/potroute entries, all installed
+  dataplane state after recovery: RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 51212171
+== phase partition
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 before the timeout: 100% (expected 100%: PoT still active, every packet with its proof)
+  PASS  r4 ping 4321::203 vrf v1 sou lo1 before the timeout: 100% (expected 100%: PoT still active, every packet with its proof)
+  PASS  forwarder still connected 10 s into the partition (before its timeout)
+  PASS  forwarder left by itself 95.2 s into the partition (idle timeout 100 s)
+  PASS  forwarder logged the idle timeout and removed its PoT state
+  control connection seen from BMv2 after the exit: Peer Address:PortProcess FIN-WAIT-1 0 1051 10.11.12.111:60268 10.10.10.227:9080
+  dataplane state in the window: RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 0
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 in the window: 0% (expected 0%: dropped)
+  PASS  r4 ping 4321::203 vrf v1 sou lo1 in the window: 0% (expected 0%: dropped)
+  PASS  r6 ping 2.2.2.205 vrf v1 sou lo1 (plain PolKA) in the window: 100% (expected 100%)
+  PASS  every probe at 100%: first full pass 12.7 s, then without a loss for 30 s from 12.7 s after the hold was removed (window entered 116.4 s before)
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 after recovery: 100%
+  PASS  r4 ping 4321::203 vrf v1 sou lo1 after recovery: 100%
+  PASS  r6 ping 2.2.2.205 vrf v1 sou lo1 after recovery: 100%
+  PASS  r1: 3 potport/potprof/potroute entries, all installed
+  dataplane state after recovery: RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 211740223
+== verifiers over the whole resilience run
+   |~~~~~~~~~|~~~~~~|~~~~~~|~~~~~~~~~~~~~~~~|~~~~~~~~~~~~~|~~~~~~~~~~~~~~|~~~~~~~~~~~~|~~~~~~~~~~|~~~~~~~~~|
+   | profile | pass | fail | route-mismatch | stale-epoch | alg-mismatch | unresolved | disabled | missing |
+   |---------|------|------|----------------|-------------|--------------|------------|----------|---------|
+   | p4      | 2640 | 0    | 0              | 0           | 0            | 0          | 0        | 0       |
+   | p6      | 2643 | 0    | 0              | 0           | 0            | 0          | 0        | 0       |
+   |_________|______|______|________________|_____________|______________|____________|__________|_________|
+   |~~~~~~~~~~~|~~~~~~~~~~~~~~~~~|~~~~~~~~~|~~~~~~~~~~~~~|~~~~~~~~~~~|~~~~~~~~~~~~~|~~~~~~~~~~~~~~~~~|
+   | interface | algorithms      | transit | ttl-expired | malformed | unsupported | unknown-profile |
+   |-----------|-----------------|---------|-------------|-----------|-------------|-----------------|
+   | ethernet1 | crc4ever-crc32c | 0       | 0           | 0         | 0           | 0               |
+   |___________|_________________|_________|_____________|___________|_____________|_________________|
+  router#                                                                       router#router#                                                                       router#
+  PASS  r3 profile p4: fail 0, missing 0 (expected 0 and 0)
+  PASS  r3 profile p6: fail 0, missing 0 (expected 0 and 0)
+  PASS  r3: profile counters read
+== dp events
+1797993864.573353307 switch started pid 35
+1797993867.587470833 forwarder started --polka --pot
+1797993968.281337311 forwarder exited rc=137
+1797993988.794394906 forwarder started --polka --pot
+1797994032.393539524 forwarder exited rc=0
+1797994052.917934448 forwarder started --polka --pot
+1797994098.205477250 forwarder exited rc=1
+1797994118.111032650 switch gone
+1797994118.115573938 switch started pid 533
+1797994121.124551604 forwarder started --polka --pot
+1797994262.367905786 forwarder exited rc=0
+1797994283.695116385 forwarder started --polka --pot
+
+RESULT: 0 failed

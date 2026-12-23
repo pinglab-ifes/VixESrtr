@@ -22,7 +22,7 @@ This directory keeps the raw results behind every validation claim of the PoT in
 | [tc-het/](tc-het/README.md) | TC-HET: Java, p4pcap, p4dpdk, p4xsk and p4xdp in one chain, every role on every backend | 122c0217c7 | #53 |
 | [adr-0008-phase1/](adr-0008-phase1/README.md) | labelled traffic past a PoT headend, reproduced (the original failing evidence) | c82402e982 | #57 |
 | [adr-0008-phase2/](adr-0008-phase2/README.md) | segment routing labels steered into the PoT route; compatibility and regression runs | 7fea6da6b2 | #58 |
-| [bmv2/](bmv2/README.md) | CRC4EVER on BMv2 (#61): B1 CRC-32C on `crc32_custom`; B2 `router.p4` and `forwarder.py --pot`, golden vectors and stale state; B3 end to end with Java in Containerlab, with resilience and the comparison without `--pot`; B4 BMv2 in TC-HET; the idle timeout of #66 | 493525b0dc (B3, B4), b9fcfcedaf (#66) | #64, #66 |
+| [bmv2/](bmv2/README.md) | CRC4EVER on BMv2 (#61): B1 CRC-32C on `crc32_custom`; B2 `router.p4` and `forwarder.py --pot`, golden vectors and stale state; B3 end to end with Java in Containerlab, with resilience and the comparison without `--pot`; B4 BMv2 in TC-HET; the idle timeout of #66 | 493525b0dc (B3, B4), b9fcfcedaf and a74d679872 (#66) | #64, #66 |
 
 ## Archives
 
@@ -36,6 +36,7 @@ This directory keeps the raw results behind every validation claim of the PoT in
 | `bmv2/b4/run1.tar.xz` | `86845a132fa5b6be6735f33b198410ef68dc196488ab39169be5a0e637c2838b` |
 | `bmv2/b4/run2.tar.xz` | `619a9f38df04197026c0e631d4de9ece24bc441d9293b41fc93c57aa28c8abb1` |
 | `bmv2/idle/e2e.tar.xz` | `d28d757df557e1a739182da568f8ee36208d58c97b830286da79c33d4a75645a` |
+| `bmv2/idle-v2/e2e.tar.xz` | `273a0d24537af22c67b9870e447064675ee080bd06b7bb9fe65233b21df9d7c8` |
 | `adr-0008-phase1/run1.tar.xz` | `ab16b76ee51403fc214d0a68294ee340f7c988beed7d6ee822ca11e0314de96c` |
 | `adr-0008-phase1/run2.tar.xz` | `86193ab6238874c8dfcd9b58a5baabd2615185a356b3465ab2adf66b9d2ffca9` |
 | `adr-0008-phase2/run1.tar.xz` | `3921c045fed220f56e78a14e99a9d5dc96361c179cd30d947fbb9fd1df6b825e` |
