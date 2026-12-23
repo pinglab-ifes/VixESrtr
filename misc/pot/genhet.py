@@ -13,6 +13,9 @@ r1 and r10 are java routers; r3, r5, r7 and r9 are dataplanes, pinned to their b
 with 'feature', each controlled by the java router in brackets below it. polka node ids:
 r1 1, r2 2, r4 3, r6 4, r8 5, r10 6 (a controller and its dataplane are one polka node).
 
+polkahet20 to 25 put BMv2 at node 4 (#61); polkahet26 to 31 put Tofino at node 4 and BMv2 at
+node 5 (#17, the Tofino 2 profile), and need no root.
+
 run with every profile at once, as root (p4xsk and p4xdp load xdp programs):
   sudo env "PATH=$PATH" ../misc/pot/netns-tester.sh java -jar rtr.jar test tester p4lang-polkahet
       other p4lang-pcap.ini other p4lang-dpdk.ini other p4lang-xsk.ini other p4lang-xdp.ini retry 3
@@ -183,8 +186,10 @@ class Plan:
         return "%s output show polka pot %s\n" % (r, cmd)
 
     def meta(self):
+        # the node of each dataplane shell in this test (pothop.py names captures by shell)
         return {"name": self.name, "flows": self.flows, "legacy": self.legacy,
-                "measured": self.measured, "inject": self.inject}
+                "measured": self.measured, "inject": self.inject,
+                "shells": {be: k for (k, r, d, be) in NODES if be}}
 
 
 def toward(plan, a, b, a4, a6):
@@ -238,6 +243,19 @@ def java_router(k, r, link, left, mac, plan):
     return s + "!\n\n"
 
 
+# the device ports a dataplane shell is given for sdn1 and sdn2, when not 1 and 2: the Tofino 2
+# model reserves ports 1 (recirculation), 2 (cpu) and 6 (packet generator)
+EXPORT_PORTS = {"tof2v": (8, 9)}
+
+
+def dport(r, p):
+    """the dataplane port number of sdn<p> (1 or 2) of the controller r"""
+    for (k, rr, d, be) in NODES:
+        if rr == r:
+            return EXPORT_PORTS.get(be, (1, 2))[p - 1]
+    return p
+
+
 def controller(k, r, d, be, mac, dm, plan):
     m1 = 20 + 2 * k
     m2 = m1 + 1
@@ -252,7 +270,8 @@ def controller(k, r, d, be, mac, dm, plan):
     s += dataif("sdn1", k, k - 1, True)
     s += dataif("sdn2", k, k, False)
     s += plan.extra.get(r, "")
-    s += "server p4lang p4\n interconnect eth2\n export-vrf v1\n export-port sdn1 1 10\n export-port sdn2 2 10\n"
+    p1, p2 = EXPORT_PORTS.get(be, (1, 2))
+    s += "server p4lang p4\n interconnect eth2\n export-vrf v1\n export-port sdn1 %d 10\n export-port sdn2 %d 10\n" % (p1, p2)
     for t in plan.ports.get(r, []):
         s += " export-port %s dynamic\n" % t
     s += " vrf v9\n exit\n!\n\n"
@@ -276,8 +295,15 @@ def topology(plan):
     return s
 
 
+# tofino-model and bf_switchd take about a minute to start before the forwarder connects; the
+# tpings of the convergence retry for seconds only
+TOFINO_START_MS = 150000
+
+
 def converge():
     s = ""
+    if any(be == "tof2v" for (k, r, d, be) in NODES):
+        s += "sleep %d\n" % TOFINO_START_MS
     for r in JAVA:
         for (k, r2, d, be) in NODES:
             for v6 in (False, True):
@@ -382,9 +408,9 @@ def no_java_fallback():
 def transit_checks(r, port):
     """a dataplane transit node: its own counters move on the ingress port, not on the other"""
     other = 3 - port
-    return ["%s port:%d d:transit>0 %s" % (r, port, ZERO_PRT),
-            "%s port:%d transit=0 %s" % (r, other, ZERO_PRT),
-            "%s potport:%d:-:-:- state=installed" % (r, port)]
+    return ["%s port:%d d:transit>0 %s" % (r, dport(r, port), ZERO_PRT),
+            "%s port:%d transit=0 %s" % (r, dport(r, other), ZERO_PRT),
+            "%s potport:%d:-:-:- state=installed" % (r, dport(r, port))]
 
 
 def path_ports(hops):
@@ -527,7 +553,7 @@ def role_test(name, desc, hops, base, first, last, comments, sr=False, stacks=Fa
                 "%s prof:1:%d d:pass>0 %s" % (tail, base + 1, ZERO_DPP),
                 "%s e4 pass=0 %s" % (tail, ZERO_EGR),
                 "%s e6 pass=0 %s" % (tail, ZERO_EGR),
-                "%s port:1 transit=0" % tail, "%s port:2 transit=0" % tail]
+                "%s port:%d transit=0" % (tail, dport(tail, 1)), "%s port:%d transit=0" % (tail, dport(tail, 2))]
     else:
         exp += ["%s e4 pass>0 %s" % (tail, ZERO_EGR), "%s e6 pass>0 %s" % (tail, ZERO_EGR)]
     for (r, port) in path_ports(hops):
@@ -827,7 +853,7 @@ def neg_test(num, egress):
                 "%s@pre prof:1:%d pass>0" % (tail, ok_id)]
         for (r, port) in path_ports(hops):
             exp += transit_checks(r, port)
-    exp += ["%s port:1 transit=0" % tail, "%s port:2 transit=0" % tail]
+    exp += ["%s port:%d transit=0" % (tail, dport(tail, 1)), "%s port:%d transit=0" % (tail, dport(tail, 2))]
     exp += no_java_fallback()
     be = backend(egress)
     com = ["TC-HET (issue #51): the topology of p4lang-polkahet01; negative scenarios at a %s egress" % be,
@@ -969,9 +995,102 @@ def het25():
     return neg_test(25, 4)
 
 
+# issue #17: Tofino (misc/p4bf, the Tofino 2 proof of transit profile c-polka-pot-t2.sh on
+# tofino-model, the tof2v shell of misc/pot/p4veth.sh) at node 4 and BMv2 at node 5, in every
+# role; the chain of polkahet20 to 25 with Tofino in place of BMv2 and BMv2 in place of xdp,
+# so that the two P4 targets are neighbours and the tests need no root (no xsk, no xdp).
+# Tofino 2, not the Tofino 1 profile: the igp of the chain labels its traffic (segment
+# routing), and the Tofino 1 profile has no MPLS (it drops the labelled pings to its
+# controller's loopback). Its controller exports ports 8 and 9 (EXPORT_PORTS)
+TOFINO_NODE = (4, "r6", "r7", "tof2v")
+BMV2_NEXT = (5, "r8", "r9", "bmv2v")
+
+
+def tofino(gen):
+    """the test of gen with Tofino at node 4 and BMv2 at node 5"""
+    def run():
+        saved = (NODES[3], NODES[4])
+        NODES[3], NODES[4] = TOFINO_NODE, BMV2_NEXT
+        try:
+            return gen()
+        finally:
+            NODES[3], NODES[4] = saved
+    run.__name__ = gen.__name__
+    return run
+
+
+T_CHAIN = "r1 (java) - r3 (pcap) - r5 (dpdk) - r7 (tofino) - r9 (bmv2) - r10 (java); r2, r4, r6, r8 control the dataplanes"
+
+
+@tofino
+def het26():
+    return role_test("p4lang-polkahet26", "polka proof of transit across java, pcap, dpdk, tofino and bmv2, java headend and egress",
+                     [1, 2, 3, 4, 5, 6], 2601, 1, 6, [
+                         "TC-HET with Tofino (issue #17): tofino-model with the Tofino 2 proof of transit profile",
+                         T_CHAIN,
+                         "r1 encapsulates crc4ever in java, pcap, dpdk, tofino (bf_router.p4, CRC-32C hash) and bmv2",
+                         "update the proof in transit and r10 verifies it in java",
+                         "expected: r10 counts pass and nothing else; each dataplane counts transit on its port 1",
+                         "while the java transit counters of its controller stay at zero (no software fallback)"])
+
+
+@tofino
+def het27():
+    return role_test("p4lang-polkahet27", "polka proof of transit from a tofino headend through dpdk and pcap to a java egress",
+                     [4, 3, 2, 1], 2701, 6, 1, [
+                         "TC-HET with Tofino (issue #17), in the reverse direction",
+                         T_CHAIN,
+                         "r6 exports its pot tunnels to Tofino (r7) as potroute: bf_router.p4 encapsulates r10's",
+                         "traffic to r1; dpdk (r5) and pcap (r3) update the proof; r1 verifies it in java",
+                         "expected: both potroutes installed on r6 and none in software; r1 counts pass and nothing",
+                         "else; r5 and r3 count transit on port 2, the java transit counters stay at zero"])
+
+
+@tofino
+def het28():
+    return role_test("p4lang-polkahet28", "polka proof of transit from a pcap headend through dpdk and tofino to a bmv2 egress",
+                     [2, 3, 4, 5], 2801, 1, 6, [
+                         "TC-HET with Tofino (issue #17)",
+                         T_CHAIN,
+                         "r2 exports its pot tunnels to the pcap dataplane r3 as potroute; dpdk (r5) and Tofino (r7)",
+                         "update the proof in transit; BMv2 (r9) verifies it against the potprof of r8",
+                         "expected: both potroutes installed on r2 and none in software; r8's dataplane profiles count",
+                         "pass and nothing else while its java profiles stay at zero; r5 and r7 count transit on port 1"])
+
+
+@tofino
+def het29():
+    return role_test("p4lang-polkahet29", "polka proof of transit from a bmv2 headend through tofino and dpdk to a pcap egress",
+                     [5, 4, 3, 2], 2901, 6, 1, [
+                         "TC-HET with Tofino (issue #17), in the reverse direction",
+                         T_CHAIN,
+                         "r8 exports its pot tunnels to BMv2 (r9) as potroute; Tofino (r7) and dpdk (r5) update the",
+                         "proof in transit, entering on port 2; the pcap dataplane r3 verifies it",
+                         "expected: both potroutes installed on r8 and none in software; r2's dataplane profiles count",
+                         "pass and nothing else while its java profiles stay at zero; r7 and r5 count transit on port 2"])
+
+
+@tofino
+def het30():
+    return role_test("p4lang-polkahet30", "polka proof of transit from a java headend through pcap and dpdk to a tofino egress",
+                     [1, 2, 3, 4], 3001, 1, 6, [
+                         "TC-HET with Tofino (issue #17)",
+                         T_CHAIN,
+                         "r1 encapsulates in java, pcap (r3) and dpdk (r5) update the proof, Tofino (r7) verifies it",
+                         "against the potprof r6 exported and routes the inner packet on to r10",
+                         "expected: r6's dataplane profiles count pass and nothing else, its java profiles zero;",
+                         "r3 and r5 count transit on port 1"])
+
+
+@tofino
+def het31():
+    return neg_test(31, 4)
+
+
 GENERATORS = (het01, het02, het03, het04, het05, het06, het07, het08, het09, het10, het11,
               het12, het13, het14, het15, het16, het17, het18, het19,
-              het20, het21, het22, het23, het24, het25)
+              het20, het21, het22, het23, het24, het25,
+              het26, het27, het28, het29, het30, het31)
 
 
 def plans():

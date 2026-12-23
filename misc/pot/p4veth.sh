@@ -18,10 +18,20 @@
 #         (misc/p4bmv2/test/polka/Dockerfile), a privileged container that enters this network
 #         namespace (--pid=host, nsenter): port 0 (the cpu port) is BMv2 port 64, port N is N;
 #         needs docker and real root (run the tester with sudo); thrift 9090 and p4runtime 9559
-#         are bound in the namespace, so one bmv2 dataplane per tester run
+#         are bound in the namespace, so one bmv2 dataplane per tester run; with tof2v in the
+#         same run, set P4VETH_BMV2_THRIFT=9091: bf_switchd binds 9090 and has no option for it
+#   tof2v: tofino-model, bf_switchd and misc/p4bf/bf_forwarder.py of this checkout with the
+#         Tofino 2 proof of transit profile (c-polka-pot-t2.sh: PolKA, MPLS, mPolKA, PoT),
+#         compiled beforehand by tools/tofino-model-test/build_tofv.sh into binTmp/tofv, in
+#         the image fihle/open-p4studio (or $TOFINO_IMAGE), a privileged container that enters
+#         this network namespace as bmv2v does (tools/tofino-model-test/tofv_inside.sh): port 0
+#         (the cpu port) is device port 2, port N is 7 + N (the model reserves 1, 2 and 6), so
+#         the controller exports ports 8 and 9 (misc/pot/genhet.py); needs docker and 2M huge pages
+#         (>= 196 free), not root: the daemon enters the namespace. bfruntime 50052 is
+#         bound in the namespace, one tofino per run
 #
 # usage, the shell, then the arguments of p4udp.bin (see cfg/p4lang-pcap.ini, p4lang-dpdk.ini):
-#   p4veth.sh <pcap|dpdk|xsk|xdp|bmv2v> <addr> <port> <cpuport> <laddr> <raddr> <lport0> <rport0> [<lportN> <rportN>]...
+#   p4veth.sh <pcap|dpdk|xsk|xdp|bmv2v|tof2v> <addr> <port> <cpuport> <laddr> <raddr> <lport0> <rport0> [<lportN> <rportN>]...
 #
 # with P4VETH_PCAP=<dir> (an existing directory), every port is also captured with tcpdump to
 # <dir>/<shell>-port<N>-tx.pcap and -rx.pcap, N the dataplane port (0 the cpu port, whose frames
@@ -37,7 +47,7 @@
 
 set -e
 dir=$(dirname "$0")/../../binTmp
-[ $# -ge 10 ] || { echo "usage: $0 <pcap|dpdk|xsk|xdp|bmv2v> <addr> <port> <cpuport> <laddr> <raddr> <lport0> <rport0> <lport1> <rport1>..."; exit 1; }
+[ $# -ge 10 ] || { echo "usage: $0 <pcap|dpdk|xsk|xdp|bmv2v|tof2v> <addr> <port> <cpuport> <laddr> <raddr> <lport0> <rport0> <lport1> <rport1>..."; exit 1; }
 shell=${1%%:*}
 label=${1#*:}
 shift
@@ -67,6 +77,17 @@ cleanup() {
       done
     fi
     rm -rf "$dir/bmv2-p4v$tag"
+  fi
+  if [ "$shell" = tof2v ]; then
+    docker rm -f "p4v$tag" > /dev/null 2>&1 || true
+    if [ -n "$P4VETH_PCAP" ]; then
+      for f in forwarder.log switchd.log model.log; do
+        [ -e "$dir/tofv-p4v$tag/$f" ] && { echo "== p4veth $tag $(date -u +%H:%M:%S)"; cat "$dir/tofv-p4v$tag/$f"; } >> "$P4VETH_PCAP/$label-$f"
+      done
+    fi
+    # the container wrote as root: without real root only a container removes it
+    rm -rf "$dir/tofv-p4v$tag" 2>/dev/null || docker run --rm -v "$dir:/b" "${TOFINO_IMAGE:-fihle/open-p4studio}" \
+      rm -rf "/b/tofv-p4v$tag" > /dev/null 2>&1 || true
   fi
 }
 # a signal ends the shell after the cleanup: with P4VETH_RESTART the restart loop would otherwise
@@ -151,10 +172,28 @@ start_dp() {
     done
     docker rm -f "p4v$tag" > /dev/null 2>&1 || true
     docker run --rm --name "p4v$tag" --privileged --pid=host -v "$w:/w" vixesrtr/bmv2-polka-test \
-      nsenter --net=/proc/$self/ns/net sh -c "simple_switch_grpc $ifs --thrift-port 9090 --no-p4 \
+      nsenter --net=/proc/$self/ns/net sh -c "simple_switch_grpc $ifs --thrift-port ${P4VETH_BMV2_THRIFT:-9090} --no-p4 \
         -- --grpc-server-addr 127.0.0.1:9559 > /w/switch.log 2>&1 & sleep 3; cd /w; \
         exec env PYTHONDONTWRITEBYTECODE=1 /root/p4-python-venv/bin/python -u forwarder.py --polka --pot \
+        --thrift_port ${P4VETH_BMV2_THRIFT:-9090} \
         --freerouter_address $addr --freerouter_port $port >> /w/forwarder.log 2>&1" < /dev/null &
+    ;;
+  tof2v)
+    # the program built by build_tofv.sh, mounted read-only; bf_forwarder.py of this checkout,
+    # copied for each start, as it is
+    w="$(cd "$dir" && pwd)/tofv-p4v$tag"
+    out="$(cd "$dir" && pwd)/tofv/out"
+    [ -e "$out/tofino2/pipe/tofino2.bin" ] || { echo "no $out/tofino2: run tools/tofino-model-test/build_tofv.sh"; exit 1; }
+    src=$(cd "$(dirname "$0")/../.." && pwd)
+    rm -rf "$w/p4bf"
+    mkdir -p "$w/out" "$w/stubs"
+    cp -R "$src/misc/p4bf" "$w/p4bf"
+    cp "$src/tools/tofino-model-test/stubs/"* "$w/stubs/"
+    cp "$src/tools/tofino-model-test/tofv_inside.sh" "$w/"
+    docker rm -f "p4v$tag" > /dev/null 2>&1 || true
+    docker run --rm --name "p4v$tag" --privileged --pid=host --memory 3g --ulimit memlock=-1 \
+      -v /dev/hugepages:/dev/hugepages -v "$w:/w" -v "$out:/w/out:ro" "${TOFINO_IMAGE:-fihle/open-p4studio}" \
+      nsenter --net=/proc/$self/ns/net bash /w/tofv_inside.sh "$addr" "$port" $ports < /dev/null &
     ;;
   *)
     echo "unknown shell $shell"

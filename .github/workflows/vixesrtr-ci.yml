@@ -26,6 +26,7 @@ jobs:
       java: ${{ steps.diff.outputs.java }}
       native: ${{ steps.diff.outputs.native }}
       bmv2: ${{ steps.diff.outputs.bmv2 }}
+      tofino: ${{ steps.diff.outputs.tofino }}
     steps:
     - name: Checkout repository
       uses: actions/checkout@v6
@@ -48,6 +49,7 @@ jobs:
           echo "java=true" >> "$GITHUB_OUTPUT"
           echo "native=true" >> "$GITHUB_OUTPUT"
           echo "bmv2=true" >> "$GITHUB_OUTPUT"
+          echo "tofino=true" >> "$GITHUB_OUTPUT"
           exit 0
         fi
         files=$(git diff --name-only "$base" HEAD)
@@ -62,6 +64,9 @@ jobs:
         echo "java=$java" >> "$GITHUB_OUTPUT"
         echo "native=$native" >> "$GITHUB_OUTPUT"
         echo "bmv2=$bmv2" >> "$GITHUB_OUTPUT"
+        tofino=false
+        if echo "$files" | grep -qE '^(misc/p4bf/|tools/tofino-model-test/|\.github/workflows/vixesrtr-ci\.yml$)'; then tofino=true; fi
+        echo "tofino=$tofino" >> "$GITHUB_OUTPUT"
 
   java-build:
     name: Java build
@@ -686,7 +691,7 @@ jobs:
   selftest-heterogeneous:
     name: PoT interoperability across dataplanes (TC-HET)
     needs: [ changes ]
-    if: needs.changes.outputs.java == 'true' || needs.changes.outputs.native == 'true' || needs.changes.outputs.bmv2 == 'true'
+    if: needs.changes.outputs.java == 'true' || needs.changes.outputs.native == 'true' || needs.changes.outputs.bmv2 == 'true' || needs.changes.outputs.tofino == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -725,6 +730,16 @@ jobs:
           p4c-bm2-ss --Wwarn --std p4-16 --target bmv2 --arch v1model --p4runtime-files router.txtpb -o router.json router.p4
         docker build -q -t vixesrtr/bmv2-polka-test test/polka > /dev/null
 
+    - name: Prepare the Tofino dataplane (issue #17)
+      run: |
+        # polkahet26-31 put tofino-model with the Tofino 2 proof of transit profile at node 4
+        # and BMv2 at node 5: the tof2v shell of misc/pot/p4veth.sh runs tofino-model,
+        # bf_switchd and bf_forwarder.py of this checkout in the open-p4studio image, with the
+        # program compiled here; bf_switchd needs 2M huge pages (dpdk takes some too)
+        docker pull -q fihle/open-p4studio > /dev/null
+        sudo sysctl -w vm.nr_hugepages=512
+        tools/tofino-model-test/build_tofv.sh
+
     - name: Check the generated tests
       run: |
         # cfg/p4lang-polkahet*.tst come from misc/pot/genhet.py and must not be edited by hand
@@ -737,7 +752,8 @@ jobs:
       working-directory: src
       run: |
         # one chain java - pcap - dpdk - xsk - xdp - java (misc/pot/genhet.py; polkahet20-25 with
-        # bmv2 in place of xsk); every image in one
+        # bmv2 in place of xsk; polkahet26-31 with tofino and bmv2 in place of xsk and xdp, where
+        # bmv2 takes thrift 9091 since bf_switchd binds 9090); every image in one
         # run, as root in a network namespace, because p4xsk and p4xdp load xdp programs; one
         # tester run per test, so that the captures of every dataplane port (P4VETH_PCAP) and of
         # the java ends are kept per test, for misc/pot/pothop.py; a dataplane whose controller
@@ -746,10 +762,10 @@ jobs:
         mkdir -p "$cap"
         for t in $(cd ../cfg && ls p4lang-polkahet*.tst | sed 's/\.tst$//'); do
           mkdir -p "$cap/$t"
-          sudo env "PATH=$PATH" P4VETH_PCAP="$cap/$t" P4VETH_RESTART=3 ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester $t other p4lang-pcap.ini other p4lang-dpdk.ini other p4lang-xsk.ini other p4lang-xdp.ini other p4lang-bmv2.ini retry 3 < <(sleep 86400 2>/dev/null) > "$cap/$t/tester.log" 2>&1 || true
+          sudo env "PATH=$PATH" P4VETH_BMV2_THRIFT=9091 P4VETH_PCAP="$cap/$t" P4VETH_RESTART=3 ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester $t other p4lang-pcap.ini other p4lang-dpdk.ini other p4lang-xsk.ini other p4lang-xdp.ini other p4lang-bmv2.ini other p4lang-tofino2.ini retry 3 < <(sleep 86400 2>/dev/null) > "$cap/$t/tester.log" 2>&1 || true
           cp ../binTmp/$t-r1-eth1.pcap ../binTmp/$t-r10-eth1.pcap ../binTmp/$t.pot "$cap/$t/" || true
           ../.github/scripts/tester-result.sh "$cap/$t/tester.log"
-          grep -aoE "found 1 images for features [a-z]+ polka" "$cap/$t/tester.log" | sort | uniq -c
+          grep -aoE "found 1 images for features [a-z0-9]+ polka" "$cap/$t/tester.log" | sort | uniq -c
         done
         python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-polkahet*.tst | tee "$cap/pot-expect.txt"
         # every test must have run: a missing image would make one not applicable

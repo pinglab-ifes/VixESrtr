@@ -75,11 +75,12 @@ def read_pcap(path):
             yield sec + frac / (1e9 if nano else 1e6), data
 
 
-def link_of(fname):
-    """(sender, receiver) for every frame of a dataplane capture, or the java end node"""
-    m = re.match(r"(pcap|dpdk|xsk|xdp|bmv2v)-port(\d+)-(tx|rx)\.pcap$", fname)
+def link_of(fname, shells=None):
+    """(sender, receiver) for every frame of a dataplane capture, or the java end node;
+    shells: the node of each shell in this test (genhet meta), else the default chain"""
+    m = re.match(r"(pcap|dpdk|xsk|xdp|bmv2v|tof2v)-port(\d+)-(tx|rx)\.pcap$", fname)
     if m:
-        k = SHELL_NODE[m.group(1)]
+        k = (shells or SHELL_NODE)[m.group(1)]
         port = int(m.group(2))
         if port == 0:
             return ("cpu", k, m.group(3))
@@ -149,7 +150,7 @@ def check(tdir, meta, csv):
     injseen = {}
     files = sorted(os.listdir(tdir))
     for fn in files:
-        lk = link_of(fn)
+        lk = link_of(fn, meta.get("shells"))
         if lk is None:
             continue
         for (t, fr) in read_pcap(os.path.join(tdir, fn)):

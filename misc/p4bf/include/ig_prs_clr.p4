@@ -71,6 +71,13 @@ ig_md.srv_remove = 0;
 #ifdef HAVE_POLKA
 ig_md.polka_valid = 0;
 #endif
+#ifdef HAVE_POLKA_POT
+ig_md.pot_valid = 0;
+ig_md.pot_live = 0;
+ig_md.pot_remove = 0;
+ig_md.pot_headend = 0;
+ig_md.pot_tick = 0;
+#endif
 #ifdef HAVE_NSH
 ig_md.nsh_valid = 0;
 #endif

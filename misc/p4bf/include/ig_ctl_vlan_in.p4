@@ -59,6 +59,10 @@ hdr.vlanq.vid:
 
     apply {
         tbl_vlan_in.apply();
+#ifdef HAVE_POLKA_POT
+        // a lease clock packet (ig_ctl_pot.p4) is no traffic of any interface
+        if (ig_md.pot_tick == 0)
+#endif
         stats.count(ig_md.source_id);
     }
 }

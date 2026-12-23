@@ -88,6 +88,10 @@ control eg_ctl(
 #ifdef HAVE_POLKA
         if (hdr.polka.isValid()) eg_md.pktlen = eg_md.pktlen + 20;
 #endif
+#ifdef HAVE_POLKA_POT
+        if (hdr.pot_body.isValid()) eg_md.pktlen = eg_md.pktlen + 12;
+        else if (hdr.pot.isValid()) eg_md.pktlen = eg_md.pktlen + 8;
+#endif
 #ifdef HAVE_NSH
         if (hdr.nsh.isValid()) eg_md.pktlen = eg_md.pktlen + 8;
 #endif

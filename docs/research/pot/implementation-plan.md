@@ -56,7 +56,7 @@ CRC4EVER now runs and is announced on six implementations. Each was validated al
 | p4dpdk | shared C engine, DPDK (AF_PACKET PMD; no NIC) | #47 | #15 | `evidence/p4dpdk/` |
 | p4xsk | shared C engine, AF_XDP sockets | #49 | #16 | `evidence/p4xsk/` |
 | p4xdp | native eBPF program, its own port of CRC4EVER | #50 | #16 | `evidence/p4xdp/` |
-| Tofino | PolKA and M-PolKA in `master` (#48); no proof of transit yet | — | #17 | — |
+| Tofino | in progress (#17): T1 done, CRC4EVER in `misc/p4bf` behind `HAVE_POLKA_POT`. Profiles decided: Tofino 1 PolKA + CRC4EVER (12 of 12 stages), Tofino 2 PolKA + MPLS + mPolKA + CRC4EVER (18 of 20), the full Tofino 2 profile experimental (20 of 20). T2: controller `rare/api/pot.py`, lease clock from the packet generator; `tofino-model` tests 139 of 139 on both profiles, switch restart included (functional); TC-HET with the Tofino 2 profile next to pcap, dpdk, BMv2 and Java (polkahet26-31, two passes and CI); tokens announced since a28bf1f8cb (approved 2026-12-23). Functional on `tofino-model`; no ASIC (T3) | — | #17 | `evidence/tofino/` |
 | BMv2 | `router.p4` and `forwarder.py --pot` (opt-in), both algorithms. B1 CRC-32C on `crc32_custom`; B2 functional and stale-state tests; B3 end to end with Java in Containerlab, headend, transit and egress, IPv4 and IPv6, negatives, resilience, unchanged without `--pot`; B4 in TC-HET (`p4lang-polkahet20` to `25`). Validated at 493525b0dc, within the limitations of its evidence README | #64 (open, waiting for approval) | #61 | `evidence/bmv2/` |
 
 Found and fixed on the way:
@@ -67,10 +67,10 @@ Found and fixed on the way:
 - **eBPF verifier:** p4xdp needed three changes to pass it. Its budget is monitored in CI (#50).
 
 Against the M3 acceptance criteria:
-- **Each backend reproduces the vectors:** done for p4udp, p4pcap, p4dpdk and p4xsk (`p4potvec`, the shared engine) and for p4xdp (`p4xdpvec`, the eBPF program itself). Tofino is open (#17).
+- **Each backend reproduces the vectors:** done for p4udp, p4pcap, p4dpdk and p4xsk (`p4potvec`, the shared engine) and for p4xdp (`p4xdpvec`, the eBPF program itself). Tofino reproduces them on `tofino-model` for both profiles (#17, `evidence/tofino/t2/`).
 - **TC-CAP-gate:** done. Only validated backends announce the tokens (`control-plane.md`); `p4xdp_krno` refuses PoT, and a refused route is punted.
 - **`p4lang-rout19x` on p4lang2/4/5:** replaced. p4lang2 and p4lang4 boot VM images, which the testbed cannot run (no KVM). The `p4lang-polkapot0x` tests run instead on the veth profiles `p4lang-pcap`, `-dpdk`, `-xsk` and `-xdp` and on `p4lang5`, in CI and on the VM. *To be confirmed by the maintainers.*
-- **TC-HET:** done for Java, p4pcap, p4dpdk, p4xsk and p4xdp; merged in `integration/pot` with #53 (b0e90beb11), tracked in #51. Tofino is out until it has CRC4EVER (#17).
+- **TC-HET:** done for Java, p4pcap, p4dpdk, p4xsk and p4xdp; merged in `integration/pot` with #53 (b0e90beb11), tracked in #51. BMv2 joined with #64 (polkahet20 to 25), Tofino with #17 (polkahet26 to 31, the Tofino 2 profile on `tofino-model`).
   - **Tests:** `p4lang-polkahet01`–`11` in one chain. Every implementation is headend, transit and egress. Each dataplane egress also runs negatives in enforce and in monitor:
     - stripped header;
     - path deviation;
@@ -120,7 +120,7 @@ What phase 2 established:
 
 Next, each step waiting for the maintainer's approval:
 - **CRC4EVER on BMv2:** done in #64 (B1 to B4), merge waiting for the maintainer's approval.
-- **CRC4EVER on the Tofino model (#17):** next, after #64; plan in [crc4ever-bmv2-tofino-proposal.md](crc4ever-bmv2-tofino-proposal.md).
+- **CRC4EVER on the Tofino model (#17):** T1 done; profiles decided; T2 functional on both profiles, switch restart included (139 of 139, `evidence/tofino/t2/`). TC-HET done (polkahet26-31, `evidence/tofino/het/`). Tokens announced since a28bf1f8cb. Remaining: hardware (T3), when an ASIC is available.
 - **Forwarder idle timeout on Java's `keepalive`:** proposed in #61 so that a partition with the connection still open closes PoT on BMv2; not implemented.
 - **LDP and BGP steering phases (#56):** not started.
 - **ADR-0007 (remote egress confirmation):** still pending, as decided.
