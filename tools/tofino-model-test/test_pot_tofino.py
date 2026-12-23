@@ -38,7 +38,10 @@ Sections:
      alg-mismatch, unknown-profile, malformed, unsupported, ttl-expired, missing (header
      stripped), under enforce and monitor; the reason is read from the switch counters
   D  epoch change, legacy PolKA next to PoT
-  E  stale state: silent forwarder (SIGSTOP), kill -9, new forwarder, connection closed
+  H  lease clock (packet generator): stopped with the forwarder alive, PoT closes in the
+     dataplane by itself and the forwarder reports it; started again, PoT resumes
+  E  stale state: silent forwarder (SIGSTOP), kill -9, new forwarder, connection closed;
+     the packets after the quiet period are the first since the controller stopped
   G  idle timeout (issue #66)
   F  no node polynomial: potport kept out, PoT never forwarded
 
@@ -230,7 +233,8 @@ def exchange(frame, wait=None):
     """send a frame on the in port, return the frames seen on the out and the CPU ports.
     tofino-model is slow: the window is long, and frames still in flight from the exchange
     before are drained first. Multicast frames (the kernel's own IPv6 traffic on the veths)
-    are ignored: no frame of these tests is multicast."""
+    are ignored: no frame of these tests is multicast. On the CPU port the frame starts
+    with the 4-byte cpu header, so its destination MAC is 4 bytes further."""
     wait = wait or WAIT
     time.sleep(0.5)
     for s in (S_OUT, S_CPU):
@@ -245,7 +249,7 @@ def exchange(frame, wait=None):
                 f = s.recv(65535)
             except socket.timeout:
                 continue
-            if f[0] & 1:
+            if f[4 if s is S_CPU else 0] & 1:
                 continue
             got[s].append(f)
     th = [threading.Thread(target=rx, args=(s,)) for s in (S_OUT, S_CPU)]
@@ -324,6 +328,9 @@ check("A1 hop hash read back from the switch as CRC-32C, PoT ready", "pot: ready
 pot_caps = [t for t in c.caps if t == "pot" or t.startswith("pot-")]
 validated = re.search(r'^POT_VALIDATED = "(.*)"', open("/w/p4bf/rare/api/pot.py").read(), re.M).group(1).split()
 check("A2 tokens announced are exactly POT_VALIDATED (%s)" % (" ".join(validated) or "none"), pot_caps == validated, str(pot_caps))
+check("A3 lease clock: the packet generator of every pipe anchors the controller's number",
+      "pot: lease clock anchored in every pipe" in log,
+      (re.findall(r"pot: lease clock (anchored in every pipe.*|does not anchor.*|\(packet generator\).*)", log) or ["-"])[-1][:120])
 
 # ================================================================== B
 section = "B"
@@ -369,7 +376,10 @@ print("== C: golden vectors", flush=True)
 cur_node = 2
 prof_key = None
 counts = {"total": 0, "skipped": 0}
+ONLY = os.environ.get("POT_ONLY")    # debugging: only the vectors whose name matches, then stop
 for v in vectors:
+    if ONLY and not re.search(ONLY, v["name"]):
+        continue
     counts["total"] += 1
     name = v["name"]
     if v["role"] == "headend":
@@ -454,10 +464,16 @@ for v in vectors:
     if not good and got == "forward" and out:
         o, e = out[0][12:].hex(), v["out"]
         detail += " got %s want %s" % (o[:80], e[:80])
+    if not good and cpu:
+        detail += " cpu %d: %s" % (len(cpu), " ".join(f[:48].hex() for f in cpu[:3]))
     check("C %-34s %s/%s" % (name, got, reason), good, detail)
 if prof_key is not None:
     c.pot("potprof", profile_line(c.nextop(), prof_key, "del"))
 print("golden vectors: %d, skipped %d" % (counts["total"], counts["skipped"]))
+if ONLY:
+    print("POT_ONLY=%s: stopping after these vectors" % ONLY)
+    print("RESULT: %d checks, %d failed" % (len(results), sum(1 for _, _, ok in results if not ok)))
+    os._exit(0)
 
 # path deviation with the routeID unchanged: a node outside the path rewrites the proof
 section = "C"
@@ -508,6 +524,41 @@ ok, d = transit_ok(PLAIN_N2)
 check("D5 plain PolKA transit forwarded with PoT enabled, bytes as in Java", ok, str(d))
 ok, d = transit_ok()
 check("D6 PoT transit forwarded, proof updated as in Java", ok, str(d))
+
+# ================================================================== H
+section = "H"
+print("== H: lease clock", flush=True)
+
+
+def clock_app(enable):
+    """the PoT timer application of the packet generator, from a client of its own"""
+    import bfrt_grpc.client as gc
+    ci = gc.ClientInterface("127.0.0.1:50052", client_id=20, device_id=0)
+    try:
+        app = ci.bfrt_info_get("bf_router").table_get("pktgen.app_cfg")
+        app.entry_mod(gc.Target(device_id=0, pipe_id=0xFFFF), [app.make_key([gc.KeyTuple("app_id", 1)])],
+                      [app.make_data([gc.DataTuple("app_enable", bool_val=enable)])], p4_name="bf_router")
+    finally:
+        ci.tear_down_stream()
+
+
+log0 = len(fwlog())
+ok, d = transit_ok()
+check("H0 clock running: PoT transit forwarded", ok, str(d))
+clock_app(False)
+time.sleep(5)
+ok, d = transit_ok()
+check("H1 clock stopped, forwarder alive and renewing: PoT transit dropped", not ok and d == (0, 0), str(d))
+ok, d = transit_ok(PLAIN_N2)
+check("H1 clock stopped: plain PolKA still forwarded", ok, str(d))
+time.sleep(3)
+check("H2 the forwarder reports the stopped clock", "lease clock stopped" in fwlog()[log0:])
+clock_app(True)
+time.sleep(2)
+ok, d = transit_ok()
+check("H3 clock started again: PoT transit forwarded", ok, str(d))
+time.sleep(6)
+check("H3 the forwarder reports the clock running again", "lease clock running again" in fwlog()[log0:])
 
 # ================================================================== E
 section = "E"

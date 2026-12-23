@@ -111,6 +111,7 @@ struct ingress_metadata_t {
     bit<1>  pot_live;       // the controller lease is current (ADR-0006 section 12.3)
     bit<1>  pot_remove;     // egress of a pot packet: strip the pot headers too
     bit<1>  pot_headend;    // a potroute encapsulated this packet
+    bit<1>  pot_tick;       // a lease clock packet of the packet generator (ig_ctl_pot.p4)
 #endif
 #ifdef HAVE_POLKA
     bit <1> polka_valid;

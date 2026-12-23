@@ -24,7 +24,8 @@ for p in $dev $cpu; do
 done
 echo "${json%,}]}" > /tmp/ports.json
 cd $SDE
-./run_tofino_model.sh -p bf_router -c /tmp/bf_router.conf -f /tmp/ports.json --arch $arch -q > /w/log-model.txt 2>&1 &
+mkdir -p /w/mlog
+./run_tofino_model.sh -p bf_router -c /tmp/bf_router.conf -f /tmp/ports.json --arch $arch ${POT_MODEL_LOG:--q} > /w/log-model.txt 2>&1 &
 sleep 5
 ./run_switchd.sh -c /tmp/bf_router.conf --arch $arch < /dev/null > /w/log-switchd.txt 2>&1 &
 for i in $(seq 1 120); do

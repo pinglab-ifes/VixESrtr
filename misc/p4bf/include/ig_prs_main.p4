@@ -33,8 +33,34 @@ parser ig_prs_main(packet_in pkt,
 
 #include "include/ig_prs_clr.p4"
 
+#ifdef HAVE_POLKA_POT
+        transition meta_pot_tick;
+#else
         transition meta_init1;
+#endif
     }
+
+#ifdef HAVE_POLKA_POT
+    // the lease clock (ig_ctl_pot.p4): a packet of the PoT timer application of the packet
+    // generator of this pipe. It enters on the generator port of the pipe and begins with
+    // the generator header, whose first byte carries the application id. On Tofino 1 that
+    // port is also the recirculation port of pipe 0, but a recirculated packet begins with
+    // the cpu header, whose first 16 bits every writer sets to 0 (eg_ctl_hairpin, eg_ctl_mcast),
+    // and the PoT application id is not 0: the two cannot be confused.
+    state meta_pot_tick {
+        transition select(ig_intr_md.ingress_port[6:0], pkt.lookahead<bit<8>>()) {
+            (POT_PKTGEN_PORT, POT_PKTGEN_APP &&& POT_PKTGEN_APP_MASK):
+                prs_pot_tick;
+            default:
+                meta_init1;
+        }
+    }
+
+    state prs_pot_tick {
+        ig_md.pot_tick = 1;
+        transition accept;
+    }
+#endif
 
     state meta_init1 {
         transition select(ig_intr_md.ingress_port) {

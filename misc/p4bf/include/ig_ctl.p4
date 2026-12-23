@@ -165,7 +165,14 @@ control ig_ctl(inout headers hdr, inout ingress_metadata_t ig_md,
 #endif
             ig_ctl_vrf.apply(hdr, ig_md);
 #ifdef HAVE_POLKA_POT
-            ig_ctl_pot_lease.apply(ig_md, ig_prsr_md);
+            ig_ctl_pot_lease.apply(ig_md, ig_prsr_md, ig_dprsr_md);
+#if __TARGET_TOFINO__ == 2
+            if (ig_md.pot_tick == 1) {
+                // a lease clock packet has anchored the deadline (ig_ctl_pot.p4)
+                ig_dprsr_md.drop_ctl = 1;
+                exit;
+            }
+#endif
 #endif
 #ifdef HAVE_POLKA
             ig_ctl_polka.apply(hdr, ig_md, ig_intr_md, ig_dprsr_md, ig_tm_md);

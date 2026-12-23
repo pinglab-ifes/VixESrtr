@@ -29,7 +29,9 @@ ADR-0006, over BfRuntime:
 - a potroute that cannot be applied leaves its prefix punted to Java, never to a less
   specific route (section 4);
 - the lease (ig_ctl_pot.p4): a new nonzero sequence number every second, 0 at startup
-  and on shutdown; the dataplane drops every PoT path 3 s after the last change;
+  and on shutdown; the dataplane drops every PoT path 3 s after the last change. The
+  deadline is anchored by a timer application of the packet generator of every pipe (the
+  lease clock); PoT is ready only once every pipe has anchored the controller's number;
 - no line from the controller for idle_s seconds counts as a lost connection (#66).
 Errors of the switch raise here: the generic writer of rare/ only logs them.
 """
@@ -56,6 +58,14 @@ POT_VALIDATED = ""
 # polynomial, so the controller programs it explicitly and confirms every field by reading
 # it back (issue #17, T2). Every target computes a pure CRC plus a seed the same way.
 POT_HOP_SEED = 0xE3DDF06B
+# the lease clock: a timer application of the packet generator of each pipe
+# (include/cst_cpu_port.p4). POT_PKTGEN_APP must match POT_PKTGEN_APP there, and is not 0.
+POT_PKTGEN_APP = 1
+POT_CLOCK_NS = 100 * 1000 * 1000
+POT_CLOCK_LEN = 64
+POT_CLOCK_OFFSET = 16384 - 64     # the last 64 bytes of the 16 kB generator buffer
+POT_CLOCK_WAIT_S = 2.0            # every pipe must anchor a new number within this
+POT_CLOCK_CHECK = 5               # renewals between two checks of the clock
 CRC32C = {"polynomial": 0x1EDC6F41, "init": 0, "final_xor": 0, "reverse": True, "hash_bit_width": 32}
 
 
@@ -91,6 +101,7 @@ def program_hash(bfgc, name, want, seed=0):
         return d.to_dict()
     return {}
 PFX = "ig_ctl.ig_ctl_polka."
+LEASE = "ig_ctl.ig_ctl_pot_lease."
 
 
 def potDec(s, mx):
@@ -138,6 +149,8 @@ class PotState:
         self.prot_slot = {}       # slots are never reused: old counts never move to a new entry
         self.routes = set()       # (afi, vrf, prefix) installed as potroute
         self.last_rx = time.monotonic()
+        self.pipes = []
+        self.clock_ok = False
 
     # --- BfRuntime helpers: every error raises
 
@@ -192,9 +205,86 @@ class PotState:
         return hash_matches(cfg, CRC32C, POT_HOP_SEED)
 
     def lease_write(self, value):
-        tbl = self._tbl("ig_ctl.ig_ctl_pot_lease.pot_seq")
+        tbl = self._tbl(LEASE + "pot_seq")
         tbl.entry_mod(self.bfgc.target, [tbl.make_key([gc.KeyTuple("$REGISTER_INDEX", 0)])],
-                      [tbl.make_data([gc.DataTuple("ig_ctl.ig_ctl_pot_lease.pot_seq.f1", value)])])
+                      [tbl.make_data([gc.DataTuple(LEASE + "pot_seq.f1", value)])])
+
+    # --- the lease clock: the packet generator of every pipe
+
+    def _tofino2(self):
+        try:
+            self._tbl("tf2.pktgen.app_cfg")
+            return True
+        except Exception:
+            return False
+
+    def clock_start(self):
+        """a periodic timer application in the generator of every pipe; raises on any
+        error or if the switch does not report the configuration back"""
+        tbl = self._tbl("device_configuration")
+        for data, _ in tbl.default_entry_get(self.bfgc.target):
+            self.pipes = list(range(data.to_dict()["num_pipes"]))
+        if not self.pipes:
+            raise Exception("no pipe reported")
+        t2 = self._tofino2()
+        local = 6 if t2 else 68      # POT_PKTGEN_PORT in include/cst_cpu_port.p4
+        ports = [(p << 7) | local for p in self.pipes]
+        app = self._tbl("pktgen.app_cfg")
+        akey = [app.make_key([gc.KeyTuple("app_id", POT_PKTGEN_APP)])]
+        try:
+            app.entry_mod(self.bfgc.target, akey, [app.make_data([gc.DataTuple("app_enable", bool_val=False)])])
+        except Exception:
+            pass
+        pc = self._tbl("pktgen.port_cfg")
+        pkeys = [pc.make_key([gc.KeyTuple("dev_port", p)]) for p in ports]
+        pc.entry_mod(self.bfgc.target, pkeys,
+                     [pc.make_data([gc.DataTuple("pktgen_enable", bool_val=True)]) for _ in ports])
+        buf = self._tbl("pktgen.pkt_buffer")
+        bkey = [buf.make_key([gc.KeyTuple("pkt_buffer_offset", POT_CLOCK_OFFSET),
+                              gc.KeyTuple("pkt_buffer_size", POT_CLOCK_LEN)])]
+        buf.entry_mod(self.bfgc.target, bkey, [buf.make_data([gc.DataTuple("buffer", bytearray(POT_CLOCK_LEN))])])
+        fields = [gc.DataTuple("timer_nanosec", POT_CLOCK_NS), gc.DataTuple("pkt_len", POT_CLOCK_LEN),
+                  gc.DataTuple("pkt_buffer_offset", POT_CLOCK_OFFSET), gc.DataTuple("batch_count_cfg", 0),
+                  gc.DataTuple("packets_per_batch_cfg", 0), gc.DataTuple("ipg", 0), gc.DataTuple("ibg", 0),
+                  # the ingress port the packets carry; it defaults to 0, a front panel port
+                  gc.DataTuple("pipe_local_source_port", local),
+                  gc.DataTuple("increment_source_port", bool_val=False),
+                  gc.DataTuple("app_enable", bool_val=False)]
+        if t2:
+            fields.append(gc.DataTuple("assigned_chnl_id", local))
+        app.entry_mod(self.bfgc.target, akey, [app.make_data(fields, "trigger_timer_periodic")])
+        app.entry_mod(self.bfgc.target, akey, [app.make_data([gc.DataTuple("app_enable", bool_val=True)])])
+        for data, _ in app.entry_get(self.bfgc.target, akey, {"from_hw": False}):
+            d = data.to_dict()
+            if (d.get("action_name") != "trigger_timer_periodic" or not d.get("app_enable")
+                    or d.get("timer_nanosec") != POT_CLOCK_NS or d.get("pipe_local_source_port") != local
+                    or d.get("increment_source_port")):
+                raise Exception("packet generator application reads back as %s" % d)
+        for data, key in pc.entry_get(self.bfgc.target, pkeys, {"from_hw": False}):
+            d = data.to_dict()
+            if not d.get("pktgen_enable"):
+                raise Exception("packet generation not enabled on port %s" % key.to_dict())
+            print("pot: lease clock port %s:" % key.to_dict()["dev_port"]["value"], d)
+        print("pot: lease clock every %d ms on pipes %s, ports %s" % (POT_CLOCK_NS // 1000000, self.pipes, ports))
+
+    def anchors(self):
+        """the number each pipe has anchored, read from the switch"""
+        tbl = self._tbl(LEASE + "pot_anchor")
+        for data, _ in tbl.entry_get(self.bfgc.target, [tbl.make_key([gc.KeyTuple("$REGISTER_INDEX", 0)])],
+                                     {"from_hw": True}):
+            return list(data.to_dict()[LEASE + "pot_anchor.seq"])
+        return []
+
+    def clock_follows(self, seqs, wait):
+        """every pipe anchors one of these numbers within wait seconds"""
+        end = time.monotonic() + wait
+        while True:
+            got = self.anchors()
+            if len(got) >= len(self.pipes) and all(s in seqs for s in got):
+                return True, got
+            if time.monotonic() >= end:
+                return False, got
+            time.sleep(0.1)
 
     def start(self):
         """fail closed: confirm the CRC-32C, close any old lease, remove leftovers, then lease"""
@@ -226,13 +316,27 @@ class PotState:
         except Exception as e:
             print("pot: cannot clear stale entries, proof of transit disabled:", e)
             return False
+        try:
+            self.clock_start()
+        except Exception as e:
+            print("pot: lease clock (packet generator) cannot be started, proof of transit disabled:", e)
+            return False
         # a number the previous session did not use: the anchor sees a change at once
         self.seq = (int(time.time()) & 0x3FFFFFFF) | 1
         try:
             self.renew()
+            ok, got = self.clock_follows((self.seq,), POT_CLOCK_WAIT_S)
         except Exception as e:
-            print("pot: lease could not be written, proof of transit disabled:", e)
+            print("pot: lease could not be written or read, proof of transit disabled:", e)
+            self._close_lease()
             return False
+        if not ok:
+            print("pot: lease clock does not anchor in every pipe (anchored %s, want %d), proof of transit disabled"
+                  % (got, self.seq))
+            self._close_lease()
+            return False
+        print("pot: lease clock anchored in every pipe:", got)
+        self.clock_ok = True
         self.ready = True
         threading.Thread(target=self.lease_loop, daemon=True).start()
         threading.Thread(target=self.counter_loop, daemon=True).start()
@@ -240,21 +344,42 @@ class PotState:
         print("pot: ready, idle timeout %d s" % self.idle_s)
         return True
 
+    def _close_lease(self):
+        try:
+            self.lease_write(0)
+        except Exception as e:
+            print("pot: lease expiry failed:", e)
+
     def renew(self):
         self.seq = (self.seq % 0xFFFFFFFE) + 1
         self.lease_write(self.seq)
 
     def lease_loop(self):
+        n = 0
         while True:
             time.sleep(POT_REFRESH_S)
             if self.closing:
                 return
+            prev = self.seq
             try:
                 self.renew()
             except Exception as e:
                 # the switch is gone or refuses: never continue silently
                 print("pot: lease refresh failed, exiting:", e)
                 os._exit(1)
+            n += 1
+            if n % POT_CLOCK_CHECK:
+                continue
+            # without the clock the dataplane anchors nothing and closes PoT by itself
+            # within 3 s; this only reports it
+            try:
+                ok, got = self.clock_follows((prev, self.seq), 0.5)
+            except Exception as e:
+                ok, got = False, str(e)
+            if ok != self.clock_ok:
+                print("pot: lease clock %s (anchored %s, want %d)" %
+                      ("running again" if ok else "stopped: proof of transit is closed in the dataplane", got, self.seq))
+                self.clock_ok = ok
 
     def rx(self):
         self.last_rx = time.monotonic()
@@ -296,7 +421,7 @@ class PotState:
                     pass
 
     def tokens(self):
-        if not self.ready or not POT_VALIDATED:
+        if not self.ready or not self.clock_ok or not POT_VALIDATED:
             return ""
         return " " + POT_VALIDATED
 
