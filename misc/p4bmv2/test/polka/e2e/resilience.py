@@ -23,6 +23,12 @@ Phases, each held by /dp/hold so that dp-entry.sh starts nothing again until it 
   switch-kill   simple_switch_grpc killed with SIGKILL: forwarder.py must notice (lease write
                 fails) and exit; dp-entry.sh starts an empty switch, the new forwarder.py
                 programs it from scratch
+  partition     (issue #66) the management link of BMv2 silently drops every packet both
+                ways (tc matchall drop on eth1): no connection is closed, the controller
+                just goes quiet. forwarder.py, with its default idle timeout (100 s) and the
+                controller's own keepalive cadence (every 31 export rounds), must remove its
+                PoT state and exit on its own within the timeout and a few seconds; the window
+                starts there. The partition is lifted with the hold
 In each phase:
   1. the window is entered and, once the lease has run out, held for 15 s while the
      protected probes run: each must get 0% (dropped);
@@ -70,6 +76,7 @@ DP = rs.PREFIX + 'dp'
 HOLD_S = 15
 STABLE_S = 30
 LEASE_S = 3
+POT_IDLE_S = 100        # forwarder.py's default --pot-idle
 
 
 def dp(*cmd, check=False):
@@ -108,11 +115,45 @@ def check(cond, what):
         fails.append(what)
 
 
-def phase(name, plan, enter):
+def partition(on):
+    """drop every packet on the management link, both ways, without closing anything"""
+    if on:
+        for cmd in (['qdisc', 'add', 'dev', 'eth1', 'ingress'],
+                    ['filter', 'add', 'dev', 'eth1', 'parent', 'ffff:', 'matchall', 'action', 'drop'],
+                    ['qdisc', 'add', 'dev', 'eth1', 'root', 'handle', '1:', 'prio'],
+                    ['filter', 'add', 'dev', 'eth1', 'parent', '1:', 'matchall', 'action', 'drop']):
+            dp('tc', *cmd, check=True)
+    else:
+        dp('tc', 'qdisc', 'del', 'dev', 'eth1', 'ingress')
+        dp('tc', 'qdisc', 'del', 'dev', 'eth1', 'root')
+
+
+def wait_idle_exit():
+    """partition: the forwarder must leave on its own, by its idle timeout"""
+    t = time.time()
+    before = dp('cat', '/dp/events.log').count('forwarder exited')
+    while time.time() < t + POT_IDLE_S + 40:
+        if dp('cat', '/dp/events.log').count('forwarder exited') > before:
+            break
+        time.sleep(0.5)
+    took = time.time() - t
+    exited = dp('cat', '/dp/events.log').count('forwarder exited') > before
+    check(exited and took <= POT_IDLE_S + 5, 'forwarder left by itself %.1f s into the partition (idle timeout %d s)'
+          % (took, POT_IDLE_S))
+    log = dp('tail', '-c', '20000', '/dp/forwarder.log')
+    check('no line from the control plane for' in log and 'control connection lost, removing proof of transit state' in log,
+          'forwarder logged the idle timeout and removed its PoT state')
+    probe = dp('ss', '-tn', 'dst', '10.10.10.227')
+    print('  control connection seen from BMv2 after the exit: %s' % ' '.join(probe.split()[5:]) or '-', flush=True)
+
+
+def phase(name, plan, enter, wait=None, leave=None):
     print('== phase %s' % name, flush=True)
     dp('touch', '/dp/hold', check=True)
     t_enter = time.time()
     enter()
+    if wait:
+        wait()
     time.sleep(LEASE_S + 2)
     t0 = time.time()
     print('  dataplane state in the window: %s' % dp_state(), flush=True)
@@ -130,6 +171,8 @@ def phase(name, plan, enter):
     t1 = time.time()
     with open(os.path.join(rs.lab, 'marks.txt'), 'a') as f:
         f.write('outage %s %.6f %.6f\n' % (name, t0, t1))
+    if leave:
+        leave()
     dp('rm', '-f', '/dp/hold', check=True)
     t_rel = time.time()
     probes = list(plan['protected']) + list(plan['legacy'])
@@ -210,6 +253,7 @@ def main(argv):
     else:
         phase('ctl-clear', plan, lambda: rs.retry('r1', lambda c: c.cmd('clear p4lang p4')))
         phase('switch-kill', plan, lambda: dp('pkill', '-KILL', '-f', 'simple_switch_grpc'))
+        phase('partition', plan, lambda: partition(True), wait=wait_idle_exit, leave=lambda: partition(False))
 
     print('== verifiers over the whole resilience run', flush=True)
     for v in plan['verifiers']:
