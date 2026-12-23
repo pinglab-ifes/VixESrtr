@@ -44,6 +44,9 @@ Sections:
      the packets after the quiet period are the first since the controller stopped
   G  idle timeout (issue #66)
   F  no node polynomial: potport kept out, PoT never forwarded
+  R  switch restart: bf_switchd killed while the model (the ASIC) keeps forwarding with its
+     tables, then restarted, and a new forwarder; PoT closes on its own and comes back
+     only once installed again. POT_JUMP=R runs A and then R only.
 
 usage: test_pot_tofino.py <vectors> <potref dir> <in port> <out port> <cpu port>
 """
@@ -318,6 +321,134 @@ def profile_line(op, key, verb="add"):
     return "potprof_%s %d 1 %s %s %s %s %s %s" % ((verb, op) + key)
 
 
+# ================================================================== R (called at the end)
+
+def switchd_procs():
+    """bf_switchd and its wrapper, inside this container"""
+    pids = []
+    for d in os.listdir("/proc"):
+        if not d.isdigit():
+            continue
+        try:
+            cmd = open("/proc/%s/cmdline" % d, "rb").read().split(b"\0")
+        except Exception:
+            continue
+        if any(x.endswith(b"bf_switchd") or x.endswith(b"run_switchd.sh") for x in cmd):
+            pids.append(int(d))
+    return pids
+
+
+def grpc_up(timeout):
+    end = time.time() + timeout
+    while time.time() < end:
+        try:
+            socket.create_connection(("127.0.0.1", 50052), 1).close()
+            return True
+        except OSError:
+            time.sleep(2)
+    return False
+
+
+def headend_split():
+    out, cpu = exchange(ipv4("10.9.9.9"))
+    return [o for o in out if o[12:14] == b"\x88\xb5"], [o for o in out if o[12:14] != b"\x88\xb5"], cpu
+
+
+def install_pot(c):
+    c.pot("potport", "potport_add %d %s 01,02" % (c.nextop(), P_IN))
+    c.pot("potprof", "potprof_add %d 1 101 01 0 enforce %s %s" % (c.nextop(), POT_RID, "9944875d"))
+    c.pot("potroute4", "potroute4_add %d 10.9.9.0/24 4100 10.0.2.2 1 %s 101 01 0 static 00000000" % (c.nextop(), POT_RID))
+
+
+def section_r():
+    global section
+    section = "R"
+    print("== R: switch restart", flush=True)
+    c = start_forwarder()
+    base(c)
+    node(c, 2)
+    install_pot(c)
+    ok, d = transit_ok()
+    check("R0 PoT transit forwarded", ok, str(d))
+    pot_out, plain_out, cpu = headend_split()
+    check("R0 headend encapsulates", len(pot_out) == 1 and not plain_out, "pot=%d plain=%d" % (len(pot_out), len(plain_out)))
+    pids = switchd_procs()
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    t = time.time()
+    while not c.closed and time.time() - t < 15:
+        time.sleep(0.1)
+    took = time.time() - t
+    check("R1 bf_switchd killed, model alive: the forwarder exits, the connection closes",
+          bool(pids) and c.closed and wait_exit(15), "pids %s, %.1f s" % (pids, took))
+    time.sleep(max(0.0, 5 - (time.time() - t)))
+    # the dataplane keeps its tables without its software, as an ASIC does: plain PolKA
+    # still forwarded shows that the drop of PoT below is the lease, not a dead switch
+    ok, d = transit_ok(PLAIN_N2)
+    check("R2 switch software dead: the dataplane still forwards plain PolKA from its tables", ok, str(d))
+    ok, d = transit_ok()
+    check("R2 switch software dead, 5 s later: PoT transit dropped", not ok and d == (0, 0), str(d))
+    pot_out, plain_out, cpu = headend_split()
+    check("R2 switch software dead: potroute traffic dropped, never sent plain", not pot_out and not plain_out and not cpu,
+          "pot=%d plain=%d cpu=%d" % (len(pot_out), len(plain_out), len(cpu)))
+    c.close()
+    subprocess.Popen(["./run_switchd.sh", "-c", "/tmp/bf_router.conf", "--arch", os.environ.get("POT_ARCH", "tf1")],
+                     cwd=os.environ["SDE"], stdin=subprocess.DEVNULL, stdout=open("/w/log-switchd-restart.txt", "w"),
+                     stderr=subprocess.STDOUT, start_new_session=True)
+    t = time.time()
+    up = grpc_up(600)
+    check("R3 bf_switchd restarted", up, "%.0f s" % (time.time() - t))
+    if not up:
+        return
+    time.sleep(10)
+    ok, d = transit_ok()
+    # recorded, not required: whether the restart cleared the tables of the dataplane
+    pok, pd = transit_ok(PLAIN_N2)
+    check("R3 restarted, no controller yet: PoT transit not forwarded", not ok,
+          "%s; plain PolKA %s %s" % (d, "still forwarded (tables kept)" if pok else "not forwarded (tables cleared)", pd))
+    pot_out, plain_out, cpu = headend_split()
+    check("R3 restarted, no controller yet: no potroute traffic, never plain", not pot_out and not plain_out,
+          "pot=%d plain=%d cpu=%d" % (len(pot_out), len(plain_out), len(cpu)))
+    log0 = len(fwlog())
+    c = start_forwarder()
+    log = fwlog()[log0:]
+    check("R4 new forwarder: hop hash confirmed and the lease clock anchored in every pipe again",
+          "pot: ready" in log and "pot: lease clock anchored in every pipe" in log,
+          (re.findall(r"pot: (lease clock .*|hop hash is not.*|.*disabled.*)", log) or ["-"])[-1][:100])
+    base(c)
+    node(c, 2)
+    ok, d = transit_ok()
+    check("R4 new forwarder, before potport: PoT transit not forwarded", not ok, str(d))
+    install_pot(c)
+    ok, d = transit_ok()
+    check("R4 new forwarder, reinstalled: PoT transit forwarded", ok, str(d))
+    pot_out, plain_out, cpu = headend_split()
+    check("R4 reinstalled: headend encapsulates again", len(pot_out) == 1 and not plain_out,
+          "pot=%d plain=%d" % (len(pot_out), len(plain_out)))
+    c.close()
+    wait_exit()
+
+
+def finish():
+    log = fwlog()
+    if "Traceback" in log:
+        print(log[log.index("Traceback"):][:3000])
+        results.append(("-", "forwarder traceback", False))
+    by = {}
+    for s, _, ok in results:
+        by.setdefault(s, [0, 0])
+        by[s][0] += 1
+        by[s][1] += 0 if ok else 1
+    print("SECTIONS: " + ", ".join("%s %d/%d" % (s, n - f, n) for s, (n, f) in sorted(by.items())))
+    fails = sum(1 for _, _, ok in results if not ok)
+    print("RESULT: %d checks, %d failed" % (len(results), fails))
+    sys.stdout.flush()
+    os._exit(0 if fails == 0 else 1)
+
+
 # ================================================================== A
 c = start_forwarder()
 section = "A"
@@ -329,9 +460,16 @@ check("A1 hop hash read back from the switch as CRC-32C, PoT ready", "pot: ready
 pot_caps = [t for t in c.caps if t == "pot" or t.startswith("pot-")]
 validated = re.search(r'^POT_VALIDATED = "(.*)"', open("/w/p4bf/rare/api/pot.py").read(), re.M).group(1).split()
 check("A2 tokens announced are exactly POT_VALIDATED (%s)" % (" ".join(validated) or "none"), pot_caps == validated, str(pot_caps))
+JUMP = os.environ.get("POT_JUMP")
 check("A3 lease clock: the packet generator of every pipe anchors the controller's number",
       "pot: lease clock anchored in every pipe" in log,
       (re.findall(r"pot: lease clock (anchored in every pipe.*|does not anchor.*|\(packet generator\).*)", log) or ["-"])[-1][:120])
+
+if JUMP == "R":
+    c.close()
+    wait_exit()
+    section_r()
+    finish()
 
 # ================================================================== B
 section = "B"
@@ -673,16 +811,5 @@ check("F3 polkapoly confirmed: PoT transit forwarded", ok, str(d))
 c.close()
 wait_exit()
 
-log = fwlog()
-if "Traceback" in log:
-    print(log[log.index("Traceback"):][:3000])
-    results.append(("-", "forwarder traceback", False))
-by = {}
-for s, _, ok in results:
-    by.setdefault(s, [0, 0])
-    by[s][0] += 1
-    by[s][1] += 0 if ok else 1
-print("SECTIONS: " + ", ".join("%s %d/%d" % (s, n - f, n) for s, (n, f) in sorted(by.items())))
-fails = sum(1 for _, _, ok in results if not ok)
-print("RESULT: %d checks, %d failed" % (len(results), fails))
-sys.exit(0 if fails == 0 else 1)
+section_r()
+finish()

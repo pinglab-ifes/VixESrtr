@@ -5,7 +5,7 @@
 # Proof of transit (CRC4EVER) on tofino-model, issue #17, T2: compiles the PoT profile of the
 # target and runs test_pot_tofino.py against it, on this host (docker, no sudo).
 # usage: run_pot.sh <tofino|tofino2> <work dir> [flags]
-# debugging: POT_ONLY=<regex> runs only those golden vectors; POT_MODEL_LOG="--log-dir /w/mlog" logs every packet
+# debugging: POT_ONLY=<regex> runs only those golden vectors; POT_JUMP=R runs A, then R; POT_MODEL_LOG="--log-dir /w/mlog" logs every packet
 # The host needs >= 196 free 2M huge pages (sysctl vm.nr_hugepages=256).
 set -e
 target=${1:-tofino}
@@ -23,5 +23,5 @@ cd "$dir"
 docker run --rm --network none --memory 3g -v "$PWD:/w" "$img" bash /w/compile_pot.sh "$target" "$@"
 # SYS_ADMIN: bf_switchd reads /proc/self/pagemap for the DMA addresses
 timeout 3600 docker run --rm --name vixesrtr-tofino-pot --network none --memory 3g --cap-add NET_ADMIN --cap-add SYS_ADMIN \
-  --cap-add IPC_LOCK --ulimit memlock=-1 -e POT_ONLY -e POT_MODEL_LOG -v /dev/hugepages:/dev/hugepages -v "$PWD:/w" "$img" bash /w/inside_pot.sh "$target" \
+  --cap-add IPC_LOCK --ulimit memlock=-1 -e POT_ONLY -e POT_MODEL_LOG -e POT_JUMP -v /dev/hugepages:/dev/hugepages -v "$PWD:/w" "$img" bash /w/inside_pot.sh "$target" \
   | tee "$dir/test_pot.txt"

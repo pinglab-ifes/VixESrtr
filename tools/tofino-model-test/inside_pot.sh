@@ -35,6 +35,7 @@ done
 py=$(ls -d $SDE_INSTALL/lib/python3*/site-packages | head -1)
 export PYTHONPATH=$py:$py/tofino:$py/tofino/bfrt_grpc:/w/stubs
 export PYTHONDONTWRITEBYTECODE=1
+export POT_ARCH=$arch
 export POT_FLAGS="$(cat /w/out/$target.flags)"
 echo "profile flags: $POT_FLAGS"
 set -- $dev
