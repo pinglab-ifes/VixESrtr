@@ -23,7 +23,7 @@ This directory keeps the raw results behind every validation claim of the PoT in
 | [adr-0008-phase1/](adr-0008-phase1/README.md) | labelled traffic past a PoT headend, reproduced (the original failing evidence) | c82402e982 | #57 |
 | [adr-0008-phase2/](adr-0008-phase2/README.md) | segment routing labels steered into the PoT route; compatibility and regression runs | 7fea6da6b2 | #58 |
 | [bmv2/](bmv2/README.md) | CRC4EVER on BMv2 (#61): B1 CRC-32C on `crc32_custom`; B2 `router.p4` and `forwarder.py --pot`, golden vectors and stale state; B3 end to end with Java in Containerlab, with resilience and the comparison without `--pot`; B4 BMv2 in TC-HET | 493525b0dc (B3, B4) | #64 |
-| [tofino/](tofino/README.md) | CRC4EVER on Tofino (#17): T1, the program compiled for Tofino 1 and 2 with every profile, stages and resources against the baseline; T2, the controller and `tofino-model` tests of the Tofino 1 and Tofino 2 profiles (functional) | 2f6463f88c (T1), e4e11a4ed6 (T2) | (in progress) |
+| [tofino/](tofino/README.md) | CRC4EVER on Tofino (#17): T1, the program compiled for Tofino 1 and 2 with every profile, stages and resources against the baseline; T2, the controller and `tofino-model` tests of the Tofino 1 and Tofino 2 profiles (functional) | 2f6463f88c (T1), 8111023eae (T2) | (in progress) |
 
 ## Archives
 
@@ -37,7 +37,7 @@ This directory keeps the raw results behind every validation claim of the PoT in
 | `bmv2/b4/run1.tar.xz` | `86845a132fa5b6be6735f33b198410ef68dc196488ab39169be5a0e637c2838b` |
 | `bmv2/b4/run2.tar.xz` | `619a9f38df04197026c0e631d4de9ece24bc441d9293b41fc93c57aa28c8abb1` |
 | `tofino/t1.tar.xz` | `3c61f9314cfe0e35d36e38156719a68351c22a864802d1da2f83da6e59160634` |
-| `tofino/t2/logs.tar.xz` | `a97416852d8ebcd8107d0b102fa72c14ad9309f76d852ccfb7cd2a86e4584100` |
+| `tofino/t2/logs.tar.xz` | `bb651b381c25324ef904d96117d120bdf4f269895f9d4fe81c2483768ac8c180` |
 | `adr-0008-phase1/run1.tar.xz` | `ab16b76ee51403fc214d0a68294ee340f7c988beed7d6ee822ca11e0314de96c` |
 | `adr-0008-phase1/run2.tar.xz` | `86193ab6238874c8dfcd9b58a5baabd2615185a356b3465ab2adf66b9d2ffca9` |
 | `adr-0008-phase2/run1.tar.xz` | `3921c045fed220f56e78a14e99a9d5dc96361c179cd30d947fbb9fd1df6b825e` |

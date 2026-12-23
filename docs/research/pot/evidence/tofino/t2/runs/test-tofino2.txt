@@ -3,7 +3,7 @@ profile flags: -DHAVE_MPLS -DHAVE_POLKA -DHAVE_MPOLKA -DHAVE_POLKA_POT
 A A0 golden vectors agree with potref (routeID, verifier, 0x02 seed)   PASS 
 A A1 hop hash read back from the switch as CRC-32C, PoT ready          PASS {'extend': False, 'final_xor': 0, 'hash_bit_width': 32, 'init': 0, 'msb': False, 'polynomial': 517762881, 'reverse': Tru
 A A2 tokens announced are exactly POT_VALIDATED (none)                 PASS []
-A A3 lease clock: the packet generator of every pipe anchors the controller's number PASS anchored in every pipe: [724283640, 724283640, 724283640, 724283640]
+A A3 lease clock: the packet generator of every pipe anchors the controller's number PASS anchored in every pipe: [724287036, 724287036, 724287036, 724287036]
 == B: message validation
 B B potport   bad-op           refused                                 PASS fail bad-op
 B B potport   bad-op           refused                                 PASS fail bad-op
@@ -136,5 +136,19 @@ G G2 forwarder logged the idle timeout                                 PASS
 F F1 potport accepted, kept out of the switch until polkapoly          PASS ['potport', '101', '8', '-', '-', '-', 'ok']
 F F2 PoT transit not forwarded without a node polynomial               PASS (0, 1)
 F F3 polkapoly confirmed: PoT transit forwarded                        PASS (1, 0)
-SECTIONS: A 4/4, B 22/22, C 64/64, D 5/5, E 15/15, F 3/3, G 7/7, H 6/6
-RESULT: 126 checks, 0 failed
+== R: switch restart
+R R0 PoT transit forwarded                                             PASS (1, 0)
+R R0 headend encapsulates                                              PASS pot=1 plain=0
+R R1 bf_switchd killed, model alive: the forwarder exits, the connection closes PASS pids [44, 65, 66], 0.7 s
+R R2 switch software dead: the dataplane still forwards plain PolKA from its tables PASS (1, 0)
+R R2 switch software dead, 5 s later: PoT transit dropped              PASS (0, 0)
+R R2 switch software dead: potroute traffic dropped, never sent plain  PASS pot=0 plain=0 cpu=0
+R R3 bf_switchd restarted                                              PASS 14 s
+R R3 restarted, no controller yet: PoT transit not forwarded           PASS (0, 0); plain PolKA not forwarded (tables cleared) (0, 0)
+R R3 restarted, no controller yet: no potroute traffic, never plain    PASS pot=0 plain=0 cpu=0
+R R4 new forwarder: hop hash confirmed and the lease clock anchored in every pipe again PASS lease clock anchored in every pipe: [724287950, 724287950, 724287950, 724287950]
+R R4 new forwarder, before potport: PoT transit not forwarded          PASS (0, 1)
+R R4 new forwarder, reinstalled: PoT transit forwarded                 PASS (1, 0)
+R R4 reinstalled: headend encapsulates again                           PASS pot=1 plain=0
+SECTIONS: A 4/4, B 22/22, C 64/64, D 5/5, E 15/15, F 3/3, G 7/7, H 6/6, R 13/13
+RESULT: 139 checks, 0 failed

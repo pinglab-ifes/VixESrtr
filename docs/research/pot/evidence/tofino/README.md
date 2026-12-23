@@ -100,12 +100,14 @@ The PHV allocation, table placement and dependency summaries of every compile ar
 - **Frames shorter than an Ethernet frame.** A frame cut inside the PoT headers is shorter than 60 bytes. The model pads it with zeros, as a MAC does, so the PoT headers parse in full and the headers after them end past the frame. The Tofino parser then drops it (`PartialHdr`, seen in the model log) before any table. The verdict is the reference's (drop), but no counter sees it, so the reason (malformed) is not observable on Tofino. The test accepts this only when no counter moved.
 - **The intermittent deliveries** (one route-mismatch under enforce, and other drops) were the kernel's own IPv6 multicast frames on the CPU port, punted by the switch behind the cpu header or sent on that veth directly. The test filtered multicast only on the first byte; it now filters both forms.
 
-**Evidence runs** (`t2/`, code at e4e11a4ed6, `tofino-model` with 4 pipes):
+**Evidence runs** (`t2/`, code at 8111023eae, `tofino-model` with 4 pipes):
 
 | Profile | Script | Checks | Failed | By section |
 | --- | --- | --- | --- | --- |
-| Tofino 1: PolKA + CRC4EVER | `c-polka-pot.sh` | 126 | 0 | A 4, B 22, C 64, D 5, E 15, F 3, G 7, H 6 |
-| Tofino 2: PolKA + MPLS + mPolKA + CRC4EVER | `c-polka-pot-t2.sh` | 126 | 0 | A 4, B 22, C 64, D 5, E 15, F 3, G 7, H 6 |
+| Tofino 1: PolKA + CRC4EVER | `c-polka-pot.sh` | 139 | 0 | A 4, B 22, C 64, D 5, E 15, F 3, G 7, H 6, R 13 |
+| Tofino 2: PolKA + MPLS + mPolKA + CRC4EVER | `c-polka-pot-t2.sh` | 139 | 0 | A 4, B 22, C 64, D 5, E 15, F 3, G 7, H 6, R 13 |
+
+An earlier pair of runs at e4e11a4ed6, without section R, gave 126 of 126 on both profiles.
 
 What the checks cover, per section:
 - **A:** golden vectors agree with `potref`; the hop hash is read back as CRC-32C; tokens are exactly `POT_VALIDATED` (none yet); the lease clock anchors in every pipe.
@@ -115,12 +117,13 @@ What the checks cover, per section:
 - **H:** with the forwarder alive, stopping the clock closes PoT in the dataplane and the forwarder reports it; restarting it resumes PoT.
 - **E:** a silent forwarder (SIGSTOP), kill -9, a new forwarder (nothing forwarded before its state is installed, everything after), connection closed. In every case potroute traffic is dropped, never sent plain, and plain PolKA still flows.
 - **G:** idle timeout (#66). **F:** no PoT without a confirmed node polynomial.
+- **R, switch restart:** `bf_switchd` is killed while the model, standing in for the ASIC, keeps forwarding with its tables. The forwarder exits at once (0.5 s). 5 s later PoT transit and potroute traffic are dropped, never sent plain, while plain PolKA is still forwarded from the tables: the lease closes PoT on a live dataplane, not on a dead switch. `bf_switchd` restarts (about 25 s) as a cold boot: the tables are empty, and nothing is forwarded until a controller installs them. A new forwarder confirms the hop hash and the lease clock in every pipe again; PoT is forwarded only after potport, and the headend encapsulates again after its potroute.
 
-`t2/` holds the two test outputs, the forwarder, switchd and model logs (`logs.tar.xz`), the three PoT compiles at this commit (flags, `metrics.json`, `mau.resources.log`), their per-stage tables (`stages/`), `resources.md`, `env.txt` and `SHA256SUMS`. The full Tofino 2 compile (`c-polka-pot-t2full.sh`) still fits, at 20 of 20 stages; it was compiled, not run.
+`t2/` holds the two test outputs, the forwarder, switchd (first start and restart) and model logs (`logs.tar.xz`), the three PoT compiles at this commit (flags, `metrics.json`, `mau.resources.log`), their per-stage tables (`stages/`), `resources.md`, `env.txt` and `SHA256SUMS`. The full Tofino 2 compile (`c-polka-pot-t2full.sh`) still fits, at 20 of 20 stages; it was compiled, not run.
 
 **These are functional results of `tofino-model`.** They say what the program does, not how fast. Rates, latency, line rate and power need a Tofino ASIC (T3), which is not available.
 
 **Not covered yet:**
-- restart of `bf_switchd` and the model under a running control plane. E3 covers a new forwarder on a switch that kept its state, not a switch that lost it;
+- a restart of the model itself (the ASIC losing its state with power): on `tofino-model` that is a new container, and a cold boot of `bf_switchd`, covered by R, leaves the same empty tables;
 - heterogeneous interoperability: Tofino in a path with BMv2, the C engine and XDP;
 - tokens: `POT_VALIDATED` stays empty, so the forwarder announces no PoT capability until the remaining items pass (ADR-0006 section 3).
