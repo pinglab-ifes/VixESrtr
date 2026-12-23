@@ -1,0 +1,28 @@
+== tbl_polka (transit and egress decode)
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x0 2612 packets | Action entry: ig_ctl.ig_ctl_polka.act_route -
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x1 0 packets | Action entry: ig_ctl.ig_ctl_polka.act_forward - 4ccb
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x2 0 packets | Action entry: ig_ctl.ig_ctl_polka.act_forward - 374f
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x3 0 packets | Action entry: ig_ctl.ig_ctl_polka.act_forward - fb70
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x4 2322 packets | Action entry: ig_ctl.ig_ctl_polka.act_forward - a1a7
+== PolKA headend routes (IPv4 / IPv6 LPM)
+ig_ctl.ig_ctl_ipv4.tbl_ipv4_fib_lpm entry 0x15 40 packets | Action entry: ig_ctl.ig_ctl_ipv4.act_ipv4_polka_encap_set_nexthop - 00, 306b
+ig_ctl.ig_ctl_ipv4.tbl_ipv4_fib_lpm entry 0x18 25 packets | Action entry: ig_ctl.ig_ctl_ipv4.act_ipv4_polka_encap_set_nexthop - 00, a1a7
+ig_ctl.ig_ctl_ipv4.tbl_ipv4_fib_lpm entry 0x1b 1151 packets | Action entry: ig_ctl.ig_ctl_ipv4.act_ipv4_polka_encap_set_nexthop - 00, 1761
+ig_ctl.ig_ctl_ipv6.tbl_ipv6_fib_lpm entry 0x14 40 packets | Action entry: ig_ctl.ig_ctl_ipv6.act_ipv6_polka_encap_set_nexthop - 00, 374f
+ig_ctl.ig_ctl_ipv6.tbl_ipv6_fib_lpm entry 0x17 25 packets | Action entry: ig_ctl.ig_ctl_ipv6.act_ipv6_polka_encap_set_nexthop - 00, bb1d
+ig_ctl.ig_ctl_ipv6.tbl_ipv6_fib_lpm entry 0x1b 1151 packets | Action entry: ig_ctl.ig_ctl_ipv6.act_ipv6_polka_encap_set_nexthop - 00, fb70
+== PoT headend routes (potroute: IPv4 / IPv6, host and LPM)
+== PoT tables
+tbl_pot_port: Action entry: NoAction - 
+tbl_pot_prof: Action entry: NoAction - 
+tbl_pot_prot: Action entry: NoAction - 
+== PoT counters (cells not zero; port slot*8 + 0 transit 1 ttl 2 malformed 3 unsupported 4 unknown-profile;
+   profile slot*8 + 0 pass 1 fail 2 route-mismatch 3 stale-epoch 4 alg-mismatch; protected slot: missing)
+== PoT lease (deadline, BMv2 microseconds) and switch time
+RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 0
+== interface packet counters (eth2 = CPU port 64, eth3..eth6 = ports 1..4)
+eth2 rx=1118 tx=1122
+eth3 rx=484 tx=479
+eth4 rx=458 tx=452
+eth5 rx=2751 tx=2743
+eth6 rx=2680 tx=2668

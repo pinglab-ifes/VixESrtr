@@ -1,0 +1,30 @@
+== tbl_polka (transit and egress decode)
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x0 2522 packets | Action entry: ig_ctl.ig_ctl_polka.act_route -
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x1 2302 packets | Action entry: ig_ctl.ig_ctl_polka.act_forward - e78c
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x2 0 packets | Action entry: ig_ctl.ig_ctl_polka.act_forward - 4c36
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x3 0 packets | Action entry: ig_ctl.ig_ctl_polka.act_forward - 3fd7
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x4 0 packets | Action entry: ig_ctl.ig_ctl_polka.act_forward - 7ab2
+== PolKA headend routes (IPv4 / IPv6 LPM)
+ig_ctl.ig_ctl_ipv4.tbl_ipv4_fib_lpm entry 0x10 20 packets | Action entry: ig_ctl.ig_ctl_ipv4.act_ipv4_polka_encap_set_nexthop - 00, e78c
+ig_ctl.ig_ctl_ipv4.tbl_ipv4_fib_lpm entry 0x13 1141 packets | Action entry: ig_ctl.ig_ctl_ipv4.act_ipv4_polka_encap_set_nexthop - 00, bc00
+ig_ctl.ig_ctl_ipv4.tbl_ipv4_fib_lpm entry 0x18 30 packets | Action entry: ig_ctl.ig_ctl_ipv4.act_ipv4_polka_encap_set_nexthop - 00, 3fd7
+ig_ctl.ig_ctl_ipv4.tbl_ipv4_fib_lpm entry 0x1b 30 packets | Action entry: ig_ctl.ig_ctl_ipv4.act_ipv4_polka_encap_set_nexthop - 00, 9519
+ig_ctl.ig_ctl_ipv6.tbl_ipv6_fib_lpm entry 0x10 30 packets | Action entry: ig_ctl.ig_ctl_ipv6.act_ipv6_polka_encap_set_nexthop - 00, 8065
+ig_ctl.ig_ctl_ipv6.tbl_ipv6_fib_lpm entry 0x13 20 packets | Action entry: ig_ctl.ig_ctl_ipv6.act_ipv6_polka_encap_set_nexthop - 00, 7351
+ig_ctl.ig_ctl_ipv6.tbl_ipv6_fib_lpm entry 0x18 30 packets | Action entry: ig_ctl.ig_ctl_ipv6.act_ipv6_polka_encap_set_nexthop - 00, 7ab2
+ig_ctl.ig_ctl_ipv6.tbl_ipv6_fib_lpm entry 0x1b 1141 packets | Action entry: ig_ctl.ig_ctl_ipv6.act_ipv6_polka_encap_set_nexthop - 00, 4c36
+== PoT headend routes (potroute: IPv4 / IPv6, host and LPM)
+== PoT tables
+tbl_pot_port: Action entry: NoAction - 
+tbl_pot_prof: Action entry: NoAction - 
+tbl_pot_prot: Action entry: NoAction - 
+== PoT counters (cells not zero; port slot*8 + 0 transit 1 ttl 2 malformed 3 unsupported 4 unknown-profile;
+   profile slot*8 + 0 pass 1 fail 2 route-mismatch 3 stale-epoch 4 alg-mismatch; protected slot: missing)
+== PoT lease (deadline, BMv2 microseconds) and switch time
+RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 0
+== interface packet counters (eth2 = CPU port 64, eth3..eth6 = ports 1..4)
+eth2 rx=1003 tx=1006
+eth3 rx=441 tx=425
+eth4 rx=434 tx=420
+eth5 rx=2717 tx=2717
+eth6 rx=2660 tx=2655

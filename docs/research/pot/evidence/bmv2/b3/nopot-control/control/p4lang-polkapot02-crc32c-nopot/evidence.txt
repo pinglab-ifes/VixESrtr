@@ -1,0 +1,25 @@
+== tbl_polka (transit and egress decode)
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x0 10 packets | Action entry: ig_ctl.ig_ctl_polka.act_route -
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x1 0 packets | Action entry: ig_ctl.ig_ctl_polka.act_forward - d6cd
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x2 2343 packets | Action entry: ig_ctl.ig_ctl_polka.act_forward - 73f2
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x3 0 packets | Action entry: ig_ctl.ig_ctl_polka.act_forward - 1531
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x4 0 packets | Action entry: ig_ctl.ig_ctl_polka.act_forward - 3231
+== PolKA headend routes (IPv4 / IPv6 LPM)
+ig_ctl.ig_ctl_ipv4.tbl_ipv4_fib_lpm entry 0x15 0 packets | Action entry: ig_ctl.ig_ctl_ipv4.act_ipv4_polka_encap_set_nexthop - 00, 7331
+ig_ctl.ig_ctl_ipv4.tbl_ipv4_fib_lpm entry 0x1a 0 packets | Action entry: ig_ctl.ig_ctl_ipv4.act_ipv4_polka_encap_set_nexthop - 00, 5bdb
+ig_ctl.ig_ctl_ipv4.tbl_ipv4_fib_lpm entry 0x1d 0 packets | Action entry: ig_ctl.ig_ctl_ipv4.act_ipv4_polka_encap_set_nexthop - 00, 73f2
+ig_ctl.ig_ctl_ipv6.tbl_ipv6_fib_lpm entry 0xf 0 packets | Action entry: ig_ctl.ig_ctl_ipv6.act_ipv6_polka_encap_set_nexthop - 00, 7ab7
+ig_ctl.ig_ctl_ipv6.tbl_ipv6_fib_lpm entry 0x18 0 packets | Action entry: ig_ctl.ig_ctl_ipv6.act_ipv6_polka_encap_set_nexthop - 00, 3231
+ig_ctl.ig_ctl_ipv6.tbl_ipv6_fib_lpm entry 0x1b 0 packets | Action entry: ig_ctl.ig_ctl_ipv6.act_ipv6_polka_encap_set_nexthop - 00, d6cd
+== PoT headend routes (potroute: IPv4 / IPv6, host and LPM)
+== PoT tables
+== PoT counters (cells not zero; port slot*8 + 0 transit 1 ttl 2 malformed 3 unsupported 4 unknown-profile;
+   profile slot*8 + 0 pass 1 fail 2 route-mismatch 3 stale-epoch 4 alg-mismatch; protected slot: missing)
+== PoT lease (deadline, BMv2 microseconds) and switch time
+RuntimeCmd: Error: Invalid register name (ig_ctl.ig_ctl_pot_lease.pot_lease)
+== interface packet counters (eth2 = CPU port 64, eth3..eth6 = ports 1..4)
+eth2 rx=6189 tx=6045
+eth3 rx=1798 tx=1666
+eth4 rx=1795 tx=1662
+eth5 rx=4072 tx=4007
+eth6 rx=3979 tx=1664

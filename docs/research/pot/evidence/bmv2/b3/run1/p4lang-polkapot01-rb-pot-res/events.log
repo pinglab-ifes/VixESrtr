@@ -1,0 +1,10 @@
+1797978564.960217281 switch started pid 36
+1797978567.972338430 forwarder started --polka --pot
+1797978667.289750455 forwarder exited rc=137
+1797978687.752394889 forwarder started --polka --pot
+1797978732.873232753 forwarder exited rc=0
+1797978753.372348801 forwarder started --polka --pot
+1797978798.634509507 forwarder exited rc=1
+1797978818.130121602 switch gone
+1797978818.135048884 switch started pid 530
+1797978821.143417915 forwarder started --polka --pot

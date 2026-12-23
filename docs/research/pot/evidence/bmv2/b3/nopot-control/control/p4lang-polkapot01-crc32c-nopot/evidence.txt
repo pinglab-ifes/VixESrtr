@@ -1,0 +1,25 @@
+== tbl_polka (transit and egress decode)
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x0 2612 packets | Action entry: ig_ctl.ig_ctl_polka.act_route -
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x1 0 packets | Action entry: ig_ctl.ig_ctl_polka.act_forward - 92fa
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x2 0 packets | Action entry: ig_ctl.ig_ctl_polka.act_forward - bbcb
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x3 2322 packets | Action entry: ig_ctl.ig_ctl_polka.act_forward - ea88
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x4 0 packets | Action entry: ig_ctl.ig_ctl_polka.act_forward - c783
+== PolKA headend routes (IPv4 / IPv6 LPM)
+ig_ctl.ig_ctl_ipv4.tbl_ipv4_fib_lpm entry 0x13 40 packets | Action entry: ig_ctl.ig_ctl_ipv4.act_ipv4_polka_encap_set_nexthop - 00, bbcb
+ig_ctl.ig_ctl_ipv4.tbl_ipv4_fib_lpm entry 0x17 1151 packets | Action entry: ig_ctl.ig_ctl_ipv4.act_ipv4_polka_encap_set_nexthop - 00, 13d2
+ig_ctl.ig_ctl_ipv4.tbl_ipv4_fib_lpm entry 0x1b 25 packets | Action entry: ig_ctl.ig_ctl_ipv4.act_ipv4_polka_encap_set_nexthop - 00, ea88
+ig_ctl.ig_ctl_ipv6.tbl_ipv6_fib_lpm entry 0x14 40 packets | Action entry: ig_ctl.ig_ctl_ipv6.act_ipv6_polka_encap_set_nexthop - 00, 8231
+ig_ctl.ig_ctl_ipv6.tbl_ipv6_fib_lpm entry 0x17 25 packets | Action entry: ig_ctl.ig_ctl_ipv6.act_ipv6_polka_encap_set_nexthop - 00, 7d57
+ig_ctl.ig_ctl_ipv6.tbl_ipv6_fib_lpm entry 0x1b 1151 packets | Action entry: ig_ctl.ig_ctl_ipv6.act_ipv6_polka_encap_set_nexthop - 00, c783
+== PoT headend routes (potroute: IPv4 / IPv6, host and LPM)
+== PoT tables
+== PoT counters (cells not zero; port slot*8 + 0 transit 1 ttl 2 malformed 3 unsupported 4 unknown-profile;
+   profile slot*8 + 0 pass 1 fail 2 route-mismatch 3 stale-epoch 4 alg-mismatch; protected slot: missing)
+== PoT lease (deadline, BMv2 microseconds) and switch time
+RuntimeCmd: Error: Invalid register name (ig_ctl.ig_ctl_pot_lease.pot_lease)
+== interface packet counters (eth2 = CPU port 64, eth3..eth6 = ports 1..4)
+eth2 rx=1106 tx=1093
+eth3 rx=478 tx=475
+eth4 rx=459 tx=452
+eth5 rx=2747 tx=2738
+eth6 rx=2672 tx=2666

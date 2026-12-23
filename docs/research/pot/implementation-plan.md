@@ -57,10 +57,11 @@ CRC4EVER now runs and is announced on six implementations. Each was validated al
 | p4xsk | shared C engine, AF_XDP sockets | #49 | #16 | `evidence/p4xsk/` |
 | p4xdp | native eBPF program, its own port of CRC4EVER | #50 | #16 | `evidence/p4xdp/` |
 | Tofino | PolKA and M-PolKA in `master` (#48); no proof of transit yet | — | #17 | — |
-| BMv2 | in progress (#64): B1 CRC-32C on `crc32_custom` and B2 `router.p4` and `forwarder.py --pot` functional and stale-state tests done; end-to-end with Java (B3) and TC-HET (B4) pending, so not yet a fully validated backend; opt-in `--pot` | #64 (open) | #61 | `evidence/bmv2/` |
+| BMv2 | `router.p4` and `forwarder.py --pot` (opt-in), both algorithms. B1 CRC-32C on `crc32_custom`; B2 functional and stale-state tests; B3 end to end with Java in Containerlab, headend, transit and egress, IPv4 and IPv6, negatives, resilience, unchanged without `--pot`; B4 in TC-HET (`p4lang-polkahet20` to `25`). Validated at 493525b0dc, within the limitations of its evidence README | #64 (open, waiting for approval) | #61 | `evidence/bmv2/` |
 
 Found and fixed on the way:
 - **Fail closed:** a rejected potroute fell back to a covering route; it is now punted (#45).
+- **BMv2 message framing:** the forwarder refused Java's messages (trailing blank), so nothing was offloaded; found end to end in B3 and fixed (#64).
 - **DPDK headroom:** the mbuf headroom gap is closed by a guard (#47).
 - **AF_XDP frame bound:** p4xsk had an unbounded copy into an AF_XDP frame (#49).
 - **eBPF verifier:** p4xdp needed three changes to pass it. Its budget is monitored in CI (#50).
@@ -118,7 +119,9 @@ What phase 2 established:
   - traffic that never reaches the headend.
 
 Next, each step waiting for the maintainer's approval:
-- **CRC4EVER on BMv2, then Tofino:** proposal in [crc4ever-bmv2-tofino-proposal.md](crc4ever-bmv2-tofino-proposal.md). Implementation is not started.
+- **CRC4EVER on BMv2:** done in #64 (B1 to B4), merge waiting for the maintainer's approval.
+- **CRC4EVER on the Tofino model (#17):** next, after #64; plan in [crc4ever-bmv2-tofino-proposal.md](crc4ever-bmv2-tofino-proposal.md).
+- **Forwarder idle timeout on Java's `keepalive`:** proposed in #61 so that a partition with the connection still open closes PoT on BMv2; not implemented.
 - **LDP and BGP steering phases (#56):** not started.
 - **ADR-0007 (remote egress confirmation):** still pending, as decided.
 - **`master`:** unchanged at f1b4a22fb6. Nothing from `integration/pot` goes to `master` without its integration PR (section "Branch model").
