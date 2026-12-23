@@ -460,6 +460,8 @@ check("A1 hop hash read back from the switch as CRC-32C, PoT ready", "pot: ready
 pot_caps = [t for t in c.caps if t == "pot" or t.startswith("pot-")]
 validated = re.search(r'^POT_VALIDATED = "(.*)"', open("/w/p4bf/rare/api/pot.py").read(), re.M).group(1).split()
 check("A2 tokens announced are exactly POT_VALIDATED (%s)" % (" ".join(validated) or "none"), pot_caps == validated, str(pot_caps))
+check("A2 both CRC4EVER algorithms, verify and enforce announced",
+      {"pot", "pot-verify", "pot-enforce", "pot-crc4ever-crc32c", "pot-crc4ever-crc32c-rb"} <= set(pot_caps), str(pot_caps))
 JUMP = os.environ.get("POT_JUMP")
 check("A3 lease clock: the packet generator of every pipe anchors the controller's number",
       "pot: lease clock anchored in every pipe" in log,

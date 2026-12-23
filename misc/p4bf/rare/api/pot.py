@@ -48,8 +48,12 @@ POT_COUNTERS_S = 2.0
 POT_PORT_SLOTS = 256        # POT_PORT_TABLE_SIZE in include/cst_table_size.p4
 POT_PROF_SLOTS = 512        # POT_PROF_TABLE_SIZE
 POT_ALGS = (1, 2)           # crc4ever-crc32c, crc4ever-crc32c-rb
-# tokens are announced only once the T2 tests pass on tofino-model (ADR-0006 section 3)
-POT_VALIDATED = ""
+# the capabilities announced to Java (ADR-0006 section 3), approved by the maintainer on
+# 2026-12-23 after T2 (tofino-model, both profiles, docs/research/pot/evidence/tofino/t2/)
+# and TC-HET (polkahet26-31, evidence/tofino/het/). They are announced only once the hop hash
+# is confirmed and the lease clock anchors in every pipe (tokens(), start()); otherwise none,
+# and Java keeps proof of transit in software. Functional validation on tofino-model only.
+POT_VALIDATED = "pot pot-v1 pot-verify pot-enforce pot-crc4ever-crc32c pot-crc4ever-crc32c-rb"
 # CRC-32C (ADR-0003) of the hop, CRC32C(nodeID || next || proof), 80 bits. Tofino computes a
 # CRC with init 0 and no final XOR and adds a seed, XORed into the result: init and final XOR
 # 0xFFFFFFFF are, for an input of fixed length, the constant 0xe3ddf06b (the seed bf-p4c

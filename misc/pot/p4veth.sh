@@ -27,10 +27,8 @@
 #         this network namespace as bmv2v does (tools/tofino-model-test/tofv_inside.sh): port 0
 #         (the cpu port) is device port 2, port N is 7 + N (the model reserves 1, 2 and 6), so
 #         the controller exports ports 8 and 9 (misc/pot/genhet.py); needs docker and 2M huge pages
-#         (>= 196 free), not root: the daemon enters the namespace. The forwarder copy of
-#         each start announces the proof of transit tokens of the candidate, which
-#         rare/api/pot.py itself does not yet (POT_VALIDATED, ADR-0006 section 3): only in
-#         this test shell; bfruntime 50052 is bound in the namespace, one tofino per run
+#         (>= 196 free), not root: the daemon enters the namespace. bfruntime 50052 is
+#         bound in the namespace, one tofino per run
 #
 # usage, the shell, then the arguments of p4udp.bin (see cfg/p4lang-pcap.ini, p4lang-dpdk.ini):
 #   p4veth.sh <pcap|dpdk|xsk|xdp|bmv2v|tof2v> <addr> <port> <cpuport> <laddr> <raddr> <lport0> <rport0> [<lportN> <rportN>]...
@@ -182,7 +180,7 @@ start_dp() {
     ;;
   tof2v)
     # the program built by build_tofv.sh, mounted read-only; bf_forwarder.py of this checkout,
-    # copied for each start, with the tokens announced (this copy only, see the top)
+    # copied for each start, as it is
     w="$(cd "$dir" && pwd)/tofv-p4v$tag"
     out="$(cd "$dir" && pwd)/tofv/out"
     [ -e "$out/tofino2/pipe/tofino2.bin" ] || { echo "no $out/tofino2: run tools/tofino-model-test/build_tofv.sh"; exit 1; }
@@ -192,8 +190,6 @@ start_dp() {
     cp -R "$src/misc/p4bf" "$w/p4bf"
     cp "$src/tools/tofino-model-test/stubs/"* "$w/stubs/"
     cp "$src/tools/tofino-model-test/tofv_inside.sh" "$w/"
-    sed -i 's/^POT_VALIDATED = .*/POT_VALIDATED = "pot pot-v1 pot-verify pot-enforce pot-crc4ever-crc32c pot-crc4ever-crc32c-rb"/' \
-      "$w/p4bf/rare/api/pot.py"
     docker rm -f "p4v$tag" > /dev/null 2>&1 || true
     docker run --rm --name "p4v$tag" --privileged --pid=host --memory 3g --ulimit memlock=-1 \
       -v /dev/hugepages:/dev/hugepages -v "$w:/w" -v "$out:/w/out:ro" "${TOFINO_IMAGE:-fihle/open-p4studio}" \
