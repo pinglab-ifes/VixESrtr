@@ -111,8 +111,11 @@ Each phase is its own pull request into `integration/pot`, merged only after the
 - **Derive the set from the last installed `potroute`:** this is routing state, which a restart or a reconnection loses exactly when it is needed. Rejected in favour of configuration (section 1).
 - **Drop everything without a PoT path in the VRF:** this protects more than the operator asked for and breaks legacy traffic. Rejected.
 
+## Decided in review
+
+- **Default replacement: punt.** When the software path exists, the replacement for a protected prefix without a usable PoT route is a punt to Java, which applies the same PoT policy at software rates. A drop is used only when there is no software path. This is the rule sections 2 and 4 already state, and the one ADR-0006 section 4 uses for refused routes. (Maintainer decision, 2026-12-23, PR #70.)
+
 ## Open questions for the reviewers
 
 1. The explicit `protect` command: needed in addition to the implicit set, or not yet?
 2. The `unprotected-fallback` opt-in: should it exist?
-3. Punt or drop as the default replacement when the software path exists: punt keeps traffic flowing through Java at software rates, while drop is cheaper and simpler to reason about. Proposed: punt when the software path exists, as ADR-0006 section 4 already does for refused routes.
