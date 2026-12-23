@@ -109,6 +109,7 @@ if __name__ == "__main__":
             sckr_file,
             sckw_file,
             args.no_log_keepalive,
+            args.pot_idle,
         )
         startThread(bf_forwarder)
         startThread(BfPorts(bf_ports_id, "bf_ports", args.platform,

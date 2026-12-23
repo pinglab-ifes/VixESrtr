@@ -16,6 +16,9 @@ def run(self):
             )
             self.tearDown()
 
+        if len(line) == 0 and self.pot is not None:
+            # ADR-0006 section 10: no PoT state without the control connection
+            self.pot.shutdown()
         if len(line) == 0:
             logger.warning("BfForwarder - Empty message from control plane")
             logger.warning(
@@ -27,6 +30,8 @@ def run(self):
             sys.exit(0)
             continue
 
+        if self.pot is not None:
+            self.pot.rx()
         splt = line.split(" ")
         cmds = splt[0].split("_")
         mode = 0
@@ -37,6 +42,20 @@ def run(self):
                 mode = 2
             if cmds[1] == "del":
                 mode = 3
+        if cmds[0] in ("potport", "potprof", "potroute4", "potroute6"):
+            # proof of transit (issue #17); without HAVE_POLKA_POT refused as not ready
+            from ..api.pot import potArgs
+            a = potArgs(line)
+            if self.pot is None:
+                self.potSend("potstate %s %s %s - - - fail not-ready\n" % (
+                    cmds[0], a[0] if a else "-", a[1] if len(a) > 1 else "-"))
+            elif cmds[0] == "potport":
+                self.pot.potport(mode, a)
+            elif cmds[0] == "potprof":
+                self.pot.potprof(mode, a)
+            else:
+                self.pot.potroute(cmds[0][-1], mode, a)
+            continue
 
         if cmds[0] != "keepalive" or not self.no_log_keepalive:
             logger.warning("rx: %s", splt)
@@ -2013,6 +2032,10 @@ def run(self):
                 mode,
                 int(splt[2]),
             )
+            if self.pot is not None:
+                # the CRC4EVER node identifier, only once the switch reports it
+                poly = int(splt[2])
+                self.pot.node_changed(poly if self.polkaNodeConfirmed(poly) else None)
             continue
 
         if cmds[0] == "polkaidx":
