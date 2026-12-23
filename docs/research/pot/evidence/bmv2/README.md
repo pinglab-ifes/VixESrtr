@@ -193,7 +193,7 @@ In every case, captures over the whole run show 0 packets to a protected destina
 
 ## Limitations of CRC4EVER on BMv2
 
-- **Functional, not performance.** BMv2 is a software model: no rate, latency or resource figures come from it.
+- **Functional, not performance.** BMv2 is a software model: no rate, latency or resource figures come from it. The times recorded here describe behaviour; they are not benchmarks. Examples are the recovery after an outage, the lease expiry and the idle exit. Some runs shared the VM with other experiments: B3 pass 1 with the TC-HET passes, the T1 compiles with the #66 runs.
 - **`--pot` is opt-in.** Without it, BMv2 behaves as before B2 and announces no PoT capability.
 - **Lease grace.** After the forwarder dies or stops, PoT stays active for up to 3 s (the lease), then fails closed. A forwarder paused for longer loses PoT until it resumes: availability is traded for safety.
 - **A partition that keeps the TCP connection open leaves PoT active.** The forwarder renews its own lease while it runs, so it does not notice a controller that stops talking without closing the connection. Java's routes stay installed as they were. *Addressed after B3 by #66:* with `--pot`, no line from the controller for `--pot-idle` seconds (default 100) now closes PoT as a lost connection would. PoT can therefore stay active for up to that long after a silent partition. The evidence of B3 and B4 above was recorded before this change.
