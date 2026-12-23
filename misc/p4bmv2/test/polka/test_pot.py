@@ -16,6 +16,8 @@ Sections:
      closed, forwarder restart, switch restart; PoT never forwarded without a live lease,
      plain PolKA unaffected
   F  CRC programming failure: nothing announced or installed, PoT never forwarded
+  G  idle timeout (issue #66): a control plane silent with the connection open closes PoT
+     after --pot-idle seconds; keepalives and any other line keep it alive; reconnection
 
 Usage: test_pot.py <pot_vectors_crc4ever.txt>
 """
@@ -582,6 +584,104 @@ try:
 except Exception:
     procs['fw'].kill()
 procs.pop('fw', None)
+
+# ================================================================== G
+section = 'G'
+print('== G: idle timeout (issue #66)', flush=True)
+IDLE = 6
+
+
+def pot_session(c):
+    base(c)
+    node(c, 2)
+    c.pot('potport', 'potport_add %d 1 01,02' % c.nextop())
+    c.pot('potprof', 'potprof_add %d 1 101 01 0 enforce %s %s' % (c.nextop(), POT_RID, '9944875d'))
+    c.pot('potroute4', 'potroute4_add %d 10.9.9.0/24 4100 10.0.2.2 1 %s 101 01 0 static 00000000' % (c.nextop(), POT_RID))
+
+
+def end_session(c):
+    c.close()
+    try:
+        procs['fw'].wait(timeout=10)
+    except Exception:
+        procs['fw'].kill()
+    procs.pop('fw', None)
+
+
+# G1 the value is checked before anything starts
+r = subprocess.run([PY, 'forwarder.py', '--polka', '--pot', '--pot-idle', '2'], cwd='/w',
+                   capture_output=True, text=True, timeout=30)
+check('G1 --pot-idle below the minimum refused at startup', r.returncode != 0 and 'at least' in r.stdout, r.stdout[-80:])
+
+# G2 keepalives below the timeout keep the session for more than twice the timeout
+log0 = len(open('/w/forwarder.log').read())
+c = start_forwarder('--pot-idle %d' % IDLE)
+pot_session(c)
+check('G2 idle timeout announced in the log', 'pot: idle timeout %d s' % IDLE in open('/w/forwarder.log').read()[log0:])
+end = time.time() + 2.5 * IDLE
+while time.time() < end:
+    c.send('keepalive')
+    time.sleep(2)
+check('G2 keepalives every 2 s for %.0f s: forwarder still connected' % (2.5 * IDLE), not c.closed and procs['fw'].poll() is None)
+ok, d = transit_ok(c)
+check('G2 keepalives: PoT transit still forwarded', ok, str(d))
+pot_out, plain_out, cpu = headend_frames()
+check('G2 keepalives: potroute traffic still encapsulated', len(pot_out) == 1 and not plain_out)
+
+# G3 any line counts, not only keepalive (a busy controller sends no keepalive in between)
+end = time.time() + 2 * IDLE
+while time.time() < end:
+    c.send('portvrf_add 1 1')
+    time.sleep(2)
+check('G3 other lines every 2 s for %d s: forwarder still connected' % (2 * IDLE), not c.closed and procs['fw'].poll() is None)
+
+# G4 silent partition: the controller stops sending, the socket stays open
+last = time.time()
+c.send('keepalive')
+while not c.closed and time.time() - last < IDLE + 10:
+    time.sleep(0.1)
+took = time.time() - last
+check('G4 silent controller: the forwarder closes the connection after the timeout',
+      c.closed and IDLE <= took <= IDLE + 3, '%.1f s for a timeout of %d s' % (took, IDLE))
+try:
+    procs['fw'].wait(timeout=10)
+    exited = True
+except Exception:
+    exited = False
+procs.pop('fw', None)
+check('G4 silent controller: the forwarder exits', exited)
+check('G4 silent controller: lease expired at once', lease() == 0, str(lease()))
+check('G4 silent controller: every PoT entry removed',
+      [entries(t) for t in ('tbl_pot_port', 'tbl_pot_prof', 'tbl_pot_prot')] == [0, 0, 0])
+time.sleep(1.5)
+check('G4 silent controller: the lease is not renewed afterwards', lease() == 0, str(lease()))
+ok, d = transit_ok(c)
+check('G4 silent controller: PoT transit dropped', not ok and d == (0, 0), str(d))
+pot_out, plain_out, cpu = headend_frames()
+check('G4 silent controller: potroute traffic dropped, never sent plain', not pot_out and not plain_out)
+ok, d = transit_ok(c, PLAIN_N2)
+check('G4 silent controller: plain PolKA still forwarded', ok, str(d))
+log = open('/w/forwarder.log').read()[log0:]
+check('G4 forwarder logged the idle timeout and the shutdown',
+      'idle timeout %d s)' % IDLE in log and 'control connection lost, removing proof of transit state' in log)
+c.close()
+
+# G5 reconnection: a new forwarder, the controller reinstalls, PoT works again
+c = start_forwarder('--pot-idle %d' % IDLE)
+check('G5 reconnection: PoT tokens announced again', 'pot-crc4ever-crc32c' in c.caps)
+pot_session(c)
+ok, d = transit_ok(c)
+check('G5 reconnection, reinstalled: PoT transit forwarded', ok, str(d))
+pot_out, plain_out, cpu = headend_frames()
+check('G5 reconnection: potroute traffic encapsulated again', len(pot_out) == 1 and not plain_out)
+end_session(c)
+
+# G6 the default applies without the option
+log0 = len(open('/w/forwarder.log').read())
+c = start_forwarder()
+time.sleep(1)
+check('G6 default idle timeout %d s' % 100, 'pot: idle timeout 100 s' in open('/w/forwarder.log').read()[log0:])
+end_session(c)
 
 # ================================================================== F
 section = 'F'

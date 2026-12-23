@@ -10,7 +10,7 @@ Tests for the experimental PolKA support in the BMv2 dataplane (issue #22). They
 | `run_vectors.py` | runs the vectors through BMv2 `crc16_custom`, one switch run per node polynomial, plus a wrong-polynomial and an unprogrammed control |
 | `pot_hash.p4` | CRC4EVER probe (#61, B1): the hop and 0x02 seed CRC-32C calculations with `crc32_custom`, as `router.p4` will have them |
 | `run_pot_vectors.py` | runs the CRC4EVER Java golden vectors and `misc/pot/potref.py` vectors through `pot_hash.p4`, with five wrong-parameter controls |
-| `test_pot.py`, `run_pot.sh` | CRC4EVER through the full `router.p4` (#61, B2): `forwarder.py --polka --pot` with a scripted control plane. It covers message validation, every golden vector (headend, transit, egress, every reason), epoch change, legacy PolKA next to PoT, and the stale-state scenarios of ADR-0006 section 12.3 |
+| `test_pot.py`, `run_pot.sh` | CRC4EVER through the full `router.p4` (#61, B2): `forwarder.py --polka --pot` with a scripted control plane. It covers message validation, every golden vector (headend, transit, egress, every reason), epoch change, legacy PolKA next to PoT, the stale-state scenarios of ADR-0006 section 12.3, and the idle timeout (#66, section G) |
 | `test_failclosed.py` | runs `simple_switch_grpc` and the real `forwarder.py --polka` with a fake control plane, and counts `tbl_polka` entries after each step |
 | `e2e/` | phase F2: a freeRtr p4lang self-test (`cfg/p4lang-rout180.tst`, `181`) run end to end in Containerlab, with BMv2 instead of the KVM VM; and #61 B3: the proof of transit tests `p4lang-polkapot01`–`03` with both CRC4EVER algorithms, BMv2 port captures checked against `potref.py`, and controller loss, controller disconnection and switch restart (`run_pot_e2e.sh`) |
 | `test_forwarding.py`, `run_forwarding.sh`, `Dockerfile` | phase F1: packets through the full `router.p4` (headend IPv4/IPv6, transit, egress, TTL, polynomial change) in a privileged test container with veth ports |
@@ -88,6 +88,7 @@ Opt in with `forwarder.py --polka --pot`. Without `--pot` nothing changes: no Po
   - When the deadline passes, every PoT path drops: 0x88B5 frames, `potroute` traffic (never sent plain), and plain PolKA on protected routes. Non-PoT forwarding is unaffected.
   - When the control connection closes, the forwarder expires the lease, deletes every PoT entry and exits.
   - If the switch stops answering, the lease refresh fails and the forwarder exits.
+  - If no line arrives from the controller for `--pot-idle` seconds (default 100, at least 5), the forwarder takes the closed-connection path: lease expired, entries deleted, connection shut, exit (#66). Any line counts, Java's `keepalive` included; Java sends one every 31 export rounds, about 31 s with `export-interval 1000`. This closes PoT when the controller goes silent with the TCP connection still open, which the lease alone cannot see: the forwarder renews it.
 
 Limitations specific to BMv2 are listed in `docs/research/pot/evidence/bmv2/README.md`.
 
@@ -122,10 +123,11 @@ The pieces:
   - in the measured phase, no PolKA or PoT frame on the CPU port (no Java fallback), and none to a negative destination delivered;
   - in every outage window, nothing to a protected destination leaves BMv2 on its segment port;
   - over the whole run, a packet to a protected destination leaves its segment port only as PoT.
-- `resilience.py` runs three phases, each held for 15 s with protected probes that must fail and plain-PolKA probes that must pass, then released, with the recovery time measured:
+- `resilience.py` runs four phases, each held for 15 s with protected probes that must fail and plain-PolKA probes that must pass, then released, with the recovery time measured:
   - **agent-kill:** `forwarder.py` is killed with SIGKILL; its entries stay and the lease must close every protected path;
   - **ctl-clear:** r1 runs `clear p4lang p4`;
-  - **switch-kill:** `simple_switch_grpc` is killed with SIGKILL.
+  - **switch-kill:** `simple_switch_grpc` is killed with SIGKILL;
+  - **partition** (#66, with `--pot` only): the management link of BMv2 drops every packet both ways (`tc` matchall), so no connection closes. The forwarder must leave by itself within its default idle timeout (100 s) and a few seconds, against Java's real keepalive cadence; the window starts there, and the partition is lifted with the hold.
 
   After each phase, r1 must show every PoT entry installed again. Over the whole run, the verifiers must count no fail and no missing.
 - `dp-evidence.sh` also dumps the PoT tables, the potroute hit counters, the PoT counters and the lease register.

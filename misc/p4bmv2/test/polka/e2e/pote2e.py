@@ -9,7 +9,9 @@ the CPU port to the controller r1, eth3..eth6 are ports 1..4 to r3..r6. LAB/mark
 "measured <unix time>" and "measured-end <unix time>": the measured phase of the test script
 (run_script.py, from the first "clear polka pot counters" to the end of the script), and
 "outage <phase> <start> <end>" for every window resilience.py held the dataplane without a
-live controller lease.
+live controller lease, and "active <phase> <start> <end>" for the part of a partition before
+the idle timeout (issue #66), where PoT is still active: there every packet to a protected
+destination must leave with its proof.
 
 Every value is recomputed with misc/pot/potref.py, which shares no code with forwarder.py,
 router.p4 or the Java implementation. For every proof of transit frame (0x88b5) BMv2 sent on
@@ -147,7 +149,7 @@ def main(argv):
         plan['kinds'] = plan['kinds'] + ['transit6']
         plan['protected'] = dict(plan['protected'], **{'4321::214': 'eth4'})
     want_alg = 0x02 if plan_name.endswith('-rb') else 0x01
-    measured, measured_end, outages = None, None, []
+    measured, measured_end, outages, actives = None, None, [], []
     marks = os.path.join(lab, 'marks.txt')
     if os.path.exists(marks):
         for ln in open(marks):
@@ -158,6 +160,8 @@ def main(argv):
                 measured_end = float(w[1])
             if len(w) == 4 and w[0] == 'outage':
                 outages.append((w[1], float(w[2]), float(w[3])))
+            if len(w) == 4 and w[0] == 'active':
+                actives.append((w[1], float(w[2]), float(w[3])))
 
     def in_measured(t):
         return (measured is None or t >= measured) and (measured_end is None or t <= measured_end)
@@ -272,6 +276,21 @@ def main(argv):
                     problems.append('outage %s: %s %s to %s left %s' % (phase, r['kind'], '%.3f' % t, r['dst'], ifc))
         given_n = sum(1 for ifc in DATA for t, r in frames[(ifc, 'in')] if t0 <= t <= t1 and r.get('dst') in plan['protected'])
         outage_rows.append((phase, t1 - t0, given_n, leaked))
+    # partition before the idle timeout (issue #66): PoT still active, so protected traffic
+    # is forwarded, and every such packet must carry its proof
+    active_rows = []
+    for phase, t0, t1 in actives:
+        with_pot, without = 0, 0
+        for ifc in DATA:
+            for t, r in frames[(ifc, 'out')]:
+                if t0 <= t <= t1 and plan['protected'].get(r.get('dst')) == ifc:
+                    if r['kind'] == 'pot':
+                        with_pot += 1
+                    else:
+                        without += 1
+                        problems.append('active %s: %s %.3f to %s left %s without proof of transit' % (phase, r['kind'], t, r['dst'], ifc))
+        given_n = sum(1 for ifc in DATA for t, r in frames[(ifc, 'in')] if t0 <= t <= t1 and r.get('dst') in plan['protected'])
+        active_rows.append((phase, t1 - t0, given_n, with_pot, without))
     produced = seen['headend4'] + seen['headend6'] + seen['transit4'] + seen['transit6']
     if plan['software']:
         if cpu_pot == 0:
@@ -299,12 +318,15 @@ def main(argv):
     print('whole run: packets to protected destinations sent on a data port without proof of transit %d' % unprotected)
     for phase, dur, given_n, leaked in outage_rows:
         print('outage %-12s %5.1f s: %d packets to protected destinations given to BMv2, %d sent on' % (phase, dur, given_n, leaked))
+    for phase, dur, given_n, with_pot, without in active_rows:
+        print('before the timeout, %-12s %5.1f s: %d packets to protected destinations given to BMv2, %d sent on with '
+              'proof of transit, %d without' % (phase, dur, given_n, with_pot, without))
     for p in sorted(set(problems)):
         print('PROBLEM: ' + p)
     print('RESULT: %s' % ('ok' if not problems else '%d problems' % len(set(problems))))
     if out_json:
         json.dump(dict(plan=plan_name, alg=want_alg, seen=seen, cpu_pot=cpu_pot, problems=sorted(set(problems)),
-                       outages=outage_rows, unprotected=unprotected,
+                       outages=outage_rows, actives=active_rows, unprotected=unprotected,
                        rows=[list(k) + [n, ok] for k, (n, ok) in rows.items()]), open(out_json, 'w'), indent=1)
     return 0 if not problems else 1
 

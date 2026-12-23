@@ -164,12 +164,58 @@ In every case, captures over the whole run show 0 packets to a protected destina
 
 **Files.** `b4/run1/`, `b4/run2/`: `env.txt`, `pot-expect.txt`, `pothop.txt`, `hops.csv`, `mplscheck.txt`, `SHA256SUMS`. `b4/run1.tar.xz`, `b4/run2.tar.xz`: the complete passes, with every capture and the BMv2 forwarder and switch logs. The earlier TC-HET passes in `../tc-het/` are left as they were.
 
+## Idle timeout (#66, after B4)
+
+**What changed.** With `--pot`, `forwarder.py` treats the control plane as lost when no line has arrived for `--pot-idle` seconds (default 100, at least 5): it expires the lease, removes every PoT entry, shuts the connection and exits. Any line counts, Java's `keepalive` included; Java sends one every 31 export rounds, about 31 s by default. The lease thread can no longer renew after the shutdown. Without `--pot` nothing changes.
+
+**How it was tested.**
+- `test_pot.py` section G, 19 checks:
+  - a value below the minimum is refused;
+  - keepalives, or any other line, every 2 s keep the session for more than twice the timeout;
+  - a silent controller with the socket open: the forwarder closes the connection 6.6 s after the last line (timeout 6 s). The lease reads 0 at once and stays 0, every entry is removed, PoT transit and potroute traffic are dropped and never sent plain, and plain PolKA is still forwarded;
+  - a new forwarder is reinstalled and works;
+  - the default of 100 s applies without the option.
+- `resilience.py` phase `partition`, in the Containerlab lab with Java unchanged and its default export interval:
+  - the management link of BMv2 drops every packet both ways (`tc` matchall), so no connection is closed;
+  - the forwarder must leave by itself within its default timeout and a few seconds;
+  - the window then starts: protected probes must get 0 %, plain PolKA 100 %, and the captures must show no protected packet sent on;
+  - the partition is lifted and recovery is measured as in the other phases.
+
+**Result.** Commit `b9fcfcedaf` with no local change, test VM, 2026-12-23. Files in `idle/`: `unit/` and one directory per case, with `env.txt`, `summary.txt`, `SHA256SUMS`, and the complete run in `idle/e2e.tar.xz`.
+- **Unit suites:** `test_pot.py` 153 checks (A 4, B 32, C 62, D 6, E 24, F 6, G 19), `test_forwarding.py` 22, `test_failclosed.py` 13, 0 failed.
+- **End to end:** `polkapot01` crc32c, `polkapot02` rb+t6 and `rout180`, each with all four phases: 3 of 3 passed.
+  - The forwarder left by itself 93.5, 71.9 and 95.1 s into the partition. Each time is the 100 s timeout minus the time since the last line it had received.
+  - In the windows: protected probes 0 %, plain PolKA 100 %, and 0 protected packets sent on (10 and 25 packets given to BMv2).
+  - After the partition was lifted, the first full pass came after 13.8 s (`polkapot01`), and recovery was confirmed by 30 s without a loss.
+  - Each case has exactly 4 forwarder exits, one per phase. The idle timeout never fired during normal operation with Java's real keepalive cadence.
+
+**Before and after the timeout** (`idle-v2/`, commit `a74d679872`, the same forwarder; the test also measures the part of the partition before the timeout).
+
+The first runs (`idle/`) answer only for the period **after** the timeout. Their "0 protected packets sent on" covers the window that starts once the forwarder has left, plus the lease and 2 s. No probe ran before the timeout, so for that period only the whole-run invariant applied: no packet to a protected destination left without PoT. `resilience.py` now also probes 10 s into the partition, and `pote2e.py` counts that window (`active` in `marks.txt`).
+
+| Period of the partition | PoT state in BMv2 | What the captures show (polkapot01 crc32c; polkapot02 rb+t6) |
+| --- | --- | --- |
+| before the timeout (up to 100 s) | **still active.** The controller's last state stays in force: this is the exposure the timeout bounds | protected probes 100 %. Every protected packet sent on carried its proof: 10 of 10, and 30 (the other 5 ended at BMv2, the egress, towards Java). **0 without PoT** |
+| the timeout expires | the forwarder removes every PoT entry, expires the lease and exits (after 95.2, 85.3 and 94.0 s) | |
+| after the timeout | **closed** | protected probes 0 %. **0 protected packets sent on**, of 10 and 25 given to BMv2. Plain PolKA 100 % |
+| whole run, every phase | | 0 packets to a protected destination left a data port without PoT |
+
+So the zero-leakage result holds in two different senses:
+- **Before the timeout:** nothing left without proof of transit, but protected traffic still flowed on the state the controller had installed.
+- **After the timeout:** nothing protected left at all.
+
+The 3 cases passed again, with 4 forwarder exits each.
+
+**What remains, and the default.**
+- **Default kept:** `--pot-idle` stays configurable with a default of 100 s, so PoT can stay active for up to 100 s after a silent partition. During that time it acts on the last state the controller installed, which may no longer be what the controller wants.
+- **Faster detection, a future improvement** (not implemented): `TCP_USER_TIMEOUT` on the control socket would detect a partition in seconds, because the forwarder writes counters every 2 s and a partition stops the acknowledgements. Another option is a shorter keepalive period from Java. Both are listed in #66.
+
 ## Limitations of CRC4EVER on BMv2
 
-- **Functional, not performance.** BMv2 is a software model: no rate, latency or resource figures come from it.
+- **Functional, not performance.** BMv2 is a software model: no rate, latency or resource figures come from it. The times recorded here describe behaviour; they are not benchmarks. Examples are the recovery after an outage, the lease expiry and the idle exit. Some runs shared the VM with other experiments: B3 pass 1 with the TC-HET passes, the T1 compiles with the #66 runs.
 - **`--pot` is opt-in.** Without it, BMv2 behaves as before B2 and announces no PoT capability.
 - **Lease grace.** After the forwarder dies or stops, PoT stays active for up to 3 s (the lease), then fails closed. A forwarder paused for longer loses PoT until it resumes: availability is traded for safety.
-- **A partition that keeps the TCP connection open leaves PoT active.** The forwarder renews its own lease while it runs, so it does not notice a controller that stops talking without closing the connection. Java's routes stay installed as they were. A timeout on Java's periodic `keepalive` would close this gap; it is proposed in #61, not implemented.
+- **A partition that keeps the TCP connection open leaves PoT active.** The forwarder renews its own lease while it runs, so it does not notice a controller that stops talking without closing the connection. Java's routes stay installed as they were. *Addressed after B3 by #66:* with `--pot`, no line from the controller for `--pot-idle` seconds (default 100) now closes PoT as a lost connection would. PoT can therefore stay active for up to that long after a silent partition. The evidence of B3 and B4 above was recorded before this change.
 - **Convergence after a reconnection.** Java's route convergence removes and adds the potroutes again after a reconnection (`myaddr_del`, then the add). BMv2 follows Java's routes exactly. If a less specific route covered a protected prefix, traffic would follow it for that moment, as it would in Java's own software forwarding. The captures show no unprotected packet in any run, but that is a property of these topologies, not a guarantee.
 - **Thrift is required.** The CRC-32C parameters, the lease and the switch clock go over the BMv2 Thrift port, not P4Runtime, which has no call for them. The Thrift port must be reachable only locally (it has no authentication); `forwarder.py` uses 127.0.0.1.
 - **No read-back of the CRC parameters.** BMv2 cannot report them. The confirmation is the Thrift call returning without an exception. The B1 vectors and section C show that the programmed calculation computes CRC-32C.
