@@ -128,10 +128,29 @@ def partition(on):
         dp('tc', 'qdisc', 'del', 'dev', 'eth1', 'root')
 
 
-def wait_idle_exit():
-    """partition: the forwarder must leave on its own, by its idle timeout"""
+ACTIVE_AFTER_S = 10     # partition: the protected probes before the timeout start this late
+
+
+def wait_idle_exit(plan):
+    """partition: before the timeout PoT is still active (the documented exposure: the
+    dataplane keeps the last state of the controller), so the protected probes still pass
+    and every packet to a protected destination must leave with its proof; that window
+    goes to marks.txt as "active", for pote2e.py. Then the forwarder must leave on its own,
+    by its idle timeout"""
     t = time.time()
     before = dp('cat', '/dp/events.log').count('forwarder exited')
+    if plan['protected']:
+        time.sleep(ACTIVE_AFTER_S)
+        a0 = time.time()
+        for node, args in plan['protected']:
+            got = once(node, args)
+            check(got == 100, '%s ping %s before the timeout: %d%% (expected 100%%: PoT still active, every '
+                  'packet with its proof)' % (node, args, got))
+        a1 = time.time()
+        with open(os.path.join(rs.lab, 'marks.txt'), 'a') as f:
+            f.write('active partition %.6f %.6f\n' % (a0, a1))
+        check(dp('cat', '/dp/events.log').count('forwarder exited') == before,
+              'forwarder still connected %.0f s into the partition (before its timeout)' % (a1 - t))
     while time.time() < t + POT_IDLE_S + 40:
         if dp('cat', '/dp/events.log').count('forwarder exited') > before:
             break
@@ -253,7 +272,7 @@ def main(argv):
     else:
         phase('ctl-clear', plan, lambda: rs.retry('r1', lambda c: c.cmd('clear p4lang p4')))
         phase('switch-kill', plan, lambda: dp('pkill', '-KILL', '-f', 'simple_switch_grpc'))
-        phase('partition', plan, lambda: partition(True), wait=wait_idle_exit, leave=lambda: partition(False))
+        phase('partition', plan, lambda: partition(True), wait=lambda: wait_idle_exit(plan), leave=lambda: partition(False))
 
     print('== verifiers over the whole resilience run', flush=True)
     for v in plan['verifiers']:
