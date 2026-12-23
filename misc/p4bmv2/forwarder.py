@@ -4742,6 +4742,11 @@ def findPolkaCalc(bmv2_file_path):
 POT_VALIDATED = "pot pot-v1 pot-verify pot-enforce pot-crc4ever-crc32c pot-crc4ever-crc32c-rb"
 POT_ALGS = {1: "crc4ever-crc32c", 2: "crc4ever-crc32c-rb"}  # implemented, 4-byte body each
 POT_LEASE_US = 3000000      # the dataplane drops every PoT path 3 s after the last refresh
+# idle timeout (issue #66): the lease is renewed by this process, so a control plane that goes
+# silent with the TCP connection still open would leave PoT active forever. Java sends a
+# keepalive every 31 export rounds (about 31 s with export-interval 1000); any line counts
+POT_IDLE_S = 100
+POT_IDLE_MIN_S = 5
 POT_REFRESH_S = 1.0
 POT_COUNTERS_S = 2.0
 POT_PORT_SLOTS = 256        # POT_PORT_TABLE_SIZE in include/cst_table_size.p4
@@ -4819,6 +4824,8 @@ class PotState:
       specific route (ADR-0006 section 4);
     - the dataplane itself drops every PoT path when the lease expires (ig_ctl_pot.p4), so
       a crashed or silent forwarder leaves nothing active (ADR-0006 section 12.3).
+    - a control plane that goes silent with the connection still open is treated as a lost
+      connection after --pot-idle seconds without any line (issue #66, idle_watchdog).
     """
 
     def __init__(self, helper, sw, bmv2_file_path, thrift_port, polka, send):
@@ -4829,6 +4836,7 @@ class PotState:
         self.send = send
         self.calc, self.lease_reg = findPotObjects(bmv2_file_path)
         self.ready = False
+        self.closing = False      # set by shutdown(): the lease is never renewed again
         self.lock = threading.Lock()
         self.ports = {}           # port -> (alg1, alg2), desired
         self.port_slot = {}
@@ -4894,6 +4902,9 @@ class PotState:
     def lease_loop(self):
         while True:
             time.sleep(POT_REFRESH_S)
+            if self.closing:
+                # shutdown() has expired the lease: never renew it again
+                return
             try:
                 self.renew()
             except Exception as e:
@@ -4910,6 +4921,7 @@ class PotState:
     def shutdown(self):
         """the control connection is gone: expire the lease first, then delete every entry"""
         print("pot: control connection lost, removing proof of transit state")
+        self.closing = True
         self.ready = False
         self.expire()
         with self.lock:
@@ -5292,7 +5304,23 @@ def connectSwitch(p4info_helper, p4runtime_address, bmv2_file_path):
     return sw
 
 
-def main(p4info_file_path, bmv2_file_path, p4runtime_address, freerouter_address, freerouter_port, thrift_port, polka_enabled, pot_enabled=False):
+def idle_watchdog(pot, sck, last_rx, idle_s):
+    """issue #66: no line from the control plane for idle_s seconds counts as a lost connection"""
+    while True:
+        time.sleep(1)
+        quiet = time.monotonic() - last_rx[0]
+        if quiet > idle_s:
+            print("pot: no line from the control plane for %.0f s (idle timeout %d s)" % (quiet, idle_s))
+            pot.shutdown()
+            try:
+                sck.shutdown(socket.SHUT_RDWR)
+            except Exception:
+                pass
+            print("control connection idle, exiting")
+            os._exit(0)
+
+
+def main(p4info_file_path, bmv2_file_path, p4runtime_address, freerouter_address, freerouter_port, thrift_port, polka_enabled, pot_enabled=False, pot_idle=POT_IDLE_S):
     p4info_helper = p4runtime_lib.helper.P4InfoHelper(p4info_file_path)
 
     # with proof of transit the switch comes first: the tokens must say what is really ready
@@ -5340,9 +5368,14 @@ def main(p4info_file_path, bmv2_file_path, p4runtime_address, freerouter_address
         # PolKA on BMv2 is experimental: opt in with --polka
         polka = PolkaState(p4info_helper, sw1, bmv2_file_path, thrift_port) if polka_enabled else None
 
+    last_rx = [time.monotonic()]
+    if pot is not None:
+        print("pot: idle timeout %d s" % pot_idle)
+        threading.Thread(target=idle_watchdog, args=(pot, sck, last_rx, pot_idle), daemon=True).start()
 
     while 1:
         line = fil.readline(8192)
+        last_rx[0] = time.monotonic()
         if line == "" and pot is not None:
             # ADR-0006 section 10: no PoT state without the control connection
             pot.shutdown()
@@ -5998,7 +6031,15 @@ if __name__ == '__main__':
             action="store_true", default=False)
     parser.add_argument('--pot', help='experimental: proof of transit (CRC4EVER), needs --polka',
             action="store_true", default=False)
+    parser.add_argument('--pot-idle', help='with --pot: seconds without any line from the control plane '
+            'after which proof of transit is removed and the forwarder exits; must exceed the '
+            'keepalive period of the controller (31 export intervals, about 31 s by default)',
+            type=int, action="store", required=False, default=POT_IDLE_S)
     args = parser.parse_args()
+    if args.pot_idle < POT_IDLE_MIN_S:
+        parser.print_help()
+        print("--pot-idle must be at least %d s." % POT_IDLE_MIN_S)
+        parser.exit(1)
 
     if not os.path.exists(args.p4info):
         parser.print_help()
@@ -6009,4 +6050,4 @@ if __name__ == '__main__':
         print("BMv2 JSON file not found.")
         parser.exit(1)
 
-    main(args.p4info, args.bmv2_json, args.p4runtime_address, args.freerouter_address, args.freerouter_port, args.thrift_port, args.polka, args.pot)
+    main(args.p4info, args.bmv2_json, args.p4runtime_address, args.freerouter_address, args.freerouter_port, args.thrift_port, args.polka, args.pot, args.pot_idle)

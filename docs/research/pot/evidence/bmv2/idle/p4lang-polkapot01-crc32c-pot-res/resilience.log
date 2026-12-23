@@ -1,0 +1,83 @@
+== before
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 before: 100%
+  PASS  r4 ping 4321::203 vrf v1 sou lo1 before: 100%
+  PASS  r6 ping 2.2.2.205 vrf v1 sou lo1 before: 100%
+  dataplane state: RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 106735842
+== phase agent-kill
+  dataplane state in the window: RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 106735842
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 in the window: 0% (expected 0%: dropped)
+  PASS  r4 ping 4321::203 vrf v1 sou lo1 in the window: 0% (expected 0%: dropped)
+  PASS  r6 ping 2.2.2.205 vrf v1 sou lo1 (plain PolKA) in the window: 100% (expected 100%)
+  PASS  every probe at 100%: first full pass 12.7 s, then without a loss for 30 s from 12.7 s after the hold was removed (window entered 20.5 s before)
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 after recovery: 100%
+  PASS  r4 ping 4321::203 vrf v1 sou lo1 after recovery: 100%
+  PASS  r6 ping 2.2.2.205 vrf v1 sou lo1 after recovery: 100%
+  PASS  r1: 3 potport/potprof/potroute entries, all installed
+  dataplane state after recovery: RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 170895322
+== phase ctl-clear
+  dataplane state in the window: RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 0
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 in the window: 0% (expected 0%: dropped)
+  PASS  r4 ping 4321::203 vrf v1 sou lo1 in the window: 0% (expected 0%: dropped)
+  PASS  r6 ping 2.2.2.205 vrf v1 sou lo1 (plain PolKA) in the window: 100% (expected 100%)
+  PASS  every probe at 100%: first full pass 14.3 s, then without a loss for 30 s from 14.3 s after the hold was removed (window entered 20.5 s before)
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 after recovery: 100%
+  PASS  r4 ping 4321::203 vrf v1 sou lo1 after recovery: 100%
+  PASS  r6 ping 2.2.2.205 vrf v1 sou lo1 after recovery: 100%
+  PASS  r1: 3 potport/potprof/potroute entries, all installed
+  dataplane state after recovery: RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 235990637
+== phase switch-kill
+  dataplane state in the window: Could not connect to thrift client on port 9090
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 in the window: 0% (expected 0%: dropped)
+  PASS  r4 ping 4321::203 vrf v1 sou lo1 in the window: 0% (expected 0%: dropped)
+  info  r6 ping 2.2.2.205 vrf v1 sou lo1 in the window: 0%
+  PASS  every probe at 100%: first full pass 18.7 s, then without a loss for 30 s from 18.7 s after the hold was removed (window entered 20.4 s before)
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 after recovery: 100%
+  PASS  r4 ping 4321::203 vrf v1 sou lo1 after recovery: 100%
+  PASS  r6 ping 2.2.2.205 vrf v1 sou lo1 after recovery: 100%
+  PASS  r1: 3 potport/potprof/potroute entries, all installed
+  dataplane state after recovery: RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 52189756
+== phase partition
+  PASS  forwarder left by itself 93.5 s into the partition (idle timeout 100 s)
+  PASS  forwarder logged the idle timeout and removed its PoT state
+  control connection seen from BMv2 after the exit: Peer Address:PortProcess FIN-WAIT-1 0 1051 10.11.12.111:35674 10.10.10.227:9080
+  dataplane state in the window: RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 0
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 in the window: 0% (expected 0%: dropped)
+  PASS  r4 ping 4321::203 vrf v1 sou lo1 in the window: 0% (expected 0%: dropped)
+  PASS  r6 ping 2.2.2.205 vrf v1 sou lo1 (plain PolKA) in the window: 100% (expected 100%)
+  PASS  every probe at 100%: first full pass 13.8 s, then without a loss for 30 s from 13.8 s after the hold was removed (window entered 114.6 s before)
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 after recovery: 100%
+  PASS  r4 ping 4321::203 vrf v1 sou lo1 after recovery: 100%
+  PASS  r6 ping 2.2.2.205 vrf v1 sou lo1 after recovery: 100%
+  PASS  r1: 3 potport/potprof/potroute entries, all installed
+  dataplane state after recovery: RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 211501881
+== verifiers over the whole resilience run
+   |~~~~~~~~~|~~~~~~|~~~~~~|~~~~~~~~~~~~~~~~|~~~~~~~~~~~~~|~~~~~~~~~~~~~~|~~~~~~~~~~~~|~~~~~~~~~~|~~~~~~~~~|
+   | profile | pass | fail | route-mismatch | stale-epoch | alg-mismatch | unresolved | disabled | missing |
+   |---------|------|------|----------------|-------------|--------------|------------|----------|---------|
+   | p4      | 2630 | 0    | 0              | 0           | 0            | 0          | 0        | 0       |
+   | p6      | 2623 | 0    | 0              | 0           | 0            | 0          | 0        | 0       |
+   |_________|______|______|________________|_____________|______________|____________|__________|_________|
+   |~~~~~~~~~~~|~~~~~~~~~~~~~~~~~|~~~~~~~~~|~~~~~~~~~~~~~|~~~~~~~~~~~|~~~~~~~~~~~~~|~~~~~~~~~~~~~~~~~|
+   | interface | algorithms      | transit | ttl-expired | malformed | unsupported | unknown-profile |
+   |-----------|-----------------|---------|-------------|-----------|-------------|-----------------|
+   | ethernet1 | crc4ever-crc32c | 0       | 0           | 0         | 0           | 0               |
+   |___________|_________________|_________|_____________|___________|_____________|_________________|
+  router#                                                                       router#router#                                                                       router#
+  PASS  r3 profile p4: fail 0, missing 0 (expected 0 and 0)
+  PASS  r3 profile p6: fail 0, missing 0 (expected 0 and 0)
+  PASS  r3: profile counters read
+== dp events
+1797986878.295132711 switch started pid 35
+1797986881.305843850 forwarder started --polka --pot
+1797986982.513064961 forwarder exited rc=137
+1797987003.023716169 forwarder started --polka --pot
+1797987046.607903789 forwarder exited rc=0
+1797987067.113432563 forwarder started --polka --pot
+1797987112.317467502 forwarder exited rc=1
+1797987132.615730950 switch gone
+1797987132.619856562 switch started pid 536
+1797987135.631194054 forwarder started --polka --pot
+1797987275.870740268 forwarder exited rc=0
+1797987296.975450469 forwarder started --polka --pot
+
+RESULT: 0 failed

@@ -1,0 +1,172 @@
+DEPRECATED: The legacy builder is deprecated and will be removed in a future release.
+            Install the buildx component to build images with BuildKit:
+            https://docs.docker.com/go/buildx/
+
+== A: startup
+A1 tokens announced are exactly POT_VALIDATED (pot pot-v1 pot-verify pot-enforce pot-crc4ever-crc32c pot-crc4ever-crc32c-rb) PASS ['pot', 'pot-v1', 'pot-verify', 'pot-enforce', 'pot-crc4ever-crc32c', 'pot-crc4ever-crc32c-rb']
+A2 hop calculation programmed with CRC-32C (Thrift confirmation)       PASS 
+A3 lease written and renewed by the forwarder                          PASS 6395468 -> 8398119
+A4 no PoT entry before any message                                     PASS 
+== B: message validation
+B potport   bad-op           refused                                   PASS fail bad-op
+B potport   bad-op           refused                                   PASS fail bad-op
+B potport   bad-port         refused                                   PASS fail bad-port
+B potport   bad-alg          refused                                   PASS fail bad-alg
+B potport   bad-alg          refused                                   PASS fail bad-alg
+B potport   bad-alg          refused                                   PASS fail bad-alg
+B potport   bad-count        refused                                   PASS fail bad-count
+B potport   bad-port         refused                                   PASS fail bad-port
+B potport   bad-count        refused                                   PASS fail bad-count
+B potprof   bad-vrf          refused                                   PASS fail bad-vrf
+B potprof   bad-profile      refused                                   PASS fail bad-profile
+B potprof   bad-alg          refused                                   PASS fail bad-alg
+B potprof   unsupported-alg  refused                                   PASS fail unsupported-alg
+B potprof   bad-epoch        refused                                   PASS fail bad-epoch
+B potprof   bad-policy       refused                                   PASS fail bad-policy
+B potprof   bad-routeid      refused                                   PASS fail bad-routeid
+B potprof   bad-payload      refused                                   PASS fail bad-payload
+B potprof   bad-payload      refused                                   PASS fail bad-payload
+B potprof   bad-count        refused                                   PASS fail bad-count
+B potroute4 bad-prefix       refused                                   PASS fail bad-prefix
+B potroute4 bad-nexthop      refused                                   PASS fail bad-nexthop
+B potroute4 bad-mode         refused                                   PASS fail bad-mode
+B potroute4 bad-payload      refused                                   PASS fail bad-payload
+B potroute4 bad-count        refused                                   PASS fail bad-count
+B potroute6 bad-prefix       refused                                   PASS fail bad-prefix
+B nothing installed after refused messages                             PASS 
+B refused potroute: prefix punted to the CPU (software path), not routed PASS port2=0 cpu=1
+B valid potport accepted                                               PASS 
+B potport add on an existing port: accepted as a change                PASS 
+B potport line without the trailing blank accepted                     PASS potport 128 1 - - - ok
+B potport line with \r\n accepted                                      PASS potport 129 1 - - - ok
+B potport line with two trailing blanks accepted                       PASS potport 130 1 - - - ok
+== C: golden vectors
+C v01-p1-headend                     headend                           PASS port2=1 cpu=0
+C v01-p1-transit-n2                  forward/transit                   PASS 
+C v01-p1-transit-n3                  forward/transit                   PASS 
+C v01-p1-egress-n4                   deliver/pass                      PASS 
+C v01-p2-headend                     headend                           PASS port2=1 cpu=0
+C v01-p2-transit-n2                  forward/transit                   PASS 
+C v01-p2-egress-n3                   deliver/pass                      PASS 
+skip v01-p3-headend: inner 8847 is not routed by this runner
+C v01-p3-transit-n5                  forward/transit                   PASS 
+C v01-p3-transit-n7                  forward/transit                   PASS 
+C v01-p3-transit-n1                  forward/transit                   PASS 
+C v01-p3-transit-n9                  forward/transit                   PASS 
+C v01-p3-egress-n3                   deliver/pass                      PASS 
+C v02-p1-headend                     headend                           PASS port2=1 cpu=0
+C v02-p1-transit-n2                  forward/transit                   PASS 
+C v02-p1-transit-n3                  forward/transit                   PASS 
+C v02-p1-egress-n4                   deliver/pass                      PASS 
+C v02-p2-headend                     headend                           PASS port2=1 cpu=0
+C v02-p2-transit-n2                  forward/transit                   PASS 
+C v02-p2-egress-n3                   deliver/pass                      PASS 
+skip v02-p3-headend: inner 8847 is not routed by this runner
+C v02-p3-transit-n5                  forward/transit                   PASS 
+C v02-p3-transit-n7                  forward/transit                   PASS 
+C v02-p3-transit-n1                  forward/transit                   PASS 
+C v02-p3-transit-n9                  forward/transit                   PASS 
+C v02-p3-egress-n3                   deliver/pass                      PASS 
+C v01-p1-fail                        drop/fail                         PASS 
+C v01-p1-fail-monitor                deliver/fail                      PASS 
+C v01-p1-route-mismatch              drop/route-mismatch               PASS 
+C v01-p1-route-mismatch-monitor      deliver/route-mismatch            PASS 
+C v01-p1-stale-epoch                 drop/stale-epoch                  PASS 
+C v01-p1-alg-mismatch                drop/alg-mismatch                 PASS 
+C v01-p1-unresolved                  drop/unknown-profile              PASS 
+C v01-p1-disabled                    drop/unknown-profile              PASS 
+C v01-p1-unknown-profile             drop/unknown-profile              PASS 
+C v01-p1-ttl-expired-egress          drop/ttl-expired                  PASS 
+C v01-p1-not-accepted                drop/unsupported                  PASS 
+C v02-p1-fail                        drop/fail                         PASS 
+C v02-p1-fail-monitor                deliver/fail                      PASS 
+C v02-p1-route-mismatch              drop/route-mismatch               PASS 
+C v02-p1-route-mismatch-monitor      deliver/route-mismatch            PASS 
+C v02-p1-stale-epoch                 drop/stale-epoch                  PASS 
+C v02-p1-alg-mismatch                drop/alg-mismatch                 PASS 
+C v02-p1-unresolved                  drop/unknown-profile              PASS 
+C v02-p1-disabled                    drop/unknown-profile              PASS 
+C v02-p1-unknown-profile             drop/unknown-profile              PASS 
+C v02-p1-ttl-expired-egress          drop/ttl-expired                  PASS 
+C v02-p1-not-accepted                drop/unsupported                  PASS 
+C parse-polka-version                drop/malformed                    PASS 
+C parse-pot-version                  drop/malformed                    PASS 
+C parse-pot-flags                    drop/malformed                    PASS 
+C parse-body-length                  drop/malformed                    PASS 
+C parse-profile-zero                 drop/malformed                    PASS 
+C parse-algorithm-unknown            drop/unsupported                  PASS 
+C parse-truncated-common             drop/malformed                    PASS 
+C parse-truncated-body               drop/malformed                    PASS 
+C parse-truncated-polka              drop/malformed                    PASS 
+C parse-ttl-expired-transit          drop/ttl-expired                  PASS 
+C plain-transit-n2                   forward/transit                   PASS 
+C plain-protected-enforce            drop/missing                      PASS 
+C plain-protected-monitor            deliver/missing                   PASS 
+C plain-protected-off                deliver/plain                     PASS 
+C plain-unprotected                  deliver/plain                     PASS 
+C plain-no-profile                   deliver/plain                     PASS 
+golden vectors: 64, skipped 2
+== D: epoch change, legacy PolKA next to PoT
+D1 epoch 0 installed: epoch-0 packet delivered                         PASS 
+D2 epoch 1 acknowledged: epoch-0 packet dropped as stale-epoch         PASS [3, 4, 4, 3, 2, 2, 0]
+D3 epoch-1 packet delivered                                            PASS 
+D4 one profile entry for the two epochs (atomic change)                PASS 
+D5 plain PolKA transit forwarded with PoT enabled, bytes as in Java    PASS (1, 0)
+D6 PoT transit forwarded, proof updated as in Java                     PASS (1, 0)
+== E: stale state (ADR-0006 section 12.3)
+E0 headend encapsulates with a live lease                              PASS 
+E1 forwarder silent 4 s: PoT transit dropped                           PASS (0, 0)
+E1 forwarder silent: potroute traffic dropped, never sent plain        PASS 
+E1 forwarder silent: plain PolKA still forwarded                       PASS (1, 0)
+E1 entries still on the switch: the lease is what disables them        PASS 
+E1 forwarder resumed: lease renewed, PoT transit forwarded again       PASS (1, 0)
+E2 kill -9: the controller sees the connection close                   PASS 
+E2 kill -9, 4 s later: PoT transit dropped                             PASS (0, 0)
+E2 kill -9: potroute traffic dropped, never sent plain                 PASS 
+E2 kill -9: plain PolKA still forwarded                                PASS (1, 0)
+E3 restart: no PoT entry left from the killed session                  PASS 
+E3 restart: lease running again                                        PASS 
+E3 restart, before potport: PoT transit not forwarded                  PASS (0, 1)
+E3 restart, reinstalled: PoT transit forwarded                         PASS (1, 0)
+E4 connection closed: the forwarder exits                              PASS 
+E4 connection closed: lease expired at once                            PASS 0
+E4 connection closed: every PoT entry removed                          PASS 
+E4 connection closed: PoT transit dropped at once                      PASS (0, 0)
+E4 connection closed: no potroute traffic, never plain                 PASS 
+E4 forwarder logged the shutdown                                       PASS 
+E5 switch killed: the forwarder notices and closes the connection      PASS 0.4 s
+E5 switch restarted: no lease (no program loaded yet, so no register)  PASS -1
+E5 switch restarted: no PoT entry before reinstallation                PASS 
+E5 switch restarted, reinstalled: PoT transit forwarded                PASS (1, 0)
+== G: idle timeout (issue #66)
+G1 --pot-idle below the minimum refused at startup                     PASS about 31 s by
+                        default)
+--pot-idle must be at least 5 s.
+
+G2 idle timeout announced in the log                                   PASS 
+G2 keepalives every 2 s for 15 s: forwarder still connected            PASS 
+G2 keepalives: PoT transit still forwarded                             PASS (1, 0)
+G2 keepalives: potroute traffic still encapsulated                     PASS 
+G3 other lines every 2 s for 12 s: forwarder still connected           PASS 
+G4 silent controller: the forwarder closes the connection after the timeout PASS 6.5 s for a timeout of 6 s
+G4 silent controller: the forwarder exits                              PASS 
+G4 silent controller: lease expired at once                            PASS 0
+G4 silent controller: every PoT entry removed                          PASS 
+G4 silent controller: the lease is not renewed afterwards              PASS 0
+G4 silent controller: PoT transit dropped                              PASS (0, 0)
+G4 silent controller: potroute traffic dropped, never sent plain       PASS 
+G4 silent controller: plain PolKA still forwarded                      PASS (1, 0)
+G4 forwarder logged the idle timeout and the shutdown                  PASS 
+G5 reconnection: PoT tokens announced again                            PASS 
+G5 reconnection, reinstalled: PoT transit forwarded                    PASS (1, 0)
+G5 reconnection: potroute traffic encapsulated again                   PASS 
+G6 default idle timeout 100 s                                          PASS 
+== F: CRC programming failure
+F1 programming failed: no PoT token announced                          PASS []
+F2 potport refused (not-ready)                                         PASS ['potport', '101', '1', '-', '-', '-', 'fail', 'not-ready']
+F3 potroute refused (not-ready)                                        PASS ['potroute4', '102', '1', '101', '01', '0', 'fail', 'not-ready']
+F3 refused potroute: prefix punted, never forwarded                    PASS 
+F4 nothing installed                                                   PASS 
+F5 PoT transit never forwarded                                         PASS (0, 0)
+SECTIONS: A 4/4, B 32/32, C 62/62, D 6/6, E 24/24, F 6/6, G 19/19
+RESULT: 153 checks, 0 failed
