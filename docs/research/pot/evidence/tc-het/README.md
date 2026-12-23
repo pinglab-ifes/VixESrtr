@@ -2,7 +2,7 @@
 
 What the tests are and why they are built this way: [../../tc-het-proposal.md](../../tc-het-proposal.md). Tracked in #51, implemented in PR #53.
 
-BMv2 joined the chain later (#61, PR #64): tests `p4lang-polkahet20` to `25`. Their passes, which rerun tests 01 to 19 too, are in [../bmv2/README.md](../bmv2/README.md) (B4) and `../bmv2/b4/`. The files below are those of PR #53, kept as they were.
+BMv2 joined the chain later (#61, PR #64): tests `p4lang-polkahet20` to `25`. Their passes, which rerun tests 01 to 19 too, are in [../bmv2/README.md](../bmv2/README.md) (B4) and `../bmv2/b4/`. Tofino joined after that (#17): tests `p4lang-polkahet26` to `31`, Tofino 2 on `tofino-model` with BMv2 as its neighbour, in [../tofino/README.md](../tofino/README.md) and `../tofino/het/`. Since then `pass.sh` and CI give BMv2 Thrift port 9091, because `bf_switchd` binds 9090. The files below are those of PR #53, kept as they were.
 
 ## Contents
 

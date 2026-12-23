@@ -23,7 +23,7 @@ This directory keeps the raw results behind every validation claim of the PoT in
 | [adr-0008-phase1/](adr-0008-phase1/README.md) | labelled traffic past a PoT headend, reproduced (the original failing evidence) | c82402e982 | #57 |
 | [adr-0008-phase2/](adr-0008-phase2/README.md) | segment routing labels steered into the PoT route; compatibility and regression runs | 7fea6da6b2 | #58 |
 | [bmv2/](bmv2/README.md) | CRC4EVER on BMv2 (#61): B1 CRC-32C on `crc32_custom`; B2 `router.p4` and `forwarder.py --pot`, golden vectors and stale state; B3 end to end with Java in Containerlab, with resilience and the comparison without `--pot`; B4 BMv2 in TC-HET; the idle timeout of #66 | 493525b0dc (B3, B4), b9fcfcedaf and a74d679872 (#66) | #64, #66 |
-| [tofino/](tofino/README.md) | CRC4EVER on Tofino (#17): T1, the program compiled for Tofino 1 and 2 with every profile, stages and resources against the baseline; T2, the controller and `tofino-model` tests of the Tofino 1 and Tofino 2 profiles (functional) | 2f6463f88c (T1), 8111023eae (T2) | (in progress) |
+| [tofino/](tofino/README.md) | CRC4EVER on Tofino (#17): T1, the program compiled for Tofino 1 and 2 with every profile, stages and resources against the baseline; T2, the controller and `tofino-model` tests of the Tofino 1 and Tofino 2 profiles (functional); TC-HET, Tofino 2 with pcap, dpdk, BMv2 and Java (polkahet26-31) | 2f6463f88c (T1), 8111023eae (T2), 9c977e9a1b (TC-HET) | (in progress) |
 
 ## Archives
 
@@ -38,6 +38,8 @@ This directory keeps the raw results behind every validation claim of the PoT in
 | `bmv2/b4/run2.tar.xz` | `619a9f38df04197026c0e631d4de9ece24bc441d9293b41fc93c57aa28c8abb1` |
 | `tofino/t1.tar.xz` | `3c61f9314cfe0e35d36e38156719a68351c22a864802d1da2f83da6e59160634` |
 | `tofino/t2/logs.tar.xz` | `bb651b381c25324ef904d96117d120bdf4f269895f9d4fe81c2483768ac8c180` |
+| `tofino/het/run1.tar.xz` | `210a0bb259edadef29db3c129d432e1d3a560439e86a067d8e22bf20fac3c4af` |
+| `tofino/het/run2.tar.xz` | `304c67bd03a95ffbcbb1335f625f6eaadf4f4ef95039ba2849b11a3c4100c5c6` |
 | `bmv2/idle/e2e.tar.xz` | `d28d757df557e1a739182da568f8ee36208d58c97b830286da79c33d4a75645a` |
 | `bmv2/idle-v2/e2e.tar.xz` | `273a0d24537af22c67b9870e447064675ee080bd06b7bb9fe65233b21df9d7c8` |
 | `adr-0008-phase1/run1.tar.xz` | `ab16b76ee51403fc214d0a68294ee340f7c988beed7d6ee822ca11e0314de96c` |

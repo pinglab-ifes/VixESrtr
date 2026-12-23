@@ -123,7 +123,64 @@ What the checks cover, per section:
 
 **These are functional results of `tofino-model`.** They say what the program does, not how fast. Rates, latency, line rate and power need a Tofino ASIC (T3), which is not available.
 
-**Not covered yet:**
+**Not covered by T2:**
 - a restart of the model itself (the ASIC losing its state with power): on `tofino-model` that is a new container, and a cold boot of `bf_switchd`, covered by R, leaves the same empty tables;
-- heterogeneous interoperability: Tofino in a path with BMv2, the C engine and XDP;
-- tokens: `POT_VALIDATED` stays empty, so the forwarder announces no PoT capability until the remaining items pass (ADR-0006 section 3).
+- heterogeneous interoperability: see TC-HET below;
+- tokens: `POT_VALIDATED` stays empty, so the forwarder announces no PoT capability (ADR-0006 section 3).
+
+## TC-HET: Tofino with the other dataplanes
+
+**What was added** (commit 9c977e9a1b). Tofino is the seventh dataplane in the TC-HET chain ([../tc-het/README.md](../tc-het/README.md)), in tests `p4lang-polkahet26` to `31`:
+
+    r1 (java) - r3 (pcap) - r5 (dpdk) - r7 (tofino) - r9 (bmv2) - r10 (java)
+
+- **The chain** is that of `polkahet20` to `25`, with Tofino at node 4 in place of BMv2 and BMv2 at node 5 in place of XDP. The two P4 targets are neighbours, and with no XSK or XDP the tests need no root. Tofino takes every role: transit (26, 28, 29), headend (27), egress (30), and the negatives at its egress (31).
+- **The Tofino 2 profile** (`c-polka-pot-t2.sh`), not the Tofino 1 one. The chain's IGP labels its traffic (segment routing). In a first run with the Tofino 1 profile, which has no MPLS, the labelled pings to node 4's own loopback arrived as MPLS and were dropped.
+- **The `tof2v` shell** of `misc/pot/p4veth.sh` runs `tofino-model`, `bf_switchd` and this checkout's `bf_forwarder.py` in a privileged open-p4studio container that enters the tester's network namespace, as `bmv2v` does (`tools/tofino-model-test/tofv_inside.sh`). `build_tofv.sh` compiles the program once. The model reserves ports 1, 2 and 6, so the controller of node 4 exports ports 8 and 9 (`EXPORT_PORTS` in `genhet.py`), and the CPU port is 2.
+- **Tokens, in the test only.** The forwarder copy of each start announces the PoT tokens, as BMv2's does, so that Java hands PoT to the dataplane. `rare/api/pot.py` itself keeps `POT_VALIDATED` empty.
+- **`pothop.py`** takes the node of each shell from the plan of each test, since BMv2 sits at node 4 in 20 to 25 and at node 5 here. Re-checking the B4 captures gives the same result as before (25 tests, ok).
+
+**Found on the way:**
+- **`tofino-model` reads link state from `/sys/class/net/<if>`.** The container's `/sys` showed the namespace it was mounted in, not the tester's, so every port stayed down: "channel disabled in IPB" on input, "transmitting to port N which is down" on output. `tofv_inside.sh` mounts a sysfs of the tester's namespace first.
+- **`bf_switchd` binds Thrift 9090 and has no option to move it.** BMv2 in the same namespace used 9090 too, and `bf_switchd` aborted. The `bmv2v` shell now takes its Thrift port from `P4VETH_BMV2_THRIFT` (default 9090); runs with Tofino use 9091.
+- **The model needs about a minute to start**, so tests with Tofino wait 150 s before convergence.
+
+**Result.** Two passes on the test VM, 2026-12-23, at 9c977e9a1b with no local change, without root (`het-pass.sh`). Environment:
+- `tofino-model`, `bf_switchd` and bf-p4c 9.13.4 of the open-p4studio image;
+- BMv2 image `vixesrtr/bmv2-polka-test`;
+- DPDK 25.11.3, kernel 7.0.0-30, OpenJDK 25.0.5.
+
+Image digests and program hashes are in `het/run<n>/env.txt`. Both passes give the same figures:
+
+| Test | Roles (H > T > E) | Tester | Counter checks | Hop records | Measured traffic unprotected | PolKA/PoT punted | Sent by a controller (all injected) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| polkahet26 | java > pcap dpdk **tofino** bmv2 > java | pass | 118, 0 failed | 15 | 0 | 0 | 0 |
+| polkahet27 | **tofino** > dpdk pcap > java | pass | 106, 0 failed | 15 | 0 | 0 | 0 |
+| polkahet28 | pcap > dpdk **tofino** > bmv2 | pass | 124, 0 failed | 18 | 0 | 0 | 0 |
+| polkahet29 | bmv2 > **tofino** dpdk > pcap | pass | 124, 0 failed | 18 | 0 | 0 | 0 |
+| polkahet30 | java > pcap dpdk > **tofino** | pass | 118, 0 failed | 12 | 0 | 0 | 0 |
+| polkahet31 | negatives, **tofino** egress | pass | 161, 0 failed | 23 | 0 | 0 | 8 |
+
+**What this establishes:**
+- **Interoperability.** Every PoT frame Tofino receives from p4dpdk or BMv2, and every frame it sends to them, carries the proof `potref.py` computes. Example, polkahet26, profile 2601: `00000000`, `e7d5e38f` (after pcap), `9944875d` (after dpdk), `4f441687` (after Tofino), `c9235539` (after BMv2). These are the values of the same positions in B4, where BMv2 and XDP held them.
+- **Roles.** Tofino encapsulates (27), updates in both directions (26, 28, 29), and verifies (30, 31). In polkahet31 the frames built by `potref.py` and injected next to Tofino's egress get the predicted verdicts:
+
+  | Profile | Frames from | genuine | corrupted | bypass | stripped |
+  | --- | --- | --- | --- | --- | --- |
+  | route A, enforce | dpdk | deliver, pass | drop, fail | drop, fail | drop, missing |
+  | route B, monitor | BMv2 | deliver, pass | deliver, fail | deliver, fail | deliver, missing |
+
+  The path deviation of route A's other profile is counted as route-mismatch.
+- **No fallback.** In the measured phase no PolKA or PoT frame reached a controller, the only frames a controller sent were the injected ones, and no measured packet crossed a protected region without PoT.
+
+**Files.** `het/run1/`, `het/run2/`: `env.txt`, `pot-expect.txt`, `pothop.txt`, `hops.csv`, `SHA256SUMS`. `het/run1.tar.xz`, `het/run2.tar.xz`: the complete passes, with every capture and the forwarder, switchd and model logs of Tofino and the logs of BMv2.
+
+**CI** runs tests 26 to 31 in job `selftest-heterogeneous`, next to 01 to 25 (with XSK and XDP, as root). The job pulls the image, sets huge pages and compiles the program. Run 51351591262 at 9c977e9a1b: 31 tests ran and passed, the six with Tofino among them; pot counters 31 tests, 0 failed; hop by hop 31 tests, ok; 37 minutes.
+
+**Limits of this result:**
+- **Functional only.** `tofino-model` is a model: no rate, latency or resource figures come from it.
+- **XDP and XSK are not neighbours of Tofino** in these tests. They need root, and the chain keeps them out so that the tests run without it. Tofino's frames are standard 0x88B5 frames, and the shared engines and BMv2 read them here, but no test has XDP or XSK read or write Tofino's frames directly.
+- **The Tofino 1 profile is not in TC-HET**, because it has no MPLS. It is covered by T2 alone.
+- **Algorithm 0x01 only**, as in all of TC-HET; 0x02 on Tofino is covered by T2.
+
+**Still open for Tofino:** the tokens. With T2 and TC-HET passed, `POT_VALIDATED` can name what was validated; that is a separate decision (ADR-0006 section 3).
