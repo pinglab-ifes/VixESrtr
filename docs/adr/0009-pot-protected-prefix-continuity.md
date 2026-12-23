@@ -34,8 +34,9 @@ A PoT-protected destination is protected only while its route points at a PoT tu
 ### 1. Protected prefixes are declared
 
 A **protected prefix** is a (VRF, prefix) that must leave a headend only through PoT. The set is derived from the configuration, never from the current routing state, so it survives a tunnel that is down or never came up:
-- **Implicit:** every static route whose target is a PolKA tunnel with a `pot-profile`, which is how a PoT route is made today (ADR-0005, ADR-0008 section 1).
-- **Explicit:** `polka pot protect <prefix> profile <name>` in the VRF, for prefixes reached through other means. The exact CLI shape follows ADR-0005.
+- every static route whose target is a PolKA tunnel with a `pot-profile`, which is how a PoT route is made today (ADR-0005, ADR-0008 section 1).
+
+There is no explicit `polka pot protect` configuration command for now (decided in review). Prefixes reached through other means are not protected by this ADR; a command for them needs a later decision.
 
 `show polka pot protect` lists the set, the profile and the current state of each prefix (section 2).
 
@@ -69,7 +70,7 @@ Each (VRF, prefix) key in a dataplane has one owner, the kind of entry Java inst
 - **Under the guard,** Java applies the profile's policy to P:
   - with a usable PoT path elsewhere (another tunnel), Java encapsulates (outcome 2);
   - without one, the packet is dropped and counted under `enforce` and `monitor` alike. ADR-0006 section 4 allows `monitor` to deliver a packet that was verified and failed, never one that was not verified at all.
-- **Possible opt-in** (proposed; the reviewers decide whether it exists): `polka pot protect <prefix> unprotected-fallback`. It would let traffic to P take the covering route while no PoT path exists, counted as `unprotected` and logged on every change. It is for deployments that value availability over the guarantee. It would be off by default.
+- **No unprotected fallback** (decided in review): there is no option that lets traffic to P take a covering route while no PoT path exists. A protected prefix without a PoT path is punted or dropped, never forwarded plain.
 
 ### 6. Visibility and counters
 
@@ -81,13 +82,13 @@ Each (VRF, prefix) key in a dataplane has one owner, the kind of entry Java inst
 
 Every test runs with a **covering route present**: a default route and an aggregate pointing at a legacy PolKA tunnel or plain IP next hop. Every test checks by captures at every dataplane port, as TC-HET and B3 do. The result must be 0 packets to P leaving the headend without proof of transit, at any time:
 1. **PoT tunnel down, then up:** P dropped or punted and counted, never forwarded plain, back to offload after recovery.
-2. **Route withdrawn by the operator, P still declared:** guard in place; P removed from the set, then the route removed: the covering route applies, and the change is logged.
+2. **Operator changes of the PoT route:** while the static route moves to another PoT tunnel or profile, the guard holds P and no packet leaves plain. When the operator removes the static route, P leaves the protected set (section 1): the covering route applies, and the change is logged.
 3. **Controller reconnection** (the B3 phases `agent-kill`, `ctl-clear`, `partition` for every dataplane), with a covering route: the protected keys never disappear, as captures and the dataplane's entry dump show.
 4. **Dataplane restart** (`switch-kill` for BMv2 and Tofino, process restart for the engines): the guard is the first route installed for the VRF.
 5. **Ownership:** a scripted controller sends `myaddr_del` and `droproute_del` for a key holding a `potroute`, and `potroute_del` for a key holding a punt. The entry stays, `ownership-refused` grows, and frames prove it for each backend.
 6. **Java software path:** the same scenarios with Java forwarding (`mpls-polkapot*` style self-tests).
 7. **Unchanged behaviour:** prefixes not protected, legacy PolKA, mPolKA and every existing test (`p4lang-rout18*`, `mpls-polka*`, `p4lang-polkapot*`, TC-HET 01 to 25) give identical results.
-8. **Monitor vs enforce** under the guard: dropped in both (section 5), and the opt-in fallback, if accepted, delivers and counts `unprotected`.
+8. **Monitor vs enforce** under the guard: dropped in both (section 5); no packet to P leaves plain in either mode.
 
 ## Plan, with gates
 
@@ -100,7 +101,7 @@ Each phase is its own pull request into `integration/pot`, merged only after the
 ## Consequences
 
 - **The guarantee:** the protection of a destination no longer depends on the routing state of the moment.
-- **The cost is availability:** a protected destination without a PoT path is unreachable unless the opt-in exists and is used. Operators must declare what they protect.
+- **The cost is availability:** a protected destination without a PoT path is unreachable through the dataplane: it is punted to Java when a software path exists, and dropped otherwise. There is no fallback to unprotected forwarding.
 - **No new message and no wire change.** Ownership checks are added to existing delete paths, and the guard uses existing messages (`myaddr`, `droproute`). The Common Message API changes only in semantics: a delete must match the kind installed. ADR-0006 gets a note.
 - **Java:** the export code gains a per-connection record of protected keys. The reconnection gains one ordered step.
 
@@ -114,8 +115,5 @@ Each phase is its own pull request into `integration/pot`, merged only after the
 ## Decided in review
 
 - **Default replacement: punt.** When the software path exists, the replacement for a protected prefix without a usable PoT route is a punt to Java, which applies the same PoT policy at software rates. A drop is used only when there is no software path. This is the rule sections 2 and 4 already state, and the one ADR-0006 section 4 uses for refused routes. (Maintainer decision, 2026-12-23, PR #70.)
-
-## Open questions for the reviewers
-
-1. The explicit `protect` command: needed in addition to the implicit set, or not yet?
-2. The `unprotected-fallback` opt-in: should it exist?
+- **No explicit `protect` command for now.** The protected set is only the implicit one of section 1. (Maintainer decision, 2026-12-23, PR #70.)
+- **No `unprotected-fallback` opt-in.** Section 5 has no path that forwards a protected prefix plain. (Maintainer decision, 2026-12-23, PR #70.)
