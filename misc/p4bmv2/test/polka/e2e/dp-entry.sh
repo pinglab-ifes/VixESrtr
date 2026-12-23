@@ -6,14 +6,20 @@
 #   /dp/fwd-args  extra forwarder options (--pot), read at every start
 #   /dp/hold      while it exists, neither is started again (resilience.py: stale-state window)
 #   /dp/events.log  one line per start and exit, with the time
-for i in 1 2 3 4 5 6; do while [ ! -e /sys/class/net/eth$i ]; do sleep 1; done; done
+#   /dp/ports     the number of interfaces the test gives this node (tst2clab.py; default 6):
+#                 eth3..eth<ports> are ports 1..<ports - 2>
+n=$(cat /dp/ports 2>/dev/null || echo 6)
+ifcs=$(seq 1 "$n")
+for i in $ifcs; do while [ ! -e /sys/class/net/eth$i ]; do sleep 1; done; done
 ip link set eth1 up
 ip addr add 10.11.12.111/24 dev eth1
 ip route add 10.10.10.227/32 via 10.11.12.254 dev eth1
-for i in 2 3 4 5 6; do ip link set eth$i up promisc on; done
+for i in $(seq 2 "$n"); do ip link set eth$i up promisc on; done
+ports="-i 64@eth2"
+for i in $(seq 3 "$n"); do ports="$ports -i $((i - 2))@eth$i"; done
 ev() { echo "$(date +%s.%N) $*" >> /dp/events.log; }
 start_switch() {
-  simple_switch_grpc -i 64@eth2 -i 1@eth3 -i 2@eth4 -i 3@eth5 -i 4@eth6 --thrift-port 9090 --no-p4 \
+  simple_switch_grpc $ports --thrift-port 9090 --no-p4 \
     -- --grpc-server-addr 127.0.0.1:9559 >> /dp/switch.log 2>&1 &
   echo $! > /dp/switch.pid
   ev "switch started pid $!"
