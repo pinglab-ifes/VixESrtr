@@ -79,19 +79,48 @@ The PHV allocation, table placement and dependency summaries of every compile ar
 **Pipeline limitations recorded.**
 - **Tofino 1 has no stage left** in the PoT profile, and no MPLS. With MPLS (13 to 15 stages) or the full profile (17), PoT does not fit Tofino 1.
 - **No MPLS inner packet on Tofino 1 with PoT.** A PoT frame whose inner packet is MPLS is verified and counted at the egress, then dropped, because the profile cannot route it. T2 tests this behaviour explicitly.
-- **The lease bound** is 4.3 s instead of exactly 3 s (a bf-p4c internal error, above).
+- **The lease bound** checked by the gateway is 4.3 s instead of exactly 3 s (a bf-p4c internal error, above). The deadline itself is 3 s after the clock anchors it (T2 below).
+- **The lease clock reserves the packet generator of every pipe** (T2 below): one timer application, and its port. On Tofino 1 that port is 68 of each pipe, which is also the recirculation port of pipe 0. Generator packets and recirculated packets are told apart by their first byte. The PoT profiles do not recirculate, and recirculation next to the clock has not been exercised.
 - **The hop hash must be programmed at runtime** (T2 below), although the P4 names CRC-32C.
 
-## T2: controller and tofino-model (in progress)
+## T2: controller and tofino-model (functional validation, in progress)
 
 **Built.**
 - **Controller:** `rare/api/pot.py`, wired into `bf_forwarder`. It ports the BMv2 controller logic to BfRuntime: validation and `potstate`, potport, potprof and potroute with rollback and the punt fallback, counters, the sequence lease, the idle timeout of #66, and shutdown before the forwarder exits.
 - **Tests:** `tools/tofino-model-test/run_pot.sh` and `test_pot_tofino.py`, the Tofino twin of the BMv2 test. They run on `tofino-model` with the real `bf_switchd` and `bf_forwarder.py`, and recompute every expectation with `potref.py`.
 
-**Findings so far** (Tofino 1 profile; not yet evidence, the runs are development runs):
+**Findings** (development runs on the Tofino 1 profile, then the evidence runs below):
 - **The hop hash.** The driver reports the compiled Hash as "pre_defined CRC_32" plus a seed, without its polynomial. Programming it as `user_defined` with init and final XOR 0xFFFFFFFF and seed 0 gives CRC-32C with init 0 and no final XOR: the model does not apply those two fields, and folds them into the seed. The controller now programs a pure CRC-32C with seed 0xe3ddf06b, which equals init and final XOR 0xFFFFFFFF for an 80-bit input (checked against `potref` on 20,000 random inputs). It then confirms every field on read-back, and refuses PoT otherwise. Every transit vector then matches Java's bytes.
-- **The lease, as built in T1, is weaker than BMv2's.** The deadline is anchored by the first packet after a sequence change. If no packet passes between the last refresh and the controller's death, the next packet, whenever it arrives, still gets 3 s of PoT. The test shows it: PoT transit was forwarded 5 s after the forwarder was stopped or killed, then dropped. A fix is pending a decision (the packet generator, below).
-- **Frames truncated inside the PoT headers** are dropped by the parser, before the malformed counter, and one case was delivered. This is under investigation.
-- **One route-mismatch under enforce** was delivered once and dropped in other runs. This is under investigation.
+- **The lease, as built in T1, was weaker than BMv2's.** The deadline was anchored by the first packet after a sequence change. If no packet passed between the last refresh and the controller's death, the next packet, whenever it arrived, still got 3 s of PoT. The test showed it: PoT transit was forwarded 5 s after the forwarder was stopped or killed.
+- **Fixed with a lease clock** (approved by the maintainer, 2026-12-23; commit 21957cd7f6). A periodic timer application of the packet generator of every pipe sends a packet every 100 ms. Only these packets anchor the deadline; data packets only read it. The lease therefore runs out at most 3 s plus one clock period after the controller's last write, with or without traffic. Without the clock nothing is anchored and PoT stays closed. Details:
+  - the parser recognises a clock packet by its port (pipe-local 68 on Tofino 1, 6 on Tofino 2) and the application id in its first byte; a recirculated packet starts with a zero cpu header;
+  - the clock packet is dropped, in its own action on Tofino 1 and with an `exit` on Tofino 2, whichever costs no stage on that target; `vlan_in` does not count it;
+  - stages are unchanged: 12 of 12 (Tofino 1), 18 of 20 and 20 of 20 (Tofino 2);
+  - the controller programs the generator and reads it back. The source port must be set: it defaults to 0, a front panel port, and with it the model delivered the clock packets on port 0 of each pipe. The controller declares PoT ready only once every pipe has anchored its number; then it checks the clock every 5 s and reports a stop.
+- **Frames shorter than an Ethernet frame.** A frame cut inside the PoT headers is shorter than 60 bytes. The model pads it with zeros, as a MAC does, so the PoT headers parse in full and the headers after them end past the frame. The Tofino parser then drops it (`PartialHdr`, seen in the model log) before any table. The verdict is the reference's (drop), but no counter sees it, so the reason (malformed) is not observable on Tofino. The test accepts this only when no counter moved.
+- **The intermittent deliveries** (one route-mismatch under enforce, and other drops) were the kernel's own IPv6 multicast frames on the CPU port, punted by the switch behind the cpu header or sent on that veth directly. The test filtered multicast only on the first byte; it now filters both forms.
 
-Latest development run: 119 checks, 5 failed (the open points above). Everything else passes, including both algorithms, headend IPv4 and IPv6, every egress verdict, path deviation with the routeID unchanged under enforce and monitor, the epoch change, legacy PolKA, connection closed and the idle timeout.
+**Evidence runs** (`t2/`, code at e4e11a4ed6, `tofino-model` with 4 pipes):
+
+| Profile | Script | Checks | Failed | By section |
+| --- | --- | --- | --- | --- |
+| Tofino 1: PolKA + CRC4EVER | `c-polka-pot.sh` | 126 | 0 | A 4, B 22, C 64, D 5, E 15, F 3, G 7, H 6 |
+| Tofino 2: PolKA + MPLS + mPolKA + CRC4EVER | `c-polka-pot-t2.sh` | 126 | 0 | A 4, B 22, C 64, D 5, E 15, F 3, G 7, H 6 |
+
+What the checks cover, per section:
+- **A:** golden vectors agree with `potref`; the hop hash is read back as CRC-32C; tokens are exactly `POT_VALIDATED` (none yet); the lease clock anchors in every pipe.
+- **B:** every malformed `potport`, `potprof` and `potroute` field is refused, and nothing is applied; a refused potroute leaves its prefix punted, never routed.
+- **C:** 64 golden vectors of both algorithms (2 skipped: an MPLS inner packet at the headend is not routed by this runner). They cover headend IPv4 and IPv6, transit with Java's bytes, and every egress verdict under enforce and monitor (pass, fail, route-mismatch, stale-epoch, alg-mismatch, unknown-profile, malformed, unsupported, ttl-expired, missing). The reason is read from the switch counters. Path deviation with the routeID unchanged is dropped as fail under enforce, and delivered and counted under monitor. On Tofino 1, an MPLS inner packet is verified and counted, then dropped, because the profile has no MPLS; on Tofino 2 it is delivered.
+- **D:** epoch change; legacy PolKA next to PoT.
+- **H:** with the forwarder alive, stopping the clock closes PoT in the dataplane and the forwarder reports it; restarting it resumes PoT.
+- **E:** a silent forwarder (SIGSTOP), kill -9, a new forwarder (nothing forwarded before its state is installed, everything after), connection closed. In every case potroute traffic is dropped, never sent plain, and plain PolKA still flows.
+- **G:** idle timeout (#66). **F:** no PoT without a confirmed node polynomial.
+
+`t2/` holds the two test outputs, the forwarder, switchd and model logs (`logs.tar.xz`), the three PoT compiles at this commit (flags, `metrics.json`, `mau.resources.log`), their per-stage tables (`stages/`), `resources.md`, `env.txt` and `SHA256SUMS`. The full Tofino 2 compile (`c-polka-pot-t2full.sh`) still fits, at 20 of 20 stages; it was compiled, not run.
+
+**These are functional results of `tofino-model`.** They say what the program does, not how fast. Rates, latency, line rate and power need a Tofino ASIC (T3), which is not available.
+
+**Not covered yet:**
+- restart of `bf_switchd` and the model under a running control plane. E3 covers a new forwarder on a switch that kept its state, not a switch that lost it;
+- heterogeneous interoperability: Tofino in a path with BMv2, the C engine and XDP;
+- tokens: `POT_VALIDATED` stays empty, so the forwarder announces no PoT capability until the remaining items pass (ADR-0006 section 3).

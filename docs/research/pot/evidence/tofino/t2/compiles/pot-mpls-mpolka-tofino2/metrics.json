@@ -1,0 +1,140 @@
+{
+    "program_name": "bf_router.p4",
+    "build_date": "Wed Dec 23 11:30:37 2026",
+    "run_id": "68a8f374234547db",
+    "compiler_version": "9.13.4",
+    "schema_version": "1.1.0",
+    "target": "tofino2",
+    "compilation_time": "109.21000981330872",
+    "phv": {
+        "normal": [
+            {
+                "bit_width": 8,
+                "containers_occupied": 13,
+                "bits_occupied": 99,
+                "bits_overlaid": 16
+            },
+            {
+                "bit_width": 16,
+                "containers_occupied": 32,
+                "bits_occupied": 512,
+                "bits_overlaid": 24
+            },
+            {
+                "bit_width": 32,
+                "containers_occupied": 19,
+                "bits_occupied": 588,
+                "bits_overlaid": 33
+            }
+        ],
+        "mocha": [
+            {
+                "bit_width": 8,
+                "containers_occupied": 16,
+                "bits_occupied": 84,
+                "bits_overlaid": 24
+            },
+            {
+                "bit_width": 16,
+                "containers_occupied": 24,
+                "bits_occupied": 339,
+                "bits_overlaid": 48
+            },
+            {
+                "bit_width": 32,
+                "containers_occupied": 16,
+                "bits_occupied": 507,
+                "bits_overlaid": 64
+            }
+        ],
+        "dark": [
+            {
+                "bit_width": 8,
+                "containers_occupied": 2,
+                "bits_occupied": 16,
+                "bits_overlaid": 0
+            },
+            {
+                "bit_width": 16,
+                "containers_occupied": 3,
+                "bits_occupied": 48,
+                "bits_overlaid": 0
+            },
+            {
+                "bit_width": 32,
+                "containers_occupied": 0,
+                "bits_occupied": 0,
+                "bits_overlaid": 0
+            }
+        ]
+    },
+    "parser": {
+        "ingress": {
+            "tcam_rows": 91
+        },
+        "egress": {
+            "tcam_rows": 81
+        }
+    },
+    "mau": {
+        "srams": 212,
+        "tcams": 31,
+        "map_rams": 56,
+        "logical_tables": 113,
+        "action_bus_bytes": 364,
+        "exact_crossbar_bytes": 312,
+        "ternary_crossbar_bytes": 55,
+        "latency": [
+            {
+                "gress": "ingress",
+                "cycles": 410
+            },
+            {
+                "gress": "egress",
+                "cycles": 138
+            },
+            {
+                "gress": "ghost",
+                "cycles": 364
+            }
+        ],
+        "power": [
+            {
+                "gress": "ingress",
+                "estimate": "10.270799999999998"
+            },
+            {
+                "gress": "egress",
+                "estimate": "2.699199999999999"
+            },
+            {
+                "gress": "ghost",
+                "estimate": "0.0"
+            }
+        ]
+    },
+    "deparser": {
+        "ingress": {
+            "pov_bits": 20,
+            "fde_entries": 39
+        },
+        "egress": {
+            "pov_bits": 19,
+            "fde_entries": 45
+        }
+    },
+    "clots": {
+        "ingress": {
+            "all_allocated_bits": 1200,
+            "allocated_bits": 840,
+            "unallocated_bits": 8,
+            "redundant_phv_bits": 0
+        },
+        "egress": {
+            "all_allocated_bits": 1568,
+            "allocated_bits": 1514,
+            "unallocated_bits": 0,
+            "redundant_phv_bits": 2
+        }
+    }
+}
