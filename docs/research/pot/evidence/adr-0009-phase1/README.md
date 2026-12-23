@@ -6,7 +6,7 @@ ADR-0009 asks for regression tests 1, 3 and 5 with a covering route, on Java, on
 
 | Test | Java | C engine (p4udp) | BMv2 |
 | --- | --- | --- | --- |
-| 1. PoT tunnel down, then up | `mpls-polkapot16`: **gap reproduced** | `p4lang-polkapot04`: **gap reproduced** | `p4lang-polkapot04` end to end: in CI (`bmv2-e2e`, plan `polkapot04`), not run on the VM (it needs containerlab as root) |
+| 1. PoT tunnel down, then up | `mpls-polkapot16`: **gap reproduced** | `p4lang-polkapot04`: **gap reproduced** | `p4lang-polkapot04` end to end (CI `bmv2-e2e`): **gap reproduced** |
 | 3. Controller reconnection | not applicable (no dataplane connection) | `p4lang-potreconn01`: **not reproduced** in 6 runs (see below) | `test_pot.py` H2 (the `myaddr4_del` Java sends after a reconnection) and H6 (connection closed): **gap reproduced** |
 | 5. Ownership of a key | not applicable | `misc/pot/ownership.py`: **gap reproduced** in all four cases | `test_pot.py` H2 to H5: **gap reproduced** in all four cases; three of them also end `forwarder.py` |
 
@@ -63,6 +63,16 @@ The passes ran on the VM without root, at `de3dd976a2` with a clean tree, with `
 | ownership, p4udp | 11 checks, 0 failed | 11 checks, 0 failed |
 
 **BMv2 (`bmv2-test_pot.txt`):** 162 checks, 0 failed. Section H has 9 of 9.
+
+**BMv2 end to end (`p4lang-polkapot04`, CI run 51447177804 at `85af624a45`, artifact `bmv2-e2e-evidence-crc32c`):**
+- 28 pings, 0 failed; `pot-expect` 0 failed.
+- In the down window, both potroutes `deleted`, and r3's `pass` and `missing` do not grow.
+- `pote2e.py` (plan `polkapot04`, BMv2's port captures): 10 packets to the protected prefixes left BMv2 on its port to r3 without proof of transit; headend PoT frames otherwise, 15 IPv4 and 15 IPv6 in the measured phase.
+- r3's capture: 5 plain IPv4 and 5 plain IPv6 echoes from r4 to the protected prefixes, and 35 PoT echoes per family.
+
+In that run, the runner did not yet apply `pote2e.py` to `polkapot04` (it did for `polkapot01`–`03` only); the figures above come from `pote2e.py` and `mplscheck.py` run on the artifact. `run_pot_e2e.sh` now runs it for `polkapot04` too.
+
+The first CI attempt failed for a reason outside the test: the BMv2 node waited for six interfaces and `polkapot04` gives it four, so the lab never started. `tst2clab.py` now writes the number to `dp/ports`, and `dp-entry.sh` and `dp-capture.sh` use it (6 by default).
 
 ### Test 1: the covering route carries the protected traffic
 
@@ -156,6 +166,8 @@ BMv2 section H: `misc/p4bmv2/test/polka/run_pot.sh` (Docker). The BMv2 end-to-en
 ```
 misc/p4bmv2/test/polka/e2e/run_pot_e2e.sh /tmp/adr9-e2e p4lang-polkapot04:crc32c:pot
 ```
+
+BMv2 end to end without the CI, as root: the command above.
 
 CI runs:
 - `mpls-polkapot16` with `mplscheck.py` in the Java PolKA job;
