@@ -1,0 +1,28 @@
+== tbl_polka (transit and egress decode)
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x0 10 packets | Action entry: ig_ctl.ig_ctl_polka.act_route -
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x1 2343 packets | Action entry: ig_ctl.ig_ctl_polka.act_forward - 1a52
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x2 0 packets | Action entry: ig_ctl.ig_ctl_polka.act_forward - eb94
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x3 0 packets | Action entry: ig_ctl.ig_ctl_polka.act_forward - 1700
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x4 0 packets | Action entry: ig_ctl.ig_ctl_polka.act_forward - cfeb
+== PolKA headend routes (IPv4 / IPv6 LPM)
+ig_ctl.ig_ctl_ipv4.tbl_ipv4_fib_lpm entry 0x11 0 packets | Action entry: ig_ctl.ig_ctl_ipv4.act_ipv4_polka_encap_set_nexthop - 00, aa02
+ig_ctl.ig_ctl_ipv4.tbl_ipv4_fib_lpm entry 0x1a 0 packets | Action entry: ig_ctl.ig_ctl_ipv4.act_ipv4_polka_encap_set_nexthop - 00, 1700
+ig_ctl.ig_ctl_ipv4.tbl_ipv4_fib_lpm entry 0x1d 0 packets | Action entry: ig_ctl.ig_ctl_ipv4.act_ipv4_polka_encap_set_nexthop - 00, 8257
+ig_ctl.ig_ctl_ipv6.tbl_ipv6_fib_lpm entry 0x13 0 packets | Action entry: ig_ctl.ig_ctl_ipv6.act_ipv6_polka_encap_set_nexthop - 00, e3ce
+ig_ctl.ig_ctl_ipv6.tbl_ipv6_fib_lpm entry 0x18 0 packets | Action entry: ig_ctl.ig_ctl_ipv6.act_ipv6_polka_encap_set_nexthop - 00, 1a52
+ig_ctl.ig_ctl_ipv6.tbl_ipv6_fib_lpm entry 0x1b 0 packets | Action entry: ig_ctl.ig_ctl_ipv6.act_ipv6_polka_encap_set_nexthop - 00, cfeb
+== PoT headend routes (potroute: IPv4 / IPv6, host and LPM)
+== PoT tables
+tbl_pot_port: Action entry: NoAction - 
+tbl_pot_prof: Action entry: NoAction - 
+tbl_pot_prot: Action entry: NoAction - 
+== PoT counters (cells not zero; port slot*8 + 0 transit 1 ttl 2 malformed 3 unsupported 4 unknown-profile;
+   profile slot*8 + 0 pass 1 fail 2 route-mismatch 3 stale-epoch 4 alg-mismatch; protected slot: missing)
+== PoT lease (deadline, BMv2 microseconds) and switch time
+RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 0
+== interface packet counters (eth2 = CPU port 64, eth3..eth6 = ports 1..4)
+eth2 rx=6222 tx=6082
+eth3 rx=1823 tx=1676
+eth4 rx=1806 tx=1678
+eth5 rx=4089 tx=4015
+eth6 rx=3971 tx=1663

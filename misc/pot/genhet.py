@@ -883,8 +883,95 @@ def het11():
     return neg_test(11, 5)
 
 
+# issue #61, B4: BMv2 (misc/p4bmv2, forwarder.py --polka --pot, the bmv2v shell of
+# misc/pot/p4veth.sh) at node 4 in place of xsk, in every role; tests 01 to 19 are not changed
+BMV2_NODE = (4, "r6", "r7", "bmv2v")
+
+
+def bmv2(gen):
+    """the test of gen with the BMv2 dataplane at node 4"""
+    def run():
+        saved = NODES[3]
+        NODES[3] = BMV2_NODE
+        try:
+            return gen()
+        finally:
+            NODES[3] = saved
+    run.__name__ = gen.__name__
+    return run
+
+
+B4_CHAIN = "r1 (java) - r3 (pcap) - r5 (dpdk) - r7 (bmv2) - r9 (xdp) - r10 (java); r2, r4, r6, r8 control the dataplanes"
+
+
+@bmv2
+def het20():
+    return role_test("p4lang-polkahet20", "polka proof of transit across java, pcap, dpdk, bmv2 and xdp, java headend and egress",
+                     [1, 2, 3, 4, 5, 6], 2001, 1, 6, [
+                         "TC-HET with BMv2 (issue #61, B4): the chain of p4lang-polkahet01 with BMv2 in place of xsk",
+                         B4_CHAIN,
+                         "r1 encapsulates crc4ever in java, pcap, dpdk, bmv2 (router.p4, crc32_custom) and xdp update",
+                         "the proof in transit and r10 verifies it in java",
+                         "expected: r10 counts pass and nothing else; each dataplane counts transit on its port 1",
+                         "while the java transit counters of its controller stay at zero (no software fallback)"])
+
+
+@bmv2
+def het21():
+    return role_test("p4lang-polkahet21", "polka proof of transit from a bmv2 headend through dpdk and pcap to a java egress",
+                     [4, 3, 2, 1], 2101, 6, 1, [
+                         "TC-HET with BMv2 (issue #61, B4), in the reverse direction",
+                         B4_CHAIN,
+                         "r6 exports its pot tunnels to BMv2 (r7) as potroute: router.p4 encapsulates r10's traffic",
+                         "to r1; dpdk (r5) and pcap (r3) update the proof; r1 verifies it in java",
+                         "expected: both potroutes installed on r6 and none in software; r1 counts pass and nothing",
+                         "else; r5 and r3 count transit on port 2, the java transit counters stay at zero"])
+
+
+@bmv2
+def het22():
+    return role_test("p4lang-polkahet22", "polka proof of transit from a pcap headend through dpdk and bmv2 to an xdp egress",
+                     [2, 3, 4, 5], 2201, 1, 6, [
+                         "TC-HET with BMv2 (issue #61, B4)",
+                         B4_CHAIN,
+                         "r2 exports its pot tunnels to the pcap dataplane r3 as potroute; dpdk (r5) and BMv2 (r7)",
+                         "update the proof in transit; the ebpf dataplane r9 verifies it against the potprof of r8",
+                         "expected: both potroutes installed on r2 and none in software; r8's dataplane profiles count",
+                         "pass and nothing else while its java profiles stay at zero; r5 and r7 count transit on port 1"])
+
+
+@bmv2
+def het23():
+    return role_test("p4lang-polkahet23", "polka proof of transit from an xdp headend through bmv2 and dpdk to a pcap egress",
+                     [5, 4, 3, 2], 2301, 6, 1, [
+                         "TC-HET with BMv2 (issue #61, B4), in the reverse direction",
+                         B4_CHAIN,
+                         "r8 exports its pot tunnels to the ebpf dataplane r9 as potroute; BMv2 (r7) and dpdk (r5)",
+                         "update the proof in transit, entering on port 2; the pcap dataplane r3 verifies it",
+                         "expected: both potroutes installed on r8 and none in software; r2's dataplane profiles count",
+                         "pass and nothing else while its java profiles stay at zero; r7 and r5 count transit on port 2"])
+
+
+@bmv2
+def het24():
+    return role_test("p4lang-polkahet24", "polka proof of transit from a java headend through pcap and dpdk to a bmv2 egress",
+                     [1, 2, 3, 4], 2401, 1, 6, [
+                         "TC-HET with BMv2 (issue #61, B4)",
+                         B4_CHAIN,
+                         "r1 encapsulates in java, pcap (r3) and dpdk (r5) update the proof, BMv2 (r7) verifies it",
+                         "against the potprof r6 exported and routes the inner packet on to r10",
+                         "expected: r6's dataplane profiles count pass and nothing else, its java profiles zero;",
+                         "r3 and r5 count transit on port 1"])
+
+
+@bmv2
+def het25():
+    return neg_test(25, 4)
+
+
 GENERATORS = (het01, het02, het03, het04, het05, het06, het07, het08, het09, het10, het11,
-              het12, het13, het14, het15, het16, het17, het18, het19)
+              het12, het13, het14, het15, het16, het17, het18, het19,
+              het20, het21, het22, het23, het24, het25)
 
 
 def plans():

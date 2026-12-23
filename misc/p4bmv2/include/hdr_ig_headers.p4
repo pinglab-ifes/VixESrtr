@@ -57,6 +57,8 @@ struct headers {
     pppbr_t		pppbr;
     ethernet_t		eth4;
     polka_t		polka;
+    pot_t		pot;
+    pot_body_t		pot_body;
     sgt_t		sgt;
     nsh_t		nsh;
     mpls_t		mpls0;

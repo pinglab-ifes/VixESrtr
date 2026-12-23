@@ -1,0 +1,11 @@
+BMv2 crc32_custom, CRC-32C (poly 0x1EDC6F41, init/xorout 0xFFFFFFFF, reflected)
+  golden hop    14 vectors,   14 match
+  golden seed    3 vectors,    3 match
+  potref hop    60 vectors,   60 match
+  potref seed   40 vectors,   40 match
+control unprogrammed 117/117 vectors differ, 117 packets out  ok
+control ieee         117/117 vectors differ, 117 packets out  ok
+control no-init      117/117 vectors differ, 117 packets out  ok
+control no-reflect   117/117 vectors differ, 117 packets out  ok
+control hop-only     43/43 vectors differ, 43 packets out  ok
+RESULT: 117 vectors, 0 mismatches, controls ok

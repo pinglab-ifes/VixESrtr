@@ -1,0 +1,42 @@
+== before
+  PASS  r6 ping 2.2.2.205 vrf v1 sou lo1 before: 100%
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 before: 100%
+  dataplane state: RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 103743885
+== phase agent-kill
+  dataplane state in the window: RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 103743885
+  PASS  r6 ping 2.2.2.205 vrf v1 sou lo1 (plain PolKA) in the window: 100% (expected 100%)
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 (plain PolKA) in the window: 100% (expected 100%)
+  PASS  every probe at 100%: first full pass 0.1 s, then without a loss for 30 s from 16.0 s after the hold was removed (window entered 20.6 s before)
+  PASS  r6 ping 2.2.2.205 vrf v1 sou lo1 after recovery: 100%
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 after recovery: 100%
+  dataplane state after recovery: RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 171305647
+== phase ctl-clear
+  dataplane state in the window: RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 0
+  PASS  r6 ping 2.2.2.205 vrf v1 sou lo1 (plain PolKA) in the window: 100% (expected 100%)
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 (plain PolKA) in the window: 100% (expected 100%)
+  PASS  every probe at 100%: first full pass 0.1 s, then without a loss for 30 s from 12.9 s after the hold was removed (window entered 20.6 s before)
+  PASS  r6 ping 2.2.2.205 vrf v1 sou lo1 after recovery: 100%
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 after recovery: 100%
+  dataplane state after recovery: RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 234525894
+== phase switch-kill
+  dataplane state in the window: Could not connect to thrift client on port 9090
+  info  r6 ping 2.2.2.205 vrf v1 sou lo1 in the window: 0%
+  info  r4 ping 2.2.2.203 vrf v1 sou lo1 in the window: 0%
+  PASS  every probe at 100%: first full pass 19.2 s, then without a loss for 30 s from 19.2 s after the hold was removed (window entered 20.4 s before)
+  PASS  r6 ping 2.2.2.205 vrf v1 sou lo1 after recovery: 100%
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 after recovery: 100%
+  dataplane state after recovery: RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 52181669
+== verifiers over the whole resilience run
+== dp events
+1797982869.899448126 switch started pid 35
+1797982872.914487530 forwarder started --polka --pot
+1797982971.187503742 forwarder exited rc=137
+1797982991.873175851 forwarder started --polka --pot
+1797983038.461618688 forwarder exited rc=0
+1797983059.140512785 forwarder started --polka --pot
+1797983103.490647894 forwarder exited rc=1
+1797983122.951695778 switch gone
+1797983122.954537911 switch started pid 534
+1797983125.964355898 forwarder started --polka --pot
+
+RESULT: 0 failed

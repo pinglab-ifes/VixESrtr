@@ -1,0 +1,102 @@
+== before
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 before: 100%
+  PASS  r4 ping 4321::203 vrf v1 sou lo1 before: 100%
+  PASS  r3 ping 2.2.2.214 vrf v1 sou lo1 before: 100%
+  PASS  r4 ping 2.2.2.201 vrf v1 sou lo1 before: 100%
+  PASS  r6 ping 2.2.2.205 vrf v1 sou lo1 before: 100%
+  dataplane state: RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 130718631
+== phase agent-kill
+  dataplane state in the window: RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 130718631
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 in the window: 0% (expected 0%: dropped)
+  PASS  r4 ping 4321::203 vrf v1 sou lo1 in the window: 0% (expected 0%: dropped)
+  PASS  r3 ping 2.2.2.214 vrf v1 sou lo1 in the window: 0% (expected 0%: dropped)
+  PASS  r4 ping 2.2.2.201 vrf v1 sou lo1 in the window: 0% (expected 0%: dropped)
+  info  r6 ping 2.2.2.205 vrf v1 sou lo1 in the window: 0%
+  PASS  every probe at 100%: first full pass 12.7 s, then without a loss for 30 s from 12.7 s after the hold was removed (window entered 20.5 s before)
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 after recovery: 100%
+  PASS  r4 ping 4321::203 vrf v1 sou lo1 after recovery: 100%
+  PASS  r3 ping 2.2.2.214 vrf v1 sou lo1 after recovery: 100%
+  PASS  r4 ping 2.2.2.201 vrf v1 sou lo1 after recovery: 100%
+  info  r6 ping 2.2.2.205 vrf v1 sou lo1 after recovery: 100%
+  PASS  r1: 8 potport/potprof/potroute entries, all installed
+  dataplane state after recovery: RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 195211261
+== phase ctl-clear
+  dataplane state in the window: RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 0
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 in the window: 0% (expected 0%: dropped)
+  PASS  r4 ping 4321::203 vrf v1 sou lo1 in the window: 0% (expected 0%: dropped)
+  PASS  r3 ping 2.2.2.214 vrf v1 sou lo1 in the window: 0% (expected 0%: dropped)
+  PASS  r4 ping 2.2.2.201 vrf v1 sou lo1 in the window: 0% (expected 0%: dropped)
+  info  r6 ping 2.2.2.205 vrf v1 sou lo1 in the window: 0%
+  PASS  every probe at 100%: first full pass 13.3 s, then without a loss for 30 s from 13.3 s after the hold was removed (window entered 20.4 s before)
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 after recovery: 100%
+  PASS  r4 ping 4321::203 vrf v1 sou lo1 after recovery: 100%
+  PASS  r3 ping 2.2.2.214 vrf v1 sou lo1 after recovery: 100%
+  PASS  r4 ping 2.2.2.201 vrf v1 sou lo1 after recovery: 100%
+  info  r6 ping 2.2.2.205 vrf v1 sou lo1 after recovery: 100%
+  PASS  r1: 8 potport/potprof/potroute entries, all installed
+  dataplane state after recovery: RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 260602664
+== phase switch-kill
+  dataplane state in the window: Could not connect to thrift client on port 9090
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 in the window: 0% (expected 0%: dropped)
+  PASS  r4 ping 4321::203 vrf v1 sou lo1 in the window: 0% (expected 0%: dropped)
+  PASS  r3 ping 2.2.2.214 vrf v1 sou lo1 in the window: 0% (expected 0%: dropped)
+  PASS  r4 ping 2.2.2.201 vrf v1 sou lo1 in the window: 0% (expected 0%: dropped)
+  info  r6 ping 2.2.2.205 vrf v1 sou lo1 in the window: 0%
+  PASS  every probe at 100%: first full pass 19.2 s, then without a loss for 30 s from 19.2 s after the hold was removed (window entered 20.4 s before)
+  PASS  r4 ping 2.2.2.203 vrf v1 sou lo1 after recovery: 100%
+  PASS  r4 ping 4321::203 vrf v1 sou lo1 after recovery: 100%
+  PASS  r3 ping 2.2.2.214 vrf v1 sou lo1 after recovery: 100%
+  PASS  r4 ping 2.2.2.201 vrf v1 sou lo1 after recovery: 100%
+  info  r6 ping 2.2.2.205 vrf v1 sou lo1 after recovery: 100%
+  PASS  r1: 8 potport/potprof/potroute entries, all installed
+  dataplane state after recovery: RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 52145551
+== verifiers over the whole resilience run
+   |~~~~~~~~~|~~~~~~|~~~~~~|~~~~~~~~~~~~~~~~|~~~~~~~~~~~~~|~~~~~~~~~~~~~~|~~~~~~~~~~~~|~~~~~~~~~~|~~~~~~~~~|
+   | profile | pass | fail | route-mismatch | stale-epoch | alg-mismatch | unresolved | disabled | missing |
+   |---------|------|------|----------------|-------------|--------------|------------|----------|---------|
+   | h1      | 0    | 0    | 0              | 0           | 0            | 0          | 0        | 0       |
+   | h9      | 0    | 0    | 0              | 0           | 0            | 0          | 0        | 0       |
+   | ht      | 0    | 0    | 0              | 0           | 0            | 0          | 0        | 0       |
+   | p4      | 2937 | 0    | 0              | 0           | 0            | 0          | 0        | 0       |
+   | p6      | 1473 | 0    | 0              | 0           | 0            | 0          | 0        | 0       |
+   |_________|______|______|________________|_____________|______________|____________|__________|_________|
+   |~~~~~~~~~~~|~~~~~~~~~~~~~~~~~|~~~~~~~~~|~~~~~~~~~~~~~|~~~~~~~~~~~|~~~~~~~~~~~~~|~~~~~~~~~~~~~~~~~|
+   | interface | algorithms      | transit | ttl-expired | malformed | unsupported | unknown-profile |
+   |-----------|-----------------|---------|-------------|-----------|-------------|-----------------|
+   | ethernet1 | crc4ever-crc32c | 0       | 0           | 0         | 0           | 0               |
+   |___________|_________________|_________|_____________|___________|_____________|_________________|
+  router#                                                                       router#router#                                                                       router#
+  PASS  r3 profile h1: fail 0, missing 0 (expected 0 and 0)
+  PASS  r3 profile h9: fail 0, missing 0 (expected 0 and 0)
+  PASS  r3 profile ht: fail 0, missing 0 (expected 0 and 0)
+  PASS  r3 profile p4: fail 0, missing 0 (expected 0 and 0)
+  PASS  r3 profile p6: fail 0, missing 0 (expected 0 and 0)
+  PASS  r3: profile counters read
+   |~~~~~~~~~|~~~~~~|~~~~~~|~~~~~~~~~~~~~~~~|~~~~~~~~~~~~~|~~~~~~~~~~~~~~|~~~~~~~~~~~~|~~~~~~~~~~|~~~~~~~~~|
+   | profile | pass | fail | route-mismatch | stale-epoch | alg-mismatch | unresolved | disabled | missing |
+   |---------|------|------|----------------|-------------|--------------|------------|----------|---------|
+   | h1      | 0    | 0    | 0              | 0           | 0            | 0          | 0        | 0       |
+   | pt      | 1467 | 0    | 0              | 0           | 0            | 0          | 0        | 0       |
+   |_________|______|______|________________|_____________|______________|____________|__________|_________|
+   |~~~~~~~~~~~|~~~~~~~~~~~~~~~~~|~~~~~~~~~|~~~~~~~~~~~~~|~~~~~~~~~~~|~~~~~~~~~~~~~|~~~~~~~~~~~~~~~~~|
+   | interface | algorithms      | transit | ttl-expired | malformed | unsupported | unknown-profile |
+   |-----------|-----------------|---------|-------------|-----------|-------------|-----------------|
+   | ethernet1 | crc4ever-crc32c | 0       | 0           | 0         | 0           | 0               |
+   |___________|_________________|_________|_____________|___________|_____________|_________________|
+  router#                                                                       router#router#                                                                       router#
+  PASS  r4 profile h1: fail 0, missing 0 (expected 0 and 0)
+  PASS  r4 profile pt: fail 0, missing 0 (expected 0 and 0)
+  PASS  r4: profile counters read
+== dp events
+1797981505.132214778 switch started pid 35
+1797981508.147496192 forwarder started --polka --pot
+1797981633.658901899 forwarder exited rc=137
+1797981654.153577362 forwarder started --polka --pot
+1797981698.122815882 forwarder exited rc=0
+1797981718.622111043 forwarder started --polka --pot
+1797981763.765594717 forwarder exited rc=1
+1797981783.455670163 switch gone
+1797981783.458619115 switch started pid 530
+1797981786.469439499 forwarder started --polka --pot
+
+RESULT: 0 failed

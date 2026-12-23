@@ -44,6 +44,8 @@ import genhet  # noqa: E402
 import potref  # noqa: E402
 
 SHELL_NODE = {be: k for (k, r, d, be) in genhet.NODES if be}
+# the BMv2 tests (polkahet20 to 25) have the bmv2v dataplane at the node of xsk
+SHELL_NODE[genhet.BMV2_NODE[3]] = genhet.BMV2_NODE[0]
 
 
 def read_pcap(path):
@@ -75,7 +77,7 @@ def read_pcap(path):
 
 def link_of(fname):
     """(sender, receiver) for every frame of a dataplane capture, or the java end node"""
-    m = re.match(r"(pcap|dpdk|xsk|xdp)-port(\d+)-(tx|rx)\.pcap$", fname)
+    m = re.match(r"(pcap|dpdk|xsk|xdp|bmv2v)-port(\d+)-(tx|rx)\.pcap$", fname)
     if m:
         k = SHELL_NODE[m.group(1)]
         port = int(m.group(2))
@@ -312,6 +314,8 @@ def check(tdir, meta, csv):
             bad.append("%s: %s sent a polka or pot frame of its own in the measured phase" % (fn, genhet.rname(k)))
     # report
     nm = {k: "%s(%s)" % (genhet.rname(k), genhet.backend(k)) for k in range(1, 7)}
+    if int(name[len("p4lang-polkahet"):][:2] or 0) >= 20:
+        nm[genhet.BMV2_NODE[0]] = "%s(%s)" % (genhet.BMV2_NODE[1], genhet.BMV2_NODE[3])
     print("== %s" % name)
     for fi, f in enumerate(meta["flows"]):
         print("pot path %s, profiles %s, routeid %s" % (" > ".join(nm[k] for k in [f["head"]] + f["path"]),

@@ -4,7 +4,8 @@
 Every 'addrouter' becomes a freeRtr container with the test's own
 configuration; the 'addother' dataplane becomes the BMv2 node 'dp'.
 Links follow the $Na$/$Nb$ tokens of the hardware lines. The test's
-'tping' lines are written to tpings.txt for run_tping.py.
+commands that follow the routers (tping, dping, send, sync, pcap, output,
+sleep and the output block) are written to script.txt for run_script.py.
 
 Usage: tst2clab.py <file.tst> <lab dir>
 """
@@ -14,6 +15,7 @@ tst, lab = sys.argv[1], sys.argv[2]
 TELNET = ['server telnet tel', ' security protocol telnet', ' no exec authorization',
           ' no login authentication', ' vrf v1', ' exit']
 routers, other, links, tpings = {}, None, {}, []
+script_from = 0
 lines = open(tst).read().splitlines()
 i = 0
 while i < len(lines):
@@ -41,6 +43,7 @@ while i < len(lines):
             other = name
         else:
             routers[name] = (ifcs, sw)
+        script_from = i
         continue
     m = re.match(r'^(r\d+) tping (.+)$', l)
     if m:
@@ -78,4 +81,5 @@ for link, ends in sorted(links.items(), key=lambda x: int(x[0])):
     topo.append('    - endpoints: ["%s:%s", "%s:%s"]' % (ends[0] + ends[1]))
 open(os.path.join(lab, 'topo.clab.yml'), 'w').write('\n'.join(topo) + '\n')
 open(os.path.join(lab, 'tpings.txt'), 'w').write(''.join('%s %s\n' % t for t in tpings))
+open(os.path.join(lab, 'script.txt'), 'w').write(''.join(l + '\n' for l in lines[script_from:] if l.strip()))
 print('%d routers, dataplane %s, %d links, %d tpings' % (len(routers), other, len(links), len(tpings)))

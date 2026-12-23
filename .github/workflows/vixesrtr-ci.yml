@@ -58,7 +58,7 @@ jobs:
         if echo "$files" | grep -qE '^(src/|cfg/|misc/pot/|misc/forward/pot_|\.github/scripts/pot-expect\.py$|\.github/workflows/vixesrtr-ci\.yml$)'; then java=true; fi
         if echo "$files" | grep -qE '^(misc/(forward|iface|native|utils|serial)/|cfg/p4lang|\.github/workflows/vixesrtr-ci\.yml$)'; then native=true; fi
         bmv2=false
-        if echo "$files" | grep -qE '^(misc/p4bmv2/|cfg/p4lang1\.ini$|\.github/workflows/vixesrtr-ci\.yml$)'; then bmv2=true; fi
+        if echo "$files" | grep -qE '^(misc/p4bmv2/|cfg/p4lang1\.ini$|misc/pot/potref\.py$|misc/forward/pot_vectors_crc4ever\.txt$|\.github/workflows/vixesrtr-ci\.yml$)'; then bmv2=true; fi
         echo "java=$java" >> "$GITHUB_OUTPUT"
         echo "native=$native" >> "$GITHUB_OUTPUT"
         echo "bmv2=$bmv2" >> "$GITHUB_OUTPUT"
@@ -686,7 +686,7 @@ jobs:
   selftest-heterogeneous:
     name: PoT interoperability across dataplanes (TC-HET)
     needs: [ changes ]
-    if: needs.changes.outputs.java == 'true' || needs.changes.outputs.native == 'true'
+    if: needs.changes.outputs.java == 'true' || needs.changes.outputs.native == 'true' || needs.changes.outputs.bmv2 == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -716,6 +716,15 @@ jobs:
         ./c.sh || true
         for b in p4emu p4dpdk p4xsk p4xdp_user p4xdp_kern p4xdp_pass pcapInt; do test -s ../../binTmp/$b.bin; done
 
+    - name: Prepare the BMv2 dataplane (issue #61, B4)
+      run: |
+        # polkahet20-25 put BMv2 at the node of xsk: the bmv2v shell of misc/pot/p4veth.sh runs
+        # simple_switch_grpc and forwarder.py --polka --pot of this checkout in the test image
+        cd misc/p4bmv2
+        docker run --rm -u $(id -u):$(id -g) -v "$PWD:/p4" -w /p4 p4lang/p4c \
+          p4c-bm2-ss --Wwarn --std p4-16 --target bmv2 --arch v1model --p4runtime-files router.txtpb -o router.json router.p4
+        docker build -q -t vixesrtr/bmv2-polka-test test/polka > /dev/null
+
     - name: Check the generated tests
       run: |
         # cfg/p4lang-polkahet*.tst come from misc/pot/genhet.py and must not be edited by hand
@@ -727,7 +736,8 @@ jobs:
     - name: Run the heterogeneous proof of transit tests
       working-directory: src
       run: |
-        # one chain java - pcap - dpdk - xsk - xdp - java (misc/pot/genhet.py); every image in one
+        # one chain java - pcap - dpdk - xsk - xdp - java (misc/pot/genhet.py; polkahet20-25 with
+        # bmv2 in place of xsk); every image in one
         # run, as root in a network namespace, because p4xsk and p4xdp load xdp programs; one
         # tester run per test, so that the captures of every dataplane port (P4VETH_PCAP) and of
         # the java ends are kept per test, for misc/pot/pothop.py; a dataplane whose controller
@@ -736,7 +746,7 @@ jobs:
         mkdir -p "$cap"
         for t in $(cd ../cfg && ls p4lang-polkahet*.tst | sed 's/\.tst$//'); do
           mkdir -p "$cap/$t"
-          sudo env "PATH=$PATH" P4VETH_PCAP="$cap/$t" P4VETH_RESTART=3 ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester $t other p4lang-pcap.ini other p4lang-dpdk.ini other p4lang-xsk.ini other p4lang-xdp.ini retry 3 < <(sleep 86400 2>/dev/null) > "$cap/$t/tester.log" 2>&1 || true
+          sudo env "PATH=$PATH" P4VETH_PCAP="$cap/$t" P4VETH_RESTART=3 ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester $t other p4lang-pcap.ini other p4lang-dpdk.ini other p4lang-xsk.ini other p4lang-xdp.ini other p4lang-bmv2.ini retry 3 < <(sleep 86400 2>/dev/null) > "$cap/$t/tester.log" 2>&1 || true
           cp ../binTmp/$t-r1-eth1.pcap ../binTmp/$t-r10-eth1.pcap ../binTmp/$t.pot "$cap/$t/" || true
           ../.github/scripts/tester-result.sh "$cap/$t/tester.log"
           grep -aoE "found 1 images for features [a-z]+ polka" "$cap/$t/tester.log" | sort | uniq -c
@@ -797,8 +807,122 @@ jobs:
         calcs = [c["name"] for c in prog.get("calculations", []) if c.get("algo") == "crc16_custom"]
         assert len(calcs) == 1, calcs
         print("crc16_custom calculation:", calcs[0])
+        # and the CRC4EVER hop on the only crc32_custom calculation (issue #61)
+        calcs = [c["name"] for c in prog.get("calculations", []) if c.get("algo") == "crc32_custom"]
+        assert len(calcs) == 1, calcs
+        print("crc32_custom calculation:", calcs[0])
+        regs = [r["name"] for r in prog.get("register_arrays", []) if r["name"].endswith(".pot_lease")]
+        assert len(regs) == 1, regs
+        print("pot lease register:", regs[0])
         info = open("router.txtpb").read()
-        for name in ("act_ipv4_polka_encap_set_nexthop", "act_ipv6_polka_encap_set_nexthop", "ig_ctl_polka.tbl_polka"):
+        for name in ("act_ipv4_polka_encap_set_nexthop", "act_ipv6_polka_encap_set_nexthop", "ig_ctl_polka.tbl_polka",
+                     "act_ipv4_pot_encap_set_nexthop", "act_ipv6_pot_encap_set_nexthop",
+                     "ig_ctl_polka.tbl_pot_port", "ig_ctl_polka.tbl_pot_prof", "ig_ctl_polka.tbl_pot_prot"):
             assert name in info, name
             print("found", name)
         PYEOF
+
+    - name: Run the CRC4EVER vectors through BMv2 crc32_custom (issue #61, B1)
+      working-directory: misc/p4bmv2/test/polka
+      run: |
+        # pot_hash.p4 has the two CRC-32C calculations of CRC4EVER (hop and 0x02 seed); the runner
+        # checks the Java golden vectors and potref.py vectors, and five wrong-parameter controls
+        docker run --rm -u $(id -u):$(id -g) -v "$PWD:/p4" -w /p4 p4lang/p4c \
+          p4c-bm2-ss --Wwarn --std p4-16 -o pot_hash.json pot_hash.p4
+        sudo apt-get install -y -qq python3-scapy > /dev/null
+        img=p4lang/behavioral-model@sha256:e3a58e833414934c9254b45ab8f0b8036789cda11f44360cf9bfe22022b290fd
+        docker pull --quiet "$img"
+        python3 run_pot_vectors.py ../../../forward/pot_vectors_crc4ever.txt pot_hash.json "$img" | tee pot-vectors.txt
+        grep -q '^RESULT: [0-9]* vectors, 0 mismatches, controls ok' pot-vectors.txt
+
+    - name: PolKA forwarding through router.p4 on BMv2 (legacy, without proof of transit)
+      working-directory: misc/p4bmv2/test/polka
+      run: |
+        # forwarder.py --polka without --pot: headend, transit, egress, polynomial change
+        ./run_forwarding.sh | tee forwarding.txt
+        grep -q '^RESULT: [0-9]* checks, 0 failed' forwarding.txt
+
+    - name: Proof of transit through router.p4 on BMv2 (issue #61, B2)
+      working-directory: misc/p4bmv2/test/polka
+      run: |
+        # forwarder.py --polka --pot: message validation, the golden vectors (headend, transit,
+        # egress, every reason), epoch change, legacy PolKA next to PoT, and the stale state
+        # scenarios of ADR-0006 section 12.3 (silent forwarder, kill -9, connection closed,
+        # forwarder and switch restart, CRC programming failure)
+        ./run_pot.sh | tee pot-b2.txt
+        grep -q '^RESULT: [0-9]* checks, 0 failed' pot-b2.txt
+
+  bmv2-e2e:
+    name: BMv2 end to end with Java (${{ matrix.set }})
+    needs: [ changes ]
+    if: needs.changes.outputs.bmv2 == 'true' || needs.changes.outputs.java == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        # issue #61, B3: freeRtr p4lang tests in Containerlab with the BMv2 node (forwarder.py),
+        # both CRC4EVER algorithms, headend (polkapot01), transit and egress with negatives
+        # (polkapot02; +t6 adds an IPv6 transit tunnel), punt fallback (polkapot03), controller
+        # loss, controller disconnection and
+        # switch restart (res); legacy PolKA with and without --pot, and the tests without --pot
+        # (polkapot02 must give the outcomes of before B2: e2e/nopot-baseline)
+        - set: crc32c
+          cases: p4lang-polkapot01:crc32c:pot:res p4lang-polkapot02:crc32c:pot:res p4lang-polkapot02:crc32c+t6:pot p4lang-polkapot03:crc32c:pot
+        - set: rb
+          cases: p4lang-polkapot01:rb:pot:res p4lang-polkapot02:rb+t6:pot:res p4lang-polkapot03:rb:pot
+        - set: legacy
+          cases: p4lang-rout180:-:pot:res p4lang-rout181:-:pot p4lang-rout180:-:nopot:obs p4lang-rout181:-:nopot p4lang-polkapot01:crc32c:nopot p4lang-polkapot02:crc32c:nopot p4lang-polkapot03:crc32c:nopot
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v6
+
+    - name: Setup java
+      uses: actions/setup-java@v5
+      with:
+        distribution: 'temurin'
+        java-version: '25'
+
+    - name: Build the router
+      working-directory: src
+      run: |
+        ./d.sh
+        ./cj.sh
+        ./cp.sh
+        test -s rtr.jar
+
+    - name: Compile router.p4 with p4c
+      working-directory: misc/p4bmv2
+      run: |
+        docker run --rm -u $(id -u):$(id -g) -v "$PWD:/p4" -w /p4 p4lang/p4c \
+          p4c-bm2-ss --Wwarn --std p4-16 --target bmv2 --arch v1model --p4runtime-files router.txtpb -o router.json router.p4
+
+    - name: Install containerlab (pinned release, checksum checked)
+      run: |
+        # the version the VM evidence was taken with; checksum from the release's checksums.txt
+        deb=containerlab_0.83.0_linux_amd64.deb
+        curl -sSfL -o "$RUNNER_TEMP/$deb" "https://github.com/srl-labs/containerlab/releases/download/v0.83.0/$deb"
+        echo "679bce04e29f9f96784b6415d04675bb57ab52ffac3a63277f6157ee3635b998  $RUNNER_TEMP/$deb" | sha256sum -c -
+        sudo apt-get install -y -qq "$RUNNER_TEMP/$deb" tcpdump > /dev/null
+        sudo usermod -aG clab_admins "$USER" || true
+        containerlab version | head -3
+
+    - name: End to end on BMv2 (${{ matrix.set }})
+      env:
+        CASES: ${{ matrix.cases }}
+      run: |
+        # containerlab (setuid) runs for members of clab_admins, a group new in this session: sg
+        rc=0
+        sg clab_admins -c "sh misc/p4bmv2/test/polka/e2e/run_pot_e2e.sh '$RUNNER_TEMP/b3' $CASES" || rc=$?
+        cat "$RUNNER_TEMP/b3/summary.txt"
+        exit $rc
+
+    - name: Keep the end-to-end evidence
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: bmv2-e2e-evidence-${{ matrix.set }}
+        path: ${{ runner.temp }}/b3
+        if-no-files-found: ignore
+        retention-days: 30

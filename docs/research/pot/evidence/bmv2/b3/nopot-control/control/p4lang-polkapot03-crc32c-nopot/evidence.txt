@@ -1,0 +1,27 @@
+== tbl_polka (transit and egress decode)
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x0 2582 packets | Action entry: ig_ctl.ig_ctl_polka.act_route -
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x1 0 packets | Action entry: ig_ctl.ig_ctl_polka.act_forward - a860
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x2 0 packets | Action entry: ig_ctl.ig_ctl_polka.act_forward - 1c58
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x3 0 packets | Action entry: ig_ctl.ig_ctl_polka.act_forward - 57b0
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x4 2312 packets | Action entry: ig_ctl.ig_ctl_polka.act_forward - a2c6
+== PolKA headend routes (IPv4 / IPv6 LPM)
+ig_ctl.ig_ctl_ipv4.tbl_ipv4_fib_lpm entry 0xf 25 packets | Action entry: ig_ctl.ig_ctl_ipv4.act_ipv4_polka_encap_set_nexthop - 00, a2c6
+ig_ctl.ig_ctl_ipv4.tbl_ipv4_fib_lpm entry 0x18 0 packets | Action entry: ig_ctl.ig_ctl_ipv4.act_ipv4_polka_encap_set_nexthop - 00, 57b0
+ig_ctl.ig_ctl_ipv4.tbl_ipv4_fib_lpm entry 0x19 35 packets | Action entry: ig_ctl.ig_ctl_ipv4.act_ipv4_polka_encap_set_nexthop - 00, 57b0
+ig_ctl.ig_ctl_ipv4.tbl_ipv4_fib_lpm entry 0x1c 1146 packets | Action entry: ig_ctl.ig_ctl_ipv4.act_ipv4_polka_encap_set_nexthop - 00, 1c58
+ig_ctl.ig_ctl_ipv6.tbl_ipv6_fib_lpm entry 0x15 0 packets | Action entry: ig_ctl.ig_ctl_ipv6.act_ipv6_polka_encap_set_nexthop - 00, fbfa
+ig_ctl.ig_ctl_ipv6.tbl_ipv6_fib_lpm entry 0x16 35 packets | Action entry: ig_ctl.ig_ctl_ipv6.act_ipv6_polka_encap_set_nexthop - 00, fbfa
+ig_ctl.ig_ctl_ipv6.tbl_ipv6_fib_lpm entry 0x19 25 packets | Action entry: ig_ctl.ig_ctl_ipv6.act_ipv6_polka_encap_set_nexthop - 00, fafe
+ig_ctl.ig_ctl_ipv6.tbl_ipv6_fib_lpm entry 0x1c 1146 packets | Action entry: ig_ctl.ig_ctl_ipv6.act_ipv6_polka_encap_set_nexthop - 00, 20bf
+== PoT headend routes (potroute: IPv4 / IPv6, host and LPM)
+== PoT tables
+== PoT counters (cells not zero; port slot*8 + 0 transit 1 ttl 2 malformed 3 unsupported 4 unknown-profile;
+   profile slot*8 + 0 pass 1 fail 2 route-mismatch 3 stale-epoch 4 alg-mismatch; protected slot: missing)
+== PoT lease (deadline, BMv2 microseconds) and switch time
+RuntimeCmd: Error: Invalid register name (ig_ctl.ig_ctl_pot_lease.pot_lease)
+== interface packet counters (eth2 = CPU port 64, eth3..eth6 = ports 1..4)
+eth2 rx=1095 tx=1095
+eth3 rx=469 tx=461
+eth4 rx=448 tx=438
+eth5 rx=2731 tx=2726
+eth6 rx=2667 tx=2664
