@@ -70,6 +70,10 @@ PROBES = {
     'polkapot02': dict(protected=[('r4', '2.2.2.203 vrf v1 sou lo1'), ('r4', '4321::203 vrf v1 sou lo1'),
                                   ('r3', '2.2.2.214 vrf v1 sou lo1'), ('r4', '2.2.2.201 vrf v1 sou lo1')],
                        legacy=[], info=[R6R5], verifiers=['r3', 'r4']),
+    # ADR-0009 tests 3 and 4 on BMv2: the phases of polkapot01 with the covering routes of polkapot04
+    # in place (it has no r5 and r6, so no legacy probe)
+    'polkapot04': dict(protected=[('r4', '2.2.2.203 vrf v1 sou lo1'), ('r4', '4321::203 vrf v1 sou lo1')],
+                       legacy=[], info=[], verifiers=['r3']),
     'rout180': dict(protected=[], legacy=[R6R5, ('r4', '2.2.2.203 vrf v1 sou lo1')], info=[], verifiers=[]),
 }
 DP = rs.PREFIX + 'dp'

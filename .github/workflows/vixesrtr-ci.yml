@@ -316,9 +316,10 @@ jobs:
         java -Xmx1024m -jar rtr.jar test tester p4lang-polkapot other p4lang5.ini retry 3 < <(sleep 86400) 2>&1 | tee tester-pot.log
         ../.github/scripts/tester-result.sh tester-pot.log
         python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-polkapot*.tst
-        # ADR-0009: polkapot04's captures on r3, no plain ip to the protected prefixes while the
-        # tunnels are shut (the guard punts them; phase 1 recorded them leaving by the covering route)
-        python3 ../misc/pot/mplscheck.py --base . ../cfg/p4lang-polkapot04.tst
+        # ADR-0009 tests 1, 2 and 8: the captures on r3, no plain ip to the protected prefixes while the
+        # tunnels are shut or the routes move (the guard punts them; phase 1 recorded them leaving by the
+        # covering route), and plain ip after the operator removed the routes (polkapot05)
+        python3 ../misc/pot/mplscheck.py --base . ../cfg/p4lang-polkapot0[456].tst
 
     - name: ADR-0009 over p4emu (UDP), reconnection and ownership
       working-directory: src
@@ -405,6 +406,7 @@ jobs:
         ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-polkapot other p4lang-pcap.ini retry 3 < <(sleep 86400) 2>&1 | tee tester-pcap-pot.log
         ../.github/scripts/tester-result.sh tester-pcap-pot.log
         python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-polkapot*.tst
+        python3 ../misc/pot/mplscheck.py --base . ../cfg/p4lang-polkapot0[456].tst
 
     - name: Measure the MTU limits through the dataplane (issue #34, not a gate)
       run: |
@@ -479,6 +481,7 @@ jobs:
         ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-polkapot other p4lang-dpdk.ini retry 3 < <(sleep 86400) 2>&1 | tee tester-dpdk-pot.log
         ../.github/scripts/tester-result.sh tester-dpdk-pot.log
         python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-polkapot*.tst
+        python3 ../misc/pot/mplscheck.py --base . ../cfg/p4lang-polkapot0[456].tst
 
     - name: Measure the MTU limits through the dataplane (issue #34, not a gate)
       run: |
@@ -551,6 +554,7 @@ jobs:
         sudo env "PATH=$PATH" ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-polkapot other p4lang-xsk.ini retry 3 < <(sleep 86400) 2>&1 | tee tester-xsk-pot.log
         ../.github/scripts/tester-result.sh tester-xsk-pot.log
         python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-polkapot*.tst
+        python3 ../misc/pot/mplscheck.py --base . ../cfg/p4lang-polkapot0[456].tst
 
     - name: Measure the MTU limits through the dataplane (issue #34, not a gate)
       run: |
@@ -689,6 +693,7 @@ jobs:
         sudo env "PATH=$PATH" ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-polkapot other p4lang-xdp.ini retry 3 < <(sleep 86400) 2>&1 | tee tester-xdp-pot.log
         ../.github/scripts/tester-result.sh tester-xdp-pot.log
         python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-polkapot*.tst
+        python3 ../misc/pot/mplscheck.py --base . ../cfg/p4lang-polkapot0[456].tst
 
     - name: Measure the MTU limits through the dataplane (issue #34, not a gate)
       run: |
