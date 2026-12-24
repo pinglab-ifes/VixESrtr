@@ -9,7 +9,7 @@
 case "$1" in
 start)
   mkdir -p /dp/cap
-  for i in 2 3 4 5 6; do
+  for i in $(seq 2 "$(cat /dp/ports 2>/dev/null || echo 6)"); do
     for d in in out; do
       tcpdump --immediate-mode -i eth$i -Q $d -s 256 -U -w /dp/cap/eth$i-$d.pcap > /dp/cap/eth$i-$d.log 2>&1 &
     done

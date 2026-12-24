@@ -1,7 +1,7 @@
 # ADR-0009: Protected prefixes stay closed through withdrawal, reconvergence and resynchronisation
 
 - Status: **accepted** (2026-12-23, review in PR #70), with the decisions in "Decided in review".
-- Implementation: not started. Each phase of "Plan, with gates" is its own pull request, merged only after the maintainer's approval.
+- Implementation: phase 1 (reproduction, no change to forwarding) in progress, evidence in `docs/research/pot/evidence/adr-0009-phase1/`. Each phase of "Plan, with gates" is its own pull request, merged only after the maintainer's approval.
 - Date: 2026-12-23
 - Issues: #67 (found in #61, B3 on BMv2); relates to ADR-0006 sections 4 and 10, ADR-0008
 - Scope: CRC4EVER only. Java and every dataplane that installs `potroute`: the p4emu engines (pcap, dpdk, xsk, udp), p4xdp, BMv2, Tofino

@@ -1,0 +1,333 @@
+description polka proof of transit: a covering route carries traffic to a protected prefix while its pot tunnel is down (ADR-0009 phase 1)
+
+! ADR-0009 phase 1, regression test 1 on the java reference, reproduction: nothing here changes
+! forwarding, the test asserts the gap as it is today; phase 2 inverts the down window
+! the topology of p4lang-polkapot04 without a dataplane: r1 forwards in software and is the pot
+! headend, r3 the pot egress (enforce), r4 the source; r4's traffic to 2.2.2.203 and 4321::203
+! reaches r1 over r4's polka tunnel and r1 routes it into the pot tunnels tun11 and tun12
+! after the gate, r1 gets covering routes, 2.2.2.0/24 and 4321::/16, by plain ip to r3
+! steady: r3 verifies (pass)
+! down: the tunnels are shut on r1; the static routes into them go, java's own table falls to
+! the covering routes, and r4's pings to the protected prefixes are still delivered, as plain
+! ip: r3 verifies nothing more and counts nothing missing
+! up: the tunnels come back and r3 verifies again
+! r3 answers by plain ip, so only the direction r4 to r3 depends on the tunnels
+
+! frames on r3's link (misc/pot/mplscheck.py): r4's echoes to the protected prefixes arrive
+! as proof of transit (0x88b5) in steady and up, and as plain ip in the down window (the gap)
+! mplscheck ../binTmp/mpls-polkapot16-r3-eth1.pcap type=0800 src=2.2.2.204 dst=2.2.2.203 min=5
+! mplscheck ../binTmp/mpls-polkapot16-r3-eth1.pcap type=86dd src=4321::204 dst=4321::203 min=5
+! mplscheck ../binTmp/mpls-polkapot16-r3-eth1.pcap type=88b5 src=2.2.2.204 dst=2.2.2.203 min=10
+! mplscheck ../binTmp/mpls-polkapot16-r3-eth1.pcap type=88b5 src=4321::204 dst=4321::203 min=10
+addrouter r1
+int eth1 eth 0000.0000.1111 $3a$ $3b$
+int eth2 eth 0000.0000.1111 $4a$ $4b$
+!
+vrf def v1
+ rd 1:1
+ label-mode per-prefix
+ exit
+int lo0
+ vrf for v1
+ ipv4 addr 2.2.2.101 255.255.255.255
+ ipv6 addr 4321::101 ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+ exit
+int lo1
+ vrf for v1
+ ipv4 addr 2.2.2.201 255.255.255.255
+ ipv6 addr 4321::201 ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+ exit
+router lsrp4 1
+ vrf v1
+ router 4.4.4.1
+ segrout 10 1 pop
+ justadvert lo0
+ exit
+router lsrp6 1
+ vrf v1
+ router 6.6.6.1
+ segrout 10 1 pop
+ justadvert lo0
+ exit
+int eth1
+ vrf for v1
+ ipv4 addr 1.1.1.1 255.255.255.0
+ ipv6 addr 1234:1::1 ffff:ffff::
+ ipv6 ena
+ mpls enable
+ polka enable 1 65536 10
+ polka pot crc4ever-crc32c
+ router lsrp4 1 ena
+ router lsrp6 1 ena
+ exit
+int eth2
+ vrf for v1
+ ipv4 addr 1.1.2.1 255.255.255.0
+ ipv6 addr 1234:2::1 ffff:ffff::
+ ipv6 ena
+ mpls enable
+ polka enable 1 65536 10
+ router lsrp4 1 ena
+ router lsrp6 1 ena
+ exit
+pot-profile p4
+ id 101
+ exit
+pot-profile p6
+ id 102
+ exit
+int tun11
+ tun sou lo0
+ tun dest 2.2.2.103
+ tun vrf v1
+ tun mod polka
+ tun pot-profile p4
+ vrf for v1
+ ipv4 addr 1.1.11.1 255.255.255.0
+ exit
+int tun12
+ tun sou lo0
+ tun dest 4321::103
+ tun vrf v1
+ tun mod polka
+ tun pot-profile p6
+ vrf for v1
+ ipv6 addr 1234:11::1 ffff:ffff::
+ exit
+int tun21
+ tun sou lo0
+ tun dest 2.2.2.104
+ tun vrf v1
+ tun mod polka
+ vrf for v1
+ ipv4 addr 1.1.12.1 255.255.255.0
+ exit
+int tun22
+ tun sou lo0
+ tun dest 4321::104
+ tun vrf v1
+ tun mod polka
+ vrf for v1
+ ipv6 addr 1234:12::1 ffff:ffff::
+ exit
+ipv4 route v1 2.2.2.203 255.255.255.255 1.1.11.2
+ipv4 route v1 2.2.2.204 255.255.255.255 1.1.12.2
+ipv6 route v1 4321::203 ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff 1234:11::2
+ipv6 route v1 4321::204 ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff 1234:12::2
+!
+
+addrouter r3
+int eth1 eth 0000.0000.3333 $3b$ $3a$
+!
+vrf def v1
+ rd 1:1
+ label-mode per-prefix
+ exit
+int lo0
+ vrf for v1
+ ipv4 addr 2.2.2.103 255.255.255.255
+ ipv6 addr 4321::103 ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+ exit
+int lo1
+ vrf for v1
+ ipv4 addr 2.2.2.203 255.255.255.255
+ ipv6 addr 4321::203 ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+ exit
+router lsrp4 1
+ vrf v1
+ router 4.4.4.3
+ segrout 10 3
+ justadvert lo0
+ justadvert eth1
+ exit
+router lsrp6 1
+ vrf v1
+ router 6.6.6.3
+ segrout 10 3
+ justadvert lo0
+ justadvert eth1
+ exit
+int eth1
+ vrf for v1
+ ipv4 addr 1.1.1.2 255.255.255.0
+ ipv6 addr 1234:1::2 ffff:ffff::
+ mpls enable
+ polka enable 3 65536 10
+ polka pot crc4ever-crc32c
+ router lsrp4 1 ena
+ router lsrp6 1 ena
+ exit
+pot-profile p4
+ id 101
+ vrf v1
+ path 2.2.2.103
+ exit
+pot-profile p6
+ id 102
+ vrf v1
+ path 4321::103
+ exit
+int tun11
+ tun sou lo0
+ tun dest 2.2.2.101
+ tun vrf v1
+ tun mod polka
+ vrf for v1
+ ipv4 addr 1.1.11.2 255.255.255.0
+ exit
+int tun12
+ tun sou lo0
+ tun dest 4321::101
+ tun vrf v1
+ tun mod polka
+ vrf for v1
+ ipv6 addr 1234:11::2 ffff:ffff::
+ exit
+ipv4 route v1 2.2.2.201 255.255.255.255 1.1.1.1
+ipv4 route v1 2.2.2.204 255.255.255.255 1.1.1.1
+ipv6 route v1 4321::201 ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff 1234:1::1
+ipv6 route v1 4321::204 ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff 1234:1::1
+!
+
+addrouter r4
+int eth1 eth 0000.0000.4444 $4b$ $4a$
+!
+vrf def v1
+ rd 1:1
+ label-mode per-prefix
+ exit
+int lo0
+ vrf for v1
+ ipv4 addr 2.2.2.104 255.255.255.255
+ ipv6 addr 4321::104 ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+ exit
+int lo1
+ vrf for v1
+ ipv4 addr 2.2.2.204 255.255.255.255
+ ipv6 addr 4321::204 ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+ exit
+router lsrp4 1
+ vrf v1
+ router 4.4.4.4
+ segrout 10 4
+ justadvert lo0
+ justadvert eth1
+ exit
+router lsrp6 1
+ vrf v1
+ router 6.6.6.4
+ segrout 10 4
+ justadvert lo0
+ justadvert eth1
+ exit
+int eth1
+ vrf for v1
+ ipv4 addr 1.1.2.2 255.255.255.0
+ ipv6 addr 1234:2::2 ffff:ffff::
+ mpls enable
+ polka enable 4 65536 10
+ router lsrp4 1 ena
+ router lsrp6 1 ena
+ exit
+int tun11
+ tun sou lo0
+ tun dest 2.2.2.101
+ tun vrf v1
+ tun mod polka
+ vrf for v1
+ ipv4 addr 1.1.12.2 255.255.255.0
+ exit
+int tun12
+ tun sou lo0
+ tun dest 4321::101
+ tun vrf v1
+ tun mod polka
+ vrf for v1
+ ipv6 addr 1234:12::2 ffff:ffff::
+ exit
+ipv4 route v1 2.2.2.201 255.255.255.255 1.1.12.1
+ipv4 route v1 2.2.2.203 255.255.255.255 1.1.12.1
+ipv6 route v1 4321::201 ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff 1234:12::1
+ipv6 route v1 4321::203 ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff 1234:12::1
+!
+
+r3 pcap eth1 ../binTmp/mpls-polkapot16-r3-eth1.pcap
+r1 tping 100 10 1.1.1.2 vrf v1
+r1 tping 100 10 1234:1::2 vrf v1
+r1 tping 100 10 1.1.2.2 vrf v1
+r1 tping 100 10 1234:2::2 vrf v1
+r1 tping 100 10 2.2.2.103 vrf v1 sou lo0
+r1 tping 100 10 4321::103 vrf v1 sou lo0
+r1 tping 100 10 2.2.2.104 vrf v1 sou lo0
+r1 tping 100 10 4321::104 vrf v1 sou lo0
+r3 tping 100 10 2.2.2.101 vrf v1 sou lo0
+r3 tping 100 10 4321::101 vrf v1 sou lo0
+r4 tping 100 10 2.2.2.101 vrf v1 sou lo0
+r4 tping 100 10 4321::101 vrf v1 sou lo0
+r4 tping 100 10 2.2.2.203 vrf v1 sou lo1
+r4 tping 100 10 4321::203 vrf v1 sou lo1
+r3 tping 100 10 2.2.2.204 vrf v1 sou lo1
+r3 tping 100 10 4321::204 vrf v1 sou lo1
+
+r1 send conf t
+r1 send ipv4 route v1 2.2.2.0 255.255.255.0 1.1.1.2
+r1 send ipv6 route v1 4321:: ffff:: 1234:1::2
+r1 send end
+sleep 3000
+r4 tping 100 10 2.2.2.203 vrf v1 sou lo1
+r4 tping 100 10 4321::203 vrf v1 sou lo1
+r3 tping 100 10 2.2.2.204 vrf v1 sou lo1
+r3 tping 100 10 4321::204 vrf v1 sou lo1
+
+r3 send clear polka pot counters
+r3 sync
+r4 tping 100 10 2.2.2.203 vrf v1 sou lo1
+r4 tping 100 10 4321::203 vrf v1 sou lo1
+sleep 1000
+r3 output show polka pot counters | exclude steady
+
+r1 send conf t
+r1 send interface tun11
+r1 send shutdown
+r1 send exit
+r1 send interface tun12
+r1 send shutdown
+r1 send exit
+r1 send end
+sleep 5000
+r4 tping 100 10 2.2.2.203 vrf v1 sou lo1
+r4 tping 100 10 4321::203 vrf v1 sou lo1
+sleep 1000
+r3 output show polka pot counters | exclude down
+
+r1 send conf t
+r1 send interface tun11
+r1 send no shutdown
+r1 send exit
+r1 send interface tun12
+r1 send no shutdown
+r1 send exit
+r1 send end
+r4 tping 100 30 2.2.2.203 vrf v1 sou lo1
+r4 tping 100 30 4321::203 vrf v1 sou lo1
+sleep 3000
+r4 tping 100 10 2.2.2.203 vrf v1 sou lo1
+r4 tping 100 10 4321::203 vrf v1 sou lo1
+sleep 1000
+r3 output show polka pot counters | exclude up
+
+output ../binTmp/mpls-polkapot16.pot
+pot-test mpls-polkapot16
+pot-expect r3@steady p4 pass>0 fail=0 route-mismatch=0 stale-epoch=0 alg-mismatch=0 unresolved=0 disabled=0 missing=0
+pot-expect r3@steady p6 pass>0 fail=0 route-mismatch=0 stale-epoch=0 alg-mismatch=0 unresolved=0 disabled=0 missing=0
+pot-expect r3@down p4 d@steady:pass=0 d@steady:missing=0 fail=0
+pot-expect r3@down p6 d@steady:pass=0 d@steady:missing=0 fail=0
+pot-expect r3@up p4 d@down:pass>0 fail=0 missing=0
+pot-expect r3@up p6 d@down:pass>0 fail=0 missing=0
+pot-router r3@steady
+<!>show:0
+pot-router r3@down
+<!>show:1
+pot-router r3@up
+<!>show:2
+!

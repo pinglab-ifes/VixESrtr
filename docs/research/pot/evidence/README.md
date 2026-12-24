@@ -22,6 +22,7 @@ This directory keeps the raw results behind every validation claim of the PoT in
 | [tc-het/](tc-het/README.md) | TC-HET: Java, p4pcap, p4dpdk, p4xsk and p4xdp in one chain, every role on every backend | 122c0217c7 | #53 |
 | [adr-0008-phase1/](adr-0008-phase1/README.md) | labelled traffic past a PoT headend, reproduced (the original failing evidence) | c82402e982 | #57 |
 | [adr-0008-phase2/](adr-0008-phase2/README.md) | segment routing labels steered into the PoT route; compatibility and regression runs | 7fea6da6b2 | #58 |
+| [adr-0009-phase1/](adr-0009-phase1/README.md) | protected prefixes left to a covering route, reproduced: PoT tunnel down (Java, p4udp, BMv2 end to end), ownership of a key (p4udp, BMv2), controller loss (BMv2); the reconnection not reproduced on p4udp | de3dd976a2 | (in progress) |
 | [bmv2/](bmv2/README.md) | CRC4EVER on BMv2 (#61): B1 CRC-32C on `crc32_custom`; B2 `router.p4` and `forwarder.py --pot`, golden vectors and stale state; B3 end to end with Java in Containerlab, with resilience and the comparison without `--pot`; B4 BMv2 in TC-HET; the idle timeout of #66 | 493525b0dc (B3, B4), b9fcfcedaf and a74d679872 (#66) | #64, #66 |
 | [tofino/](tofino/README.md) | CRC4EVER on Tofino (#17): T1, the program compiled for Tofino 1 and 2 with every profile, stages and resources against the baseline; T2, the controller and `tofino-model` tests of the Tofino 1 and Tofino 2 profiles (functional); TC-HET, Tofino 2 with pcap, dpdk, BMv2 and Java (polkahet26-31) | 2f6463f88c (T1), 8111023eae (T2), 9c977e9a1b (TC-HET), a28bf1f8cb (tokens) | (in progress) |
 
@@ -48,6 +49,8 @@ This directory keeps the raw results behind every validation claim of the PoT in
 | `adr-0008-phase2/run1.tar.xz` | `3921c045fed220f56e78a14e99a9d5dc96361c179cd30d947fbb9fd1df6b825e` |
 | `adr-0008-phase2/run2.tar.xz` | `b79eceb2c612f03dc039832a20588de38331da7e0aad9010171a4be864d4595b` |
 | `adr-0008-phase2/unpriv.tar.xz` | `337ba969a8cd4f62434629f99de53d3e4b1c3e0b61bfe78e82cc63b93a326fb3` |
+| `adr-0009-phase1/run1.tar.xz` | `bf0baac460294ceb5d7f5cc963783978b662232528fe2c81d73fe26f605ebda8` |
+| `adr-0009-phase1/run2.tar.xz` | `284f93314c18d9b3d09e94be2228c9c4eea609ccacfc8a1035f60a8900235e1d` |
 
 ## For a publication
 

@@ -11,7 +11,9 @@ A test declares its checks as comment lines, one per expectation:
 conditions, all must hold for a frame to count:
   labels=16003,16004   the exact label stack, top first ('-' for none)
   type=88b5            the outer ethertype (8847 for mpls)
-  src=A dst=B          the addresses of the ip packet under the labels
+  src=A dst=B          the addresses of the ip packet under the labels; for a polka (8842) or
+                       proof of transit (88b5) frame, of the packet it carries, matched only when
+                       the check names that type, so that checks without a type keep their meaning
   icmp=echo:4369       an icmp echo request (or reply:<id>) with that identifier
   min=N max=N          how many frames must match (default min=1)
 
@@ -29,6 +31,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pothop  # noqa: E402
 
 
+POLKA = (0x8842, 0x88b5)
+
+
 def parse(fr):
     """(outer ethertype, label stack, (src, dst) or None, icmp (kind, id) or None)"""
     typ = struct.unpack(">H", fr[12:14])[0]
@@ -42,6 +47,12 @@ def parse(fr):
         if w & 0x100:
             typ = {4: 0x0800, 6: 0x86dd}.get(p[0] >> 4, 0) if p else 0
             break
+    if typ in POLKA and len(p) >= 20:
+        # polka: version, ttl, inner ethertype, routeid (16); proof of transit adds validator,
+        # algorithm, body length, epoch, profile (4) and the body, as misc/pot/pothop.py reads it
+        inner = struct.unpack(">H", p[2:4])[0]
+        skip = 20 if typ == 0x8842 else (28 + p[22] if len(p) >= 28 else len(p))
+        typ, p = inner, p[skip:]
     pr = pothop.ip_pair(typ, p)
     pr = pr[:2] if pr else None
     icmp = None
@@ -56,6 +67,8 @@ def parse(fr):
 
 def matches(f, cond):
     outer, labs, pr, icmp = f
+    if outer in POLKA and "type" not in cond:
+        pr = None
     for k, v in cond.items():
         if k == "labels":
             want = () if v == "-" else tuple(int(x) for x in v.split(","))

@@ -18,6 +18,10 @@ Sections:
   F  CRC programming failure: nothing announced or installed, PoT never forwarded
   G  idle timeout (issue #66): a control plane silent with the connection open closes PoT
      after --pot-idle seconds; keepalives and any other line keep it alive; reconnection
+  H  ADR-0009 phase 1 (reproduction, the gap asserted as it is today): with a covering route,
+     a delete of another kind (myaddr4_del, droproute4_del, route4_del) on a potroute key, and
+     potroute4_del on a punted key, remove the entry; so does the loss of the controller; the
+     frame then leaves as plain ip by the covering route
 
 Usage: test_pot.py <pot_vectors_crc4ever.txt>
 """
@@ -683,6 +687,98 @@ time.sleep(1)
 check('G6 default idle timeout %d s' % 100, 'pot: idle timeout 100 s' in open('/w/forwarder.log').read()[log0:])
 end_session(c)
 
+# ================================================================== H
+section = 'H'
+print('== H: ownership of a key and control loss with a covering route (ADR-0009 phase 1)', flush=True)
+# reproduction: the gap as it is today, asserted; ADR-0009 phases 2 and 3 invert H2 to H6.
+# 10.9.0.0/16 covers the protected 10.9.9.0/24 by plain ip to the same neighbour; every
+# address is local otherwise (base), so a frame that no route takes goes to the CPU port.
+# Each case starts from an empty switch and a new forwarder: a delete the forwarder cannot
+# complete ends it (an unhandled P4Runtime error), and that is recorded, not avoided
+COVER = 'route4_add 10.9.0.0/16 4100 10.0.2.2 1 1'
+PROUTE = 'potroute4_%s %d 10.9.9.0/24 4100 10.0.2.2 1 ' + POT_RID + ' 101 01 0 static 00000000'
+h_log0 = len(open('/w/forwarder.log').read())
+
+
+def what():
+    pot_out, plain_out, cpu = headend_frames()
+    if len(pot_out) == 1 and not plain_out:
+        return 'pot'
+    if len(plain_out) == 1 and not pot_out:
+        return 'plain'
+    if not pot_out and not plain_out:
+        return 'punt' if cpu else 'drop'
+    return 'other'
+
+
+def h_session():
+    stop('fw', signal.SIGKILL)
+    stop('sw', signal.SIGKILL)
+    start_switch()
+    c = start_forwarder()
+    pot_session(c)
+    c.send(COVER)
+    time.sleep(1)
+    return c
+
+
+def h_fate(c, log0):
+    """whether the forwarder is still connected, and the error that ended it if not"""
+    end = time.time() + 5
+    while time.time() < end and procs['fw'].poll() is None:
+        time.sleep(0.2)
+    if procs['fw'].poll() is None:
+        return 'forwarder still connected'
+    log = open('/w/forwarder.log').read()[log0:]
+    err = [ln.strip() for ln in log.splitlines() if 'Error' in ln or 'status = ' in ln]
+    return 'forwarder exited (%s)' % ('; '.join(err[-2:]) if err else 'no error logged')
+
+
+# H2 to H4: a delete of another kind on the key of a potroute (B3: Java sends myaddr4_del for a
+# protected prefix after a reconnection, while the neighbour table is rebuilt)
+for n, name, delete in ((2, 'myaddr4_del', 'myaddr4_del 10.9.9.0/24 -1 1'),
+                        (3, 'droproute4_del', 'droproute4_del 10.9.9.0/24 1'),
+                        (4, 'route4_del', 'route4_del 10.9.9.0/24 4100 10.0.2.2 1 1')):
+    c = h_session()
+    got = what()
+    if n == 2:
+        check('H1 potroute and covering route installed: frame leaves as PoT', got == 'pot', got)
+    log0 = len(open('/w/forwarder.log').read())
+    c.send(delete)
+    time.sleep(1)
+    got = what()
+    fate = h_fate(c, log0)
+    check('H%d %s on the potroute key: entry gone, frame leaves as plain ip (gap today)' % (n, name), got == 'plain',
+          '%s; %s' % (got, fate))
+    c.close()
+# H5 potroute4_del on the key of a punt
+c = h_session()
+c.pot('potroute4', PROUTE % ('del', c.nextop()))
+c.send('myaddr4_add 10.9.9.0/24 -1 1')
+time.sleep(1)
+got = what()
+check('H5 punt (myaddr4) installed on the key: frame goes to the CPU port', got == 'punt', got)
+log0 = len(open('/w/forwarder.log').read())
+st = c.pot('potroute4', PROUTE % ('del', c.nextop()))
+got = what()
+check('H5 potroute4_del on the punted key: punt gone, frame leaves as plain ip (gap today)', got == 'plain',
+      '%s; %s; %s' % (' '.join(st[6:]) if st else 'no answer', got, h_fate(c, log0)))
+c.close()
+# H6 control connection closed (the ctl-clear phase of B3): the forwarder removes its PoT state
+c = h_session()
+got = what()
+check('H6 potroute installed: frame leaves as PoT', got == 'pot', got)
+end_session(c)
+time.sleep(1)
+check('H6 control connection closed: every PoT entry removed',
+      [entries(t) for t in ('tbl_pot_port', 'tbl_pot_prof', 'tbl_pot_prot')] == [0, 0, 0])
+got = what()
+check('H6 control connection closed: frame leaves as plain ip by the covering route (gap today)', got == 'plain', got)
+stop('fw', signal.SIGKILL)
+stop('sw', signal.SIGKILL)
+h_log1 = len(open('/w/forwarder.log').read())
+start_switch()
+
 # ================================================================== F
 section = 'F'
 print('== F: CRC programming failure', flush=True)
@@ -705,6 +801,9 @@ stop('fw')
 stop('sw')
 
 log = open('/w/forwarder.log').read()
+# the tracebacks of section H are part of what it records (an unhandled P4Runtime error ends
+# the forwarder); every other part of the log must have none
+log = log[:h_log0] + log[h_log1:]
 if 'Traceback' in log:
     print(log[log.index('Traceback'):][:3000])
     results.append(('-', 'forwarder traceback', False))

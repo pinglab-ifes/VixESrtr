@@ -51,6 +51,11 @@ while i < len(lines):
     i += 1
 
 os.makedirs(lab, exist_ok=True)
+# the BMv2 node waits for its interfaces before it starts (dp-entry.sh): tell it how many the
+# test gives it (eth1 management, eth2 CPU port, eth3.. data ports); 6 when the file is absent
+dp_ifcs = sorted(int(ifc[3:]) for link in links.values() for node, ifc in link if node == 'dp')
+os.makedirs(os.path.join(lab, 'dp'), exist_ok=True)
+open(os.path.join(lab, 'dp', 'ports'), 'w').write('%d\n' % max(dp_ifcs))
 for name, (ifcs, sw) in routers.items():
     d = os.path.join(lab, name)
     os.makedirs(d, exist_ok=True)
