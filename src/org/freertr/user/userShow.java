@@ -2469,6 +2469,35 @@ public class userShow {
                     rdr.putStrTab(lst);
                     return null;
                 }
+                if (a.equals("protect")) {
+                    userFormat lst = new userFormat("|", "protect|tunnel|profile|active|java|guard-drop");
+                    for (int i = 0; i < cfgAll.vrfs.size(); i++) {
+                        cfgVrf vrf = cfgAll.vrfs.get(i);
+                        if (vrf == null) {
+                            continue;
+                        }
+                        ipFwd[] fwds = new ipFwd[]{vrf.fwd4, vrf.fwd6};
+                        for (int f = 0; f < fwds.length; f++) {
+                            List<org.freertr.pot.potGuard.entry> gl = fwds[f].potGuarded;
+                            for (int o = 0; o < gl.size(); o++) {
+                                org.freertr.pot.potGuard.entry ge = gl.get(o);
+                                lst.add(vrf.name + ":" + fwds[f].ipVersion + ":" + addrPrefix.ip2str(ge.prefix) + "|" + ge.tunnel + "|" + ge.profile + "|" + ge.active + "|" + org.freertr.pot.potGuard.javaStateOf(fwds[f], ge.prefix) + "|" + org.freertr.pot.potGuard.getDrops(fwds[f], ge.prefix));
+                            }
+                        }
+                    }
+                    rdr.putStrTab(lst);
+                    List<String> own = new ArrayList<String>();
+                    for (int i = 0; i < cfgAll.dmnP4lang.size(); i++) {
+                        cfgAll.dmnP4lang.get(i).getPotOwn(own);
+                    }
+                    lst = new userFormat("|", "dpprotect|server|kind|reason");
+                    for (int i = 0; i < own.size(); i++) {
+                        String[] r = own.get(i).split(" ", 5);
+                        lst.add(r[3] + ":" + r[0] + ":" + r[1] + ":" + r[2] + "|" + r[3] + "|" + r[4].replaceFirst(" ", "|").replaceAll(" ", "-"));
+                    }
+                    rdr.putStrTab(lst);
+                    return null;
+                }
                 if (a.equals("install")) {
                     userFormat lst = new userFormat("|", "entry|server|table|key|state|operation|reason");
                     List<String> rows = new ArrayList<String>();

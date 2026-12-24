@@ -68,11 +68,11 @@ PLANS = {
                        negatives=['2.2.2.211', '2.2.2.212'], software=False,
                        protected={'2.2.2.203': 'eth3', '4321::203': 'eth3', '2.2.2.214': 'eth4', '2.2.2.201': CPU}),
     'polkapot03': dict(kinds=[], negatives=[], software=True, protected={}),
-    # ADR-0009 phase 1 (reproduction): with the pot tunnels shut, the covering routes carry the
-    # protected destinations as plain ip; those frames are the gap the phase records, so they
-    # must exist, and are not problems; phase 2 removes gap and they become problems again
+    # ADR-0009: with the pot tunnels shut and covering routes present, the protected destinations
+    # are punted to Java by their guard and never leave as plain ip (phase 1 ran this plan with
+    # gap=True, the frames of the gap expected; phase 2 made them problems again)
     'polkapot04': dict(kinds=['headend4', 'headend6'], negatives=[], software=False,
-                       protected={'2.2.2.203': 'eth3', '4321::203': 'eth3'}, gap=True),
+                       protected={'2.2.2.203': 'eth3', '4321::203': 'eth3'}),
     'nopot01': dict(kinds=[], negatives=[], software=True, protected={}),
     # without --pot BMv2 hands plain PolKA on the protected route to Java, which drops it
     # (r1 counts missing): a negative destination on the CPU port is the behaviour of before B2

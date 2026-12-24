@@ -1222,6 +1222,43 @@ public class servP4lang extends servGeneric implements prtServS, servGenFwdr, if
     protected final TreeMap<String, String[]> potFallback = new TreeMap<String, String[]>();
 
     /**
+     * owner of the dataplane key of each protected prefix (ADR-0009 section
+     * 3): afi vrf prefix to kind (pot, punt), reason, and for a potroute the
+     * table, the key and the arguments after the operation of its deletion
+     */
+    protected final TreeMap<String, String[]> potOwn = new TreeMap<String, String[]>();
+
+    /**
+     * the forwarder of a dataplane vrf
+     *
+     * @param afi 4 or 6
+     * @param vrf dataplane vrf
+     * @return forwarder, null if not exported
+     */
+    protected org.freertr.ip.ipFwd potVrfFwd(String afi, int vrf) {
+        for (int i = 0; i < expVrf.size(); i++) {
+            servP4langVrf v = expVrf.get(i);
+            if ((v == null) || (v.id != vrf) || (v.vrf == null)) {
+                continue;
+            }
+            return afi.equals("4") ? v.vrf.fwd4 : v.vrf.fwd6;
+        }
+        return null;
+    }
+
+    /**
+     * get the owners of the protected keys of this dataplane
+     *
+     * @param lst list to append to: afi vrf prefix, server, kind, reason
+     */
+    public void getPotOwn(List<String> lst) {
+        for (java.util.Map.Entry<String, String[]> m : potOwn.entrySet()) {
+            String[] v = m.getValue();
+            lst.add(m.getKey() + " " + srvName + " " + v[0] + " " + v[1]);
+        }
+    }
+
+    /**
      * invalid potstate lines received
      */
     protected long potBadState;

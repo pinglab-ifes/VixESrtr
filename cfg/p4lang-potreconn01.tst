@@ -1,23 +1,23 @@
-description p4lang: a controller reconnection with a covering route to a protected prefix (ADR-0009 phase 1)
+description p4lang: a controller reconnection with a covering route keeps a protected prefix closed (ADR-0009)
 
-! ADR-0009 phase 1, regression test 3 on a c engine, reproduction: nothing here changes forwarding
+! ADR-0009 regression test 3 on a c engine; phase 1 ran it as a reproduction (not reproduced on
+! p4udp, docs/research/pot/evidence/adr-0009-phase1/), phase 2 asserts the closed window
 ! p4lang-polkapot04 until its steady phase (the covering routes 2.2.2.0/24 and 4321::/16 by plain
 ! ip to r3 configured after the gate); then r1 clears its p4lang connection while r4 pings the
 ! protected prefixes every 100 ms; the engine exits when its controller closes the connection,
 ! and cfg/p4lang5r.ini starts it again (misc/pot/respawn.sh); java programs it from scratch
-! asserted: one more negotiation, the potroutes installed again, r3 verifying again, no fail
-! recorded, not asserted: the plain ip echoes to the protected prefixes that reached r3 while the
-! dataplane had the covering route and not yet the potroute; the order of the messages java sends
-! is in the engine's own log when RESPAWN_LOG is set (the ADR-0009 phase 1 evidence)
+! asserted: one more negotiation, the potroutes installed again on the keys the guard punts
+! first (ADR-0009 section 4: the punt of every protected prefix before any other route of the
+! vrf), r3 verifying again, no fail, and no plain ip echo to a protected prefix on r3's link;
+! the order of the messages java sends is in the engine's own log when RESPAWN_LOG is set
 ! run with: test tester p4lang-potreconn01 other p4lang5r.ini
 
 ! frames on r3's link (misc/pot/mplscheck.py): r4's echoes to the protected prefixes arrive as
-! proof of transit before and after the reconnection (asserted); plain ip ones, sent while the
-! dataplane was reprogrammed, are counted and not asserted (min=0): the window is a matter of timing
+! proof of transit before and after the reconnection, and never as plain ip
 ! mplscheck ../binTmp/p4lang-potreconn01-r3-eth1.pcap type=88b5 src=2.2.2.204 dst=2.2.2.203 min=10
 ! mplscheck ../binTmp/p4lang-potreconn01-r3-eth1.pcap type=88b5 src=4321::204 dst=4321::203 min=10
-! mplscheck ../binTmp/p4lang-potreconn01-r3-eth1.pcap type=0800 src=2.2.2.204 dst=2.2.2.203 min=0
-! mplscheck ../binTmp/p4lang-potreconn01-r3-eth1.pcap type=86dd src=4321::204 dst=4321::203 min=0
+! mplscheck ../binTmp/p4lang-potreconn01-r3-eth1.pcap type=0800 src=2.2.2.204 dst=2.2.2.203 min=0 max=0
+! mplscheck ../binTmp/p4lang-potreconn01-r3-eth1.pcap type=86dd src=4321::204 dst=4321::203 min=0 max=0
 addrouter r1
 int eth1 eth 0000.0000.1111 $1a$ $1b$
 int eth2 eth 0000.0000.1111 $2b$ $2a$
@@ -338,6 +338,7 @@ r4 tping 100 30 4321::203 vrf v1 sou lo1
 sleep 3000
 r1 output show p4lang p4 status | include .
 r1 output show polka pot install | exclude rec
+r1 output show polka pot protect | exclude rec
 r4 tping 100 10 2.2.2.203 vrf v1 sou lo1
 r4 tping 100 10 4321::203 vrf v1 sou lo1
 sleep 1000
@@ -353,6 +354,10 @@ pot-expect r1@conn2 reconn d@conn1:value=1
 pot-expect r1@rec potroute4:1:101:01:0:2.2.2.203/32 state=installed
 pot-expect r1@rec potroute6:1:102:01:0:4321::203/128 state=installed
 pot-expect r1@rec p4 fail=0 no-ack=0 stale=0 unknown=0 mismatch=0 invalid=0
+pot-expect r1@rec p4:4:1:2.2.2.203/32 kind=pot reason=installed
+pot-expect r1@rec p4:6:1:4321::203/128 kind=pot reason=installed
+pot-expect r1@rec v1:4:2.2.2.203/32 java=pot
+pot-expect r1@rec v1:6:4321::203/128 java=pot
 pot-expect r3@rec p4 d@steady:pass>0 fail=0
 pot-expect r3@rec p6 d@steady:pass>0 fail=0
 pot-router r1@steady
@@ -365,6 +370,7 @@ pot-router r1@conn2
 <!>show:3
 pot-router r1@rec
 <!>show:4
-pot-router r3@rec
 <!>show:5
+pot-router r3@rec
+<!>show:6
 !

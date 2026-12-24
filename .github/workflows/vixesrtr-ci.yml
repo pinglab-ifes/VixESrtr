@@ -316,21 +316,24 @@ jobs:
         java -Xmx1024m -jar rtr.jar test tester p4lang-polkapot other p4lang5.ini retry 3 < <(sleep 86400) 2>&1 | tee tester-pot.log
         ../.github/scripts/tester-result.sh tester-pot.log
         python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-polkapot*.tst
-        # ADR-0009 phase 1: polkapot04's captures on r3 (plain ip to the protected prefixes in the
-        # window with the tunnels shut, the gap as it is today)
+        # ADR-0009: polkapot04's captures on r3, no plain ip to the protected prefixes while the
+        # tunnels are shut (the guard punts them; phase 1 recorded them leaving by the covering route)
         python3 ../misc/pot/mplscheck.py --base . ../cfg/p4lang-polkapot04.tst
 
-    - name: ADR-0009 phase 1 over p4emu (UDP), reproduction
+    - name: ADR-0009 over p4emu (UDP), reconnection and ownership
       working-directory: src
       run: |
-        # regression test 3: the controller clears its connection; misc/pot/respawn.sh (p4lang5r.ini)
-        # starts the engine again, and the engine's log keeps the order of what java sends it
+        # regression tests 3 and 4: the controller clears its connection; misc/pot/respawn.sh
+        # (p4lang5r.ini) starts the engine again (a restart with empty tables), and the engine's
+        # log keeps the order of what java sends it: the guards first, no plain ip on r3's link
         RESPAWN_LOG=$PWD/../binTmp/p4lang-potreconn01-engine.log \
           java -Xmx1024m -jar rtr.jar test tester p4lang-potreconn01 other p4lang5r.ini retry 3 < <(sleep 86400) 2>&1 | tee tester-reconn.log
         ../.github/scripts/tester-result.sh tester-reconn.log
         python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-potreconn01.tst
         python3 ../misc/pot/mplscheck.py --base . ../cfg/p4lang-potreconn01.tst
-        # regression test 5: deletes of another kind on a protected key (a scripted controller)
+        python3 ../misc/pot/guardorder.py ../binTmp/p4lang-potreconn01-engine.log
+        # regression test 5: deletes of another kind on a protected key (a scripted controller);
+        # the engines still delete by key (ADR-0009 phase 3 adds their check), so this records the gap
         python3 -I ../misc/pot/ownership.py ../binTmp/p4udp.bin ../binTmp/ownership-engine.log
 
     - name: Keep p4emu proof of transit evidence
@@ -903,10 +906,11 @@ jobs:
         # loss, controller disconnection and
         # switch restart (res); legacy PolKA with and without --pot, and the tests without --pot
         # (polkapot02 must give the outcomes of before B2: e2e/nopot-baseline)
-        # ADR-0009 phase 1: polkapot04, a covering route carries the protected prefixes as plain ip
-        # while the pot tunnels are shut (asserted as it is today, pote2e.py plan polkapot04)
+        # ADR-0009: polkapot04, the protected prefixes never leave as plain ip while the pot tunnels
+        # are shut, with covering routes present, nor through the controller loss, disconnection and
+        # switch restart phases (res, regression tests 3 and 4 on BMv2; pote2e.py plan polkapot04)
         - set: crc32c
-          cases: p4lang-polkapot01:crc32c:pot:res p4lang-polkapot02:crc32c:pot:res p4lang-polkapot02:crc32c+t6:pot p4lang-polkapot03:crc32c:pot p4lang-polkapot04:crc32c:pot
+          cases: p4lang-polkapot01:crc32c:pot:res p4lang-polkapot02:crc32c:pot:res p4lang-polkapot02:crc32c+t6:pot p4lang-polkapot03:crc32c:pot p4lang-polkapot04:crc32c:pot:res
         - set: rb
           cases: p4lang-polkapot01:rb:pot:res p4lang-polkapot02:rb+t6:pot:res p4lang-polkapot03:rb:pot
         - set: legacy

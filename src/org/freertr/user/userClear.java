@@ -632,6 +632,7 @@ public class userClear {
             }
             logger.warn("proof of transit counters cleared");
             potVerify.clearCounters();
+            org.freertr.pot.potGuard.clearDrops();
             return null;
         }
         if (a.equals("swcounters")) {
