@@ -18,10 +18,12 @@ Sections:
   F  CRC programming failure: nothing announced or installed, PoT never forwarded
   G  idle timeout (issue #66): a control plane silent with the connection open closes PoT
      after --pot-idle seconds; keepalives and any other line keep it alive; reconnection
-  H  ADR-0009 phase 1 (reproduction, the gap asserted as it is today): with a covering route,
-     a delete of another kind (myaddr4_del, droproute4_del, route4_del) on a potroute key, and
-     potroute4_del on a punted key, remove the entry; so does the loss of the controller; the
-     frame then leaves as plain ip by the covering route
+  H  ADR-0009 regression test 5 and the loss of the controller, with a covering route: a delete
+     of another kind (myaddr4_del, droproute4_del, route4_del) on a potroute key, and
+     potroute4_del on the controller's punt, are refused and counted (ownership-refused), the
+     entry stays; the delete of the matching kind removes it; potroute4_del still removes the
+     punt the forwarder installed for a refused potroute; a lost controller leaves each
+     potroute key as a drop, never to the covering route. Phase 1 asserted the gap here
 
 Usage: test_pot.py <pot_vectors_crc4ever.txt>
 """
@@ -689,15 +691,13 @@ end_session(c)
 
 # ================================================================== H
 section = 'H'
-print('== H: ownership of a key and control loss with a covering route (ADR-0009 phase 1)', flush=True)
-# reproduction: the gap as it is today, asserted; ADR-0009 phases 2 and 3 invert H2 to H6.
+print('== H: ownership of a key and control loss with a covering route (ADR-0009 phase 3)', flush=True)
 # 10.9.0.0/16 covers the protected 10.9.9.0/24 by plain ip to the same neighbour; every
 # address is local otherwise (base), so a frame that no route takes goes to the CPU port.
-# Each case starts from an empty switch and a new forwarder: a delete the forwarder cannot
-# complete ends it (an unhandled P4Runtime error), and that is recorded, not avoided
+# Each case starts from an empty switch and a new forwarder. Phase 1 recorded the gap with
+# this section (docs/research/pot/evidence/adr-0009-phase1/)
 COVER = 'route4_add 10.9.0.0/16 4100 10.0.2.2 1 1'
-PROUTE = 'potroute4_%s %d 10.9.9.0/24 4100 10.0.2.2 1 ' + POT_RID + ' 101 01 0 static 00000000'
-h_log0 = len(open('/w/forwarder.log').read())
+PROUTE = 'potroute4_%s %d 10.9.9.0/24 4100 10.0.2.2 1 ' + POT_RID + ' 101 %s 0 static 00000000'
 
 
 def what():
@@ -722,20 +722,13 @@ def h_session():
     return c
 
 
-def h_fate(c, log0):
-    """whether the forwarder is still connected, and the error that ended it if not"""
-    end = time.time() + 5
-    while time.time() < end and procs['fw'].poll() is None:
-        time.sleep(0.2)
-    if procs['fw'].poll() is None:
-        return 'forwarder still connected'
-    log = open('/w/forwarder.log').read()[log0:]
-    err = [ln.strip() for ln in log.splitlines() if 'Error' in ln or 'status = ' in ln]
-    return 'forwarder exited (%s)' % ('; '.join(err[-2:]) if err else 'no error logged')
+def h_refused(log0):
+    """the ownership-refused lines the forwarder logged since log0"""
+    return [ln for ln in open('/w/forwarder.log').read()[log0:].splitlines() if 'ownership-refused' in ln]
 
 
-# H2 to H4: a delete of another kind on the key of a potroute (B3: Java sends myaddr4_del for a
-# protected prefix after a reconnection, while the neighbour table is rebuilt)
+# H2 to H4: a delete of another kind on the key of a potroute (B3: Java sent myaddr4_del for a
+# protected prefix after a reconnection, before ADR-0009)
 for n, name, delete in ((2, 'myaddr4_del', 'myaddr4_del 10.9.9.0/24 -1 1'),
                         (3, 'droproute4_del', 'droproute4_del 10.9.9.0/24 1'),
                         (4, 'route4_del', 'route4_del 10.9.9.0/24 4100 10.0.2.2 1 1')):
@@ -747,36 +740,56 @@ for n, name, delete in ((2, 'myaddr4_del', 'myaddr4_del 10.9.9.0/24 -1 1'),
     c.send(delete)
     time.sleep(1)
     got = what()
-    fate = h_fate(c, log0)
-    check('H%d %s on the potroute key: entry gone, frame leaves as plain ip (gap today)' % (n, name), got == 'plain',
-          '%s; %s' % (got, fate))
+    check('H%d %s on the potroute key: refused, frame still leaves as PoT' % (n, name), got == 'pot', got)
+    ref = h_refused(log0)
+    check('H%d %s: ownership-refused logged once' % (n, name), len(ref) == 1, str(ref))
+    check('H%d forwarder still connected' % n, procs['fw'].poll() is None and not c.closed)
+    st = c.pot('potroute4', PROUTE % ('del', c.nextop(), '01'))
+    got = what()
+    check('H%d potroute4_del removes the potroute: the covering route applies' % n,
+          st is not None and ' '.join(st[6:]) == 'ok' and got == 'plain', '%s; %s' % (st, got))
     c.close()
-# H5 potroute4_del on the key of a punt
+# H5 potroute4_del on the key of the controller's punt
 c = h_session()
-c.pot('potroute4', PROUTE % ('del', c.nextop()))
+c.pot('potroute4', PROUTE % ('del', c.nextop(), '01'))
 c.send('myaddr4_add 10.9.9.0/24 -1 1')
 time.sleep(1)
 got = what()
 check('H5 punt (myaddr4) installed on the key: frame goes to the CPU port', got == 'punt', got)
 log0 = len(open('/w/forwarder.log').read())
-st = c.pot('potroute4', PROUTE % ('del', c.nextop()))
+st = c.pot('potroute4', PROUTE % ('del', c.nextop(), '01'))
 got = what()
-check('H5 potroute4_del on the punted key: punt gone, frame leaves as plain ip (gap today)', got == 'plain',
-      '%s; %s; %s' % (' '.join(st[6:]) if st else 'no answer', got, h_fate(c, log0)))
+check('H5 potroute4_del on the punted key: answered fail ownership-refused, the punt stays',
+      st is not None and ' '.join(st[6:]) == 'fail ownership-refused' and got == 'punt', '%s; %s' % (st, got))
+check('H5 ownership-refused logged once', len(h_refused(log0)) == 1, str(h_refused(log0)))
+c.send('myaddr4_del 10.9.9.0/24 -1 1')
+time.sleep(1)
+got = what()
+check('H5 myaddr4_del removes the punt: the covering route applies', got == 'plain', got)
+# H7 the forwarder's own punt for a refused potroute: potroute4_del removes it
+st = c.pot('potroute4', PROUTE % ('add', c.nextop(), '7f'))
+got = what()
+check('H7 refused potroute (unknown algorithm): punted by the forwarder',
+      st is not None and st[6] == 'fail' and got == 'punt', '%s; %s' % (st, got))
+st = c.pot('potroute4', PROUTE % ('del', c.nextop(), '01'))
+got = what()
+check('H7 potroute4_del removes that punt: the covering route applies',
+      st is not None and ' '.join(st[6:]) == 'ok' and got == 'plain', '%s; %s' % (st, got))
 c.close()
-# H6 control connection closed (the ctl-clear phase of B3): the forwarder removes its PoT state
+# H6 control connection closed (the ctl-clear phase of B3): the potroute key becomes a drop
 c = h_session()
 got = what()
 check('H6 potroute installed: frame leaves as PoT', got == 'pot', got)
+log0 = len(open('/w/forwarder.log').read())
 end_session(c)
 time.sleep(1)
 check('H6 control connection closed: every PoT entry removed',
       [entries(t) for t in ('tbl_pot_port', 'tbl_pot_prof', 'tbl_pot_prot')] == [0, 0, 0])
 got = what()
-check('H6 control connection closed: frame leaves as plain ip by the covering route (gap today)', got == 'plain', got)
+check('H6 control connection closed: frame dropped, never plain by the covering route', got == 'drop', got)
+check('H6 forwarder logged the drop', 'replaced by a drop' in open('/w/forwarder.log').read()[log0:])
 stop('fw', signal.SIGKILL)
 stop('sw', signal.SIGKILL)
-h_log1 = len(open('/w/forwarder.log').read())
 start_switch()
 
 # ================================================================== F
@@ -801,9 +814,8 @@ stop('fw')
 stop('sw')
 
 log = open('/w/forwarder.log').read()
-# the tracebacks of section H are part of what it records (an unhandled P4Runtime error ends
-# the forwarder); every other part of the log must have none
-log = log[:h_log0] + log[h_log1:]
+# no part of the log may have a traceback, section H included: since ADR-0009 phase 3 the
+# forwarder refuses those deletes instead of failing on them
 if 'Traceback' in log:
     print(log[log.index('Traceback'):][:3000])
     results.append(('-', 'forwarder traceback', False))
