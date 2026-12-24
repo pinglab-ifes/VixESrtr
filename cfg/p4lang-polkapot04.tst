@@ -7,9 +7,8 @@ description p4lang: a protected prefix is punted to its guard while its pot tunn
 ! tun11 and tun12 (potroute); after the gate, r1 gets covering routes, 2.2.2.0/24 and 4321::/16,
 ! by plain ip to r3 over sdn1
 ! the covering routes are configured only once the tunnels are up: configured from the start,
-! a tunnel whose destination is not learned yet resolves through them, and its exported first
-! hop is not refreshed when the igp learns the destination (polroute of tun21 sent with the next
-! hop of r3, seen on p4udp); that is a separate problem, recorded in the ADR-0009 phase 1 evidence
+! a tunnel whose destination is not learned yet first resolves through them (issue #72, tested by
+! p4lang-polkapot07 and p4lang-polkapot08)
 ! r3 answers by plain ip over sdn1, so only the direction r4 to r3 depends on the tunnels
 ! steady: the potroutes are installed and r3 verifies (pass)
 ! down: the tunnels are shut on r1; the guard routes take the protected prefixes in java's table
