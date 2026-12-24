@@ -1,28 +1,28 @@
 #!/usr/bin/env python3
-"""Ownership of a dataplane key on a C engine, as it is today (ADR-0009 phase 1, regression
-test 5, reproduction).
+"""Ownership of a dataplane key on a C engine (ADR-0009 regression test 5).
 
 A scripted controller plays the Java side of the p4lang connection for p4udp (the p4emu
-engine over UDP ports) and sends the messages Java sends, with a covering route present:
+engine over UDP ports) and sends messages Java itself never sends, with a covering route present:
 
   port 1  ingress: the frames to the protected prefix are sent here
   port 2  egress: towards the pot neighbour (neighbour 4100)
   port 0  the cpu port: a punted frame arrives here
 
-The protected prefix 10.9.9.0/24 is covered by 10.9.0.0/16 to the same neighbour as plain ip.
-Each case installs an entry on the key 10.9.9.0/24, sends a delete of another kind for the same
-key, and sends a frame to 10.9.9.9:
-  potroute + myaddr4_del     the delete Java sends after a reconnection (ADR-0009 context, B3)
+The protected prefixes 10.9.9.0/24 and fd09:9::/32 are covered by 10.9.0.0/16 and fd09::/16 to
+the same neighbour as plain ip. Each case installs an entry on the key, sends a delete of another
+kind for the same key, and sends a frame to it:
+  potroute + myaddr_del      the delete Java sent after a reconnection before ADR-0009 (B3)
   potroute + droproute4_del
   potroute + route4_del
   punt (myaddr4) + potroute4_del
-Today every engine deletes by key, whatever the entry is (tree_del on (vrf, prefix)), so the
-frame falls to the covering route and leaves port 2 as plain ip: each case asserts that, the gap
-as it is today. ADR-0009 phase 3 inverts these assertions (the entry stays, ownership-refused
-grows).
+Since ADR-0009 phase 3 the engine refuses each of them: the entry stays (the frame still leaves
+as pot, or still goes to the cpu port), the engine logs "ownership-refused" with its counter, and
+a refused potroute_del is answered "fail ownership-refused". The delete of the matching kind
+then removes the entry, and the covering route applies again. Phase 1 recorded the gap with an
+earlier version of this script (docs/research/pot/evidence/adr-0009-phase1/).
 
-usage: ownership.py <p4udp.bin> [<log file>]
-Prints every case and its frames; exits 1 if a case does not behave as recorded.
+usage: ownership.py <p4udp.bin> <log file>
+Prints every case and its frames; exits 1 if a case does not behave as required.
 """
 import os
 import select
@@ -38,6 +38,8 @@ DP_MAC = bytes.fromhex("000000000102")
 RID = "000000000000000000004003fff0401c"
 PFX = "10.9.9.0/24"
 COVER = "10.9.0.0/16"
+PFX6 = "fd09:9::/32"
+COVER6 = "fd09::/16"
 fails = []
 
 
@@ -57,6 +59,14 @@ def ipv4_frame(dst="10.9.9.9", payload=b"adr9-own"):
         s = (s & 0xFFFF) + (s >> 16)
     hdr[10:12] = (~s & 0xFFFF).to_bytes(2, "big")
     return DP_MAC + SRC_MAC + b"\x08\x00" + bytes(hdr) + udp
+
+
+def ipv6_frame(dst="fd09:9::9", payload=b"adr9-own"):
+    """an ipv6 udp frame from fd00::2 to dst (the engine does not check the udp checksum)"""
+    udp = (1).to_bytes(2, "big") + (2).to_bytes(2, "big") + (8 + len(payload)).to_bytes(2, "big") + b"\0\0" + payload
+    hdr = (b"\x60\0\0\0" + len(udp).to_bytes(2, "big") + b"\x11\x40"
+           + socket.inet_pton(socket.AF_INET6, "fd00::2") + socket.inet_pton(socket.AF_INET6, dst))
+    return DP_MAC + SRC_MAC + b"\x86\xdd" + hdr + udp
 
 
 class Engine:
@@ -164,7 +174,7 @@ def kind(out, cpu):
     """what became of the frame"""
     if len(out) == 1 and out[0][12:14] == b"\x88\xb5":
         return "pot"
-    if len(out) == 1 and out[0][12:14] == b"\x08\x00":
+    if len(out) == 1 and out[0][12:14] in (b"\x08\x00", b"\x86\xdd"):
         return "plain"
     if not out and cpu:
         return "punt"
@@ -173,44 +183,70 @@ def kind(out, cpu):
     return "other(%d out, %d cpu)" % (len(out), len(cpu))
 
 
+def refused(path):
+    """the last ownership-refused counter the engine logged, 0 if none"""
+    n = 0
+    with open(path, errors="replace") as f:
+        for ln in f:
+            if "ownership-refused" in ln:
+                n = int(ln.split()[-1])
+    return n
+
+
 def main(argv):
-    if not argv:
+    if len(argv) < 2:
         print(__doc__)
         return 2
-    log = open(argv[1], "w") if len(argv) > 1 else subprocess.DEVNULL
+    path = argv[1]
+    log = open(path, "w")
     e = Engine(argv[0], log)
     caps = next((h for h in e.hello if h.startswith("capabilities ")), "")
     check("engine announces pot-v1 and crc4ever-crc32c", " pot-v1" in caps and "pot-crc4ever-crc32c" in caps)
     e.send("portvrf_add 1 %d" % VRF, "portvrf_add 2 %d" % VRF,
            "neigh4_add %d 10.0.2.2 00:00:00:00:02:02 %d 00:00:00:00:02:01 2" % (NH, VRF), "nhop2port_add %d 2 2" % NH,
-           "route4_add %s %d 10.0.2.2 %d %d" % (COVER, NH, VRF, VRF))
+           "route4_add %s %d 10.0.2.2 %d %d" % (COVER, NH, VRF, VRF),
+           "neigh6_add %d fd00:2::2 00:00:00:00:02:02 %d 00:00:00:00:02:01 2" % (NH + 1, VRF), "nhop2port_add %d 2 2" % (NH + 1),
+           "route6_add %s %d fd00:2::2 %d %d" % (COVER6, NH + 1, VRF, VRF))
     check("potport accepted", e.pot("potport_add {op} 2 01") == "ok")
-    potroute = "potroute4_%s {op} %s %d 10.0.2.2 %d %s 101 01 0 static 00000000" % ("%s", PFX, NH, VRF, RID)
-    frame = ipv4_frame()
-    check("control: without an entry on the key, the covering route forwards plain ip",
-          kind(*e.exchange(frame)) == "plain")
+    pot4 = "potroute4_%s {op} %s %d 10.0.2.2 %d %s 101 01 0 static 00000000" % ("%s", PFX, NH, VRF, RID)
+    pot6 = "potroute6_%s {op} %s %d fd00:2::2 %d %s 102 01 0 static 00000000" % ("%s", PFX6, NH + 1, VRF, RID)
+    f4, f6 = ipv4_frame(), ipv6_frame()
+    check("control: without an entry on the key, the covering route forwards plain ipv4", kind(*e.exchange(f4)) == "plain")
+    check("control: without an entry on the key, the covering route forwards plain ipv6", kind(*e.exchange(f6)) == "plain")
 
     cases = [
-        ("myaddr4_del (Java after a reconnection)", "myaddr4_del %s -1 %d" % (PFX, VRF)),
-        ("droproute4_del", "droproute4_del %s %d" % (PFX, VRF)),
-        ("route4_del", "route4_del %s %d 10.0.2.2 %d %d" % (PFX, NH, VRF, VRF)),
+        ("myaddr4_del (Java after a reconnection, before ADR-0009)", pot4, f4, "myaddr4_del %s -1 %d" % (PFX, VRF)),
+        ("droproute4_del", pot4, f4, "droproute4_del %s %d" % (PFX, VRF)),
+        ("route4_del", pot4, f4, "route4_del %s %d 10.0.2.2 %d %d" % (PFX, NH, VRF, VRF)),
+        ("myaddr6_del", pot6, f6, "myaddr6_del %s -1 %d" % (PFX6, VRF)),
     ]
-    for name, delete in cases:
+    for name, potroute, frame, delete in cases:
         st = e.pot(potroute % "add")
         got = kind(*e.exchange(frame))
         check("%s: potroute installed, frame leaves as pot" % name, st == "ok" and got == "pot", "%s, %s" % (st, got))
+        before = refused(path)
         e.send(delete)
         got = kind(*e.exchange(frame))
-        check("%s on the potroute key: entry gone, frame leaves as plain ip (gap today)" % name, got == "plain", got)
-        e.pot(potroute % "del")
+        check("%s on the potroute key: refused, frame still leaves as pot" % name, got == "pot", got)
+        check("%s: ownership-refused grew by one" % name, refused(path) == before + 1, "%d -> %d" % (before, refused(path)))
+        st = e.pot(potroute % "del")
+        got = kind(*e.exchange(frame))
+        check("%s: potroute_del removes the potroute, the covering route applies" % name, st == "ok" and got == "plain",
+              "%s, %s" % (st, got))
 
     e.send("myaddr4_add %s -1 %d" % (PFX, VRF))
-    got = kind(*e.exchange(frame))
+    got = kind(*e.exchange(f4))
     check("punt (myaddr4) installed: frame goes to the cpu port", got == "punt", got)
-    st = e.pot(potroute % "del")
-    got = kind(*e.exchange(frame))
-    check("potroute4_del on the punted key: punt gone, frame leaves as plain ip (gap today)", got == "plain",
-          "%s, %s" % (st, got))
+    before = refused(path)
+    st = e.pot(pot4 % "del")
+    got = kind(*e.exchange(f4))
+    check("potroute4_del on the punted key: answered fail ownership-refused, frame still punted",
+          st == "fail ownership-refused" and got == "punt", "%s, %s" % (st, got))
+    check("potroute4_del on the punted key: ownership-refused grew by one", refused(path) == before + 1,
+          "%d -> %d" % (before, refused(path)))
+    e.send("myaddr4_del %s -1 %d" % (PFX, VRF))
+    got = kind(*e.exchange(f4))
+    check("myaddr4_del removes the punt, the covering route applies", got == "plain", got)
     e.close()
     print("RESULT: %d failed" % len(fails))
     for f in fails:

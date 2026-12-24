@@ -184,6 +184,7 @@ Changes:
 - **Epoch change:** a single entry per (VRF, profile) is replaced atomically by `potprof` and `potkey` modifications with the new epoch. The dataplane must never accept two epochs for one profile, and never the old one after it acknowledged the new one. Packets still carrying the old epoch count as `stale-epoch`, as in Java; a rollover across several nodes therefore shows `stale-epoch` until every headend has switched, and should be done under monitor where that matters.
 - **Failed installation:** a message is applied in full or not at all; after `fail` no part of it may be active.
 - **Deletion, policy or path change:** treated as withdrawal followed by installation, in the orders above.
+- **Ownership of a key (ADR-0009 section 3):** a delete must use the message of the kind its key holds. A `potroute` is deleted only by `potroute_del`, and `potroute_del` never deletes a punt; a dataplane refuses any other delete, keeps the entry and counts `ownership-refused` (a refused `potroute_del` is answered `fail ownership-refused`).
 
 Control connection loss and dataplane restarts:
 

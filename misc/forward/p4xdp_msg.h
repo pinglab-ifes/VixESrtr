@@ -299,6 +299,87 @@ void doStatRound(FILE *commands, int round) {
 
 
 
+// ownership of a route key (ADR-0009 section 3): a potroute is removed only by potroute_del, and
+// potroute_del never removes a punt; any other delete on such a key is refused, counted and
+// logged (Java never sends one: a regression detector). The lpm trie maps cannot return the
+// entry of an exact key, so the kind of every key holding a potroute (11) or a punt (2) is kept
+// here, by map and key
+struct potOwn_entry {
+    int fd;
+    int len;
+    unsigned char key[sizeof(struct route6_key)];
+    int cmd;
+};
+
+struct potOwn_entry *potOwnTab = NULL;
+int potOwnNum = 0;
+int potOwnMax = 0;
+long potOwnRefused = 0;
+
+int potOwnIdx(int fd, void *key, int len) {
+    for (int i = 0; i < potOwnNum; i++) {
+        if ((potOwnTab[i].fd == fd) && (potOwnTab[i].len == len) && (memcmp(potOwnTab[i].key, key, len) == 0)) return i;
+    }
+    return -1;
+}
+
+void potOwnPut(int fd, void *key, int len, int cmd) {
+    int i = potOwnIdx(fd, key, len);
+    if ((cmd != 2) && (cmd != 11)) {
+        if (i < 0) return;
+        potOwnNum--;
+        potOwnTab[i] = potOwnTab[potOwnNum];
+        return;
+    }
+    if (i >= 0) {
+        potOwnTab[i].cmd = cmd;
+        return;
+    }
+    if (potOwnNum >= potOwnMax) {
+        int max = potOwnMax < 64 ? 64 : potOwnMax * 2;
+        struct potOwn_entry *tab = realloc(potOwnTab, max * sizeof(struct potOwn_entry));
+        if (tab == NULL) err("error allocating memory");
+        potOwnTab = tab;
+        potOwnMax = max;
+    }
+    struct potOwn_entry *ntry = &potOwnTab[potOwnNum++];
+    memset(ntry, 0, sizeof(*ntry));
+    ntry->fd = fd;
+    ntry->len = len;
+    memcpy(ntry->key, key, len);
+    ntry->cmd = cmd;
+}
+
+int potOwnWrong(int have, int kind) {
+    if ((have == 11) && (kind != 11)) return 1;
+    if ((have == 2) && (kind == 11)) return 1;
+    return 0;
+}
+
+void potOwnLog(char *msg, int have) {
+    potOwnRefused++;
+    printf("pot: %s on a key holding %s refused, ownership-refused %li\n", msg, have == 11 ? "a potroute" : "a punt", potOwnRefused);
+    fflush(stdout);
+}
+
+// delete a route: 1 if refused (the entry stays), -1 if the map failed, 0 if deleted
+int routeDel(int fd, void *key, int len, int kind, char *msg) {
+    int i = potOwnIdx(fd, key, len);
+    if ((i >= 0) && potOwnWrong(potOwnTab[i].cmd, kind)) {
+        potOwnLog(msg, potOwnTab[i].cmd);
+        return 1;
+    }
+    potOwnPut(fd, key, len, 0);
+    if (bpf_map_delete_elem(fd, key) != 0) return -1;
+    return 0;
+}
+
+int routeSet(int fd, void *key, int len, struct routes_res *val) {
+    if (bpf_map_update_elem(fd, key, val, BPF_ANY) != 0) return -1;
+    potOwnPut(fd, key, len, val->cmd);
+    return 0;
+}
+
 int doOneCommand(unsigned char* buf) {
     unsigned char buf2[1024];
     char* arg[128];
@@ -792,10 +873,10 @@ int doOneCommand(unsigned char* buf) {
         neir.aclport = neir.port = atoi(arg[7]);
         neir.cmd = 1;
         if (del == 0) {
-            if (bpf_map_delete_elem(route4_fd, &rou4) != 0) warn("error removing entry");
+            if (routeDel(route4_fd, &rou4, sizeof(rou4), rour.cmd, arg[0]) < 0) warn("error removing entry");
             if (bpf_map_delete_elem(neighs_fd, &i) != 0) warn("error removing entry");
         } else {
-            if (bpf_map_update_elem(route4_fd, &rou4, &rour, BPF_ANY) != 0) warn("error setting entry");
+            if (routeSet(route4_fd, &rou4, sizeof(rou4), &rour) != 0) warn("error setting entry");
             if (bpf_map_update_elem(neighs_fd, &i, &neir, BPF_ANY) != 0) warn("error setting entry");
         }
         return 0;
@@ -812,10 +893,10 @@ int doOneCommand(unsigned char* buf) {
         neir.aclport = neir.port = atoi(arg[7]);
         neir.cmd = 1;
         if (del == 0) {
-            if (bpf_map_delete_elem(route6_fd, &rou6) != 0) warn("error removing entry");
+            if (routeDel(route6_fd, &rou6, sizeof(rou6), rour.cmd, arg[0]) < 0) warn("error removing entry");
             if (bpf_map_delete_elem(neighs_fd, &i) != 0) warn("error removing entry");
         } else {
-            if (bpf_map_update_elem(route6_fd, &rou6, &rour, BPF_ANY) != 0) warn("error setting entry");
+            if (routeSet(route6_fd, &rou6, sizeof(rou6), &rour) != 0) warn("error setting entry");
             if (bpf_map_update_elem(neighs_fd, &i, &neir, BPF_ANY) != 0) warn("error setting entry");
         }
         return 0;
@@ -837,10 +918,10 @@ int doOneCommand(unsigned char* buf) {
         neir.trgPort = atoi(arg[12]);
         neir.cmd = 7;
         if (del == 0) {
-            if (bpf_map_delete_elem(route4_fd, &rou4) != 0) warn("error removing entry");
+            if (routeDel(route4_fd, &rou4, sizeof(rou4), rour.cmd, arg[0]) < 0) warn("error removing entry");
             if (bpf_map_delete_elem(neighs_fd, &i) != 0) warn("error removing entry");
         } else {
-            if (bpf_map_update_elem(route4_fd, &rou4, &rour, BPF_ANY) != 0) warn("error setting entry");
+            if (routeSet(route4_fd, &rou4, sizeof(rou4), &rour) != 0) warn("error setting entry");
             if (bpf_map_update_elem(neighs_fd, &i, &neir, BPF_ANY) != 0) warn("error setting entry");
         }
         return 0;
@@ -862,10 +943,10 @@ int doOneCommand(unsigned char* buf) {
         neir.trgPort = atoi(arg[12]);
         neir.cmd = 7;
         if (del == 0) {
-            if (bpf_map_delete_elem(route6_fd, &rou6) != 0) warn("error removing entry");
+            if (routeDel(route6_fd, &rou6, sizeof(rou6), rour.cmd, arg[0]) < 0) warn("error removing entry");
             if (bpf_map_delete_elem(neighs_fd, &i) != 0) warn("error removing entry");
         } else {
-            if (bpf_map_update_elem(route6_fd, &rou6, &rour, BPF_ANY) != 0) warn("error setting entry");
+            if (routeSet(route6_fd, &rou6, sizeof(rou6), &rour) != 0) warn("error setting entry");
             if (bpf_map_update_elem(neighs_fd, &i, &neir, BPF_ANY) != 0) warn("error setting entry");
         }
         return 0;
@@ -903,9 +984,9 @@ int doOneCommand(unsigned char* buf) {
         rour.label1 = atoi(arg[4]);
         rour.cmd = 8;
         if (del == 0) {
-            if (bpf_map_delete_elem(route6_fd, &rou6) != 0) warn("error removing entry");
+            if (routeDel(route6_fd, &rou6, sizeof(rou6), rour.cmd, arg[0]) < 0) warn("error removing entry");
         } else {
-            if (bpf_map_update_elem(route6_fd, &rou6, &rour, BPF_ANY) != 0) warn("error setting entry");
+            if (routeSet(route6_fd, &rou6, sizeof(rou6), &rour) != 0) warn("error setting entry");
         }
         return 0;
     }
@@ -917,9 +998,9 @@ int doOneCommand(unsigned char* buf) {
         rour.label1 = atoi(arg[4]);
         rour.cmd = 9;
         if (del == 0) {
-            if (bpf_map_delete_elem(route6_fd, &rou6) != 0) warn("error removing entry");
+            if (routeDel(route6_fd, &rou6, sizeof(rou6), rour.cmd, arg[0]) < 0) warn("error removing entry");
         } else {
-            if (bpf_map_update_elem(route6_fd, &rou6, &rour, BPF_ANY) != 0) warn("error setting entry");
+            if (routeSet(route6_fd, &rou6, sizeof(rou6), &rour) != 0) warn("error setting entry");
         }
         return 0;
     }
@@ -931,9 +1012,9 @@ int doOneCommand(unsigned char* buf) {
         rour.label1 = atoi(arg[2]);
         rour.cmd = 10;
         if (del == 0) {
-            if (bpf_map_delete_elem(route6_fd, &rou6) != 0) warn("error removing entry");
+            if (routeDel(route6_fd, &rou6, sizeof(rou6), rour.cmd, arg[0]) < 0) warn("error removing entry");
         } else {
-            if (bpf_map_update_elem(route6_fd, &rou6, &rour, BPF_ANY) != 0) warn("error setting entry");
+            if (routeSet(route6_fd, &rou6, sizeof(rou6), &rour) != 0) warn("error setting entry");
         }
         return 0;
     }
@@ -944,9 +1025,9 @@ int doOneCommand(unsigned char* buf) {
         rou4.bits = routes_bits + atoi(arg[3]);
         rour.cmd = 2;
         if (del == 0) {
-            if (bpf_map_delete_elem(route4_fd, &rou4) != 0) warn("error removing entry");
+            if (routeDel(route4_fd, &rou4, sizeof(rou4), rour.cmd, arg[0]) < 0) warn("error removing entry");
         } else {
-            if (bpf_map_update_elem(route4_fd, &rou4, &rour, BPF_ANY) != 0) warn("error setting entry");
+            if (routeSet(route4_fd, &rou4, sizeof(rou4), &rour) != 0) warn("error setting entry");
         }
         return 0;
     }
@@ -957,9 +1038,9 @@ int doOneCommand(unsigned char* buf) {
         rou6.bits = routes_bits + atoi(arg[3]);
         rour.cmd = 2;
         if (del == 0) {
-            if (bpf_map_delete_elem(route6_fd, &rou6) != 0) warn("error removing entry");
+            if (routeDel(route6_fd, &rou6, sizeof(rou6), rour.cmd, arg[0]) < 0) warn("error removing entry");
         } else {
-            if (bpf_map_update_elem(route6_fd, &rou6, &rour, BPF_ANY) != 0) warn("error setting entry");
+            if (routeSet(route6_fd, &rou6, sizeof(rou6), &rour) != 0) warn("error setting entry");
         }
         return 0;
     }
@@ -971,9 +1052,9 @@ int doOneCommand(unsigned char* buf) {
         rour.cmd = 1;
         rour.nexthop = atoi(arg[4]);
         if (del == 0) {
-            if (bpf_map_delete_elem(route4_fd, &rou4) != 0) warn("error removing entry");
+            if (routeDel(route4_fd, &rou4, sizeof(rou4), rour.cmd, arg[0]) < 0) warn("error removing entry");
         } else {
-            if (bpf_map_update_elem(route4_fd, &rou4, &rour, BPF_ANY) != 0) warn("error setting entry");
+            if (routeSet(route4_fd, &rou4, sizeof(rou4), &rour) != 0) warn("error setting entry");
         }
         return 0;
     }
@@ -985,9 +1066,9 @@ int doOneCommand(unsigned char* buf) {
         rour.cmd = 1;
         rour.nexthop = atoi(arg[4]);
         if (del == 0) {
-            if (bpf_map_delete_elem(route6_fd, &rou6) != 0) warn("error removing entry");
+            if (routeDel(route6_fd, &rou6, sizeof(rou6), rour.cmd, arg[0]) < 0) warn("error removing entry");
         } else {
-            if (bpf_map_update_elem(route6_fd, &rou6, &rour, BPF_ANY) != 0) warn("error setting entry");
+            if (routeSet(route6_fd, &rou6, sizeof(rou6), &rour) != 0) warn("error setting entry");
         }
         return 0;
     }
@@ -1000,9 +1081,9 @@ int doOneCommand(unsigned char* buf) {
         rour.nexthop = atoi(arg[4]);
         rour.label1 = atoi(arg[7]);
         if (del == 0) {
-            if (bpf_map_delete_elem(route4_fd, &rou4) != 0) warn("error removing entry");
+            if (routeDel(route4_fd, &rou4, sizeof(rou4), rour.cmd, arg[0]) < 0) warn("error removing entry");
         } else {
-            if (bpf_map_update_elem(route4_fd, &rou4, &rour, BPF_ANY) != 0) warn("error setting entry");
+            if (routeSet(route4_fd, &rou4, sizeof(rou4), &rour) != 0) warn("error setting entry");
         }
         return 0;
     }
@@ -1015,9 +1096,9 @@ int doOneCommand(unsigned char* buf) {
         rour.nexthop = atoi(arg[4]);
         rour.label1 = atoi(arg[7]);
         if (del == 0) {
-            if (bpf_map_delete_elem(route6_fd, &rou6) != 0) warn("error removing entry");
+            if (routeDel(route6_fd, &rou6, sizeof(rou6), rour.cmd, arg[0]) < 0) warn("error removing entry");
         } else {
-            if (bpf_map_update_elem(route6_fd, &rou6, &rour, BPF_ANY) != 0) warn("error setting entry");
+            if (routeSet(route6_fd, &rou6, sizeof(rou6), &rour) != 0) warn("error setting entry");
         }
         return 0;
     }
@@ -1031,9 +1112,9 @@ int doOneCommand(unsigned char* buf) {
         rour.label1 = atoi(arg[7]);
         rour.label2 = atoi(arg[8]);
         if (del == 0) {
-            if (bpf_map_delete_elem(route4_fd, &rou4) != 0) warn("error removing entry");
+            if (routeDel(route4_fd, &rou4, sizeof(rou4), rour.cmd, arg[0]) < 0) warn("error removing entry");
         } else {
-            if (bpf_map_update_elem(route4_fd, &rou4, &rour, BPF_ANY) != 0) warn("error setting entry");
+            if (routeSet(route4_fd, &rou4, sizeof(rou4), &rour) != 0) warn("error setting entry");
         }
         return 0;
     }
@@ -1047,9 +1128,9 @@ int doOneCommand(unsigned char* buf) {
         rour.label1 = atoi(arg[7]);
         rour.label2 = atoi(arg[8]);
         if (del == 0) {
-            if (bpf_map_delete_elem(route6_fd, &rou6) != 0) warn("error removing entry");
+            if (routeDel(route6_fd, &rou6, sizeof(rou6), rour.cmd, arg[0]) < 0) warn("error removing entry");
         } else {
-            if (bpf_map_update_elem(route6_fd, &rou6, &rour, BPF_ANY) != 0) warn("error setting entry");
+            if (routeSet(route6_fd, &rou6, sizeof(rou6), &rour) != 0) warn("error setting entry");
         }
         return 0;
     }
@@ -1060,9 +1141,9 @@ int doOneCommand(unsigned char* buf) {
         rou4.bits = routes_bits + atoi(arg[3]);
         rour.cmd = 5;
         if (del == 0) {
-            if (bpf_map_delete_elem(route4_fd, &rou4) != 0) warn("error removing entry");
+            if (routeDel(route4_fd, &rou4, sizeof(rou4), rour.cmd, arg[0]) < 0) warn("error removing entry");
         } else {
-            if (bpf_map_update_elem(route4_fd, &rou4, &rour, BPF_ANY) != 0) warn("error setting entry");
+            if (routeSet(route4_fd, &rou4, sizeof(rou4), &rour) != 0) warn("error setting entry");
         }
         return 0;
     }
@@ -1073,9 +1154,9 @@ int doOneCommand(unsigned char* buf) {
         rou6.bits = routes_bits + atoi(arg[3]);
         rour.cmd = 5;
         if (del == 0) {
-            if (bpf_map_delete_elem(route6_fd, &rou6) != 0) warn("error removing entry");
+            if (routeDel(route6_fd, &rou6, sizeof(rou6), rour.cmd, arg[0]) < 0) warn("error removing entry");
         } else {
-            if (bpf_map_update_elem(route6_fd, &rou6, &rour, BPF_ANY) != 0) warn("error setting entry");
+            if (routeSet(route6_fd, &rou6, sizeof(rou6), &rour) != 0) warn("error setting entry");
         }
         return 0;
     }
@@ -1191,6 +1272,21 @@ int doOneCommand(unsigned char* buf) {
         if ((err == NULL) && (strcmp(arg[12], "static") != 0)) err = "bad-mode";
         if ((err == NULL) && (potHex(arg[13], potBodyLenU(alg), body) != 0)) err = "bad-payload";
         if ((err == NULL) && (arg[14][0] != 0)) err = "bad-count";
+        if ((err == NULL) && (del == 0)) {
+            // potroute_del never removes a punt (ADR-0009 section 3)
+            struct route6_key own;
+            memset(&own, 0, sizeof(own));
+            own.vrf = vrf;
+            own.bits = routes_bits + mask;
+            memcpy(own.addr, adr, ipv4 ? 4 : 16);
+            int len = ipv4 ? sizeof(struct route4_key) : sizeof(struct route6_key);
+            int i = potOwnIdx(ipv4 ? route4_fd : route6_fd, &own, len);
+            if ((i >= 0) && potOwnWrong(potOwnTab[i].cmd, 11)) {
+                potOwnLog(arg[0], potOwnTab[i].cmd);
+                potState(arg[0], arg[2], arg[7], arg[9], arg[10], arg[11], "ownership-refused");
+                return 0;
+            }
+        }
         potState(arg[0], arg[2], arg[7], arg[9], arg[10], arg[11], err);
         long long pvrf = vrf;
         if (err != NULL) {
@@ -1221,10 +1317,12 @@ int doOneCommand(unsigned char* buf) {
         }
         int fd = ipv4 ? route4_fd : route6_fd;
         void *key = ipv4 ? (void*)&rou4 : (void*)&rou6;
+        int len = ipv4 ? sizeof(rou4) : sizeof(rou6);
         if (del == 0) {
+            potOwnPut(fd, key, len, 0);
             bpf_map_delete_elem(fd, key);
         } else {
-            if (bpf_map_update_elem(fd, key, &rour, BPF_ANY) != 0) warn("error setting entry");
+            if (routeSet(fd, key, len, &rour) != 0) warn("error setting entry");
         }
         return 0;
     }
@@ -1238,9 +1336,9 @@ int doOneCommand(unsigned char* buf) {
         rour.cmd = 6;
         rour.label1 = arg[0][0] == 'm';
         if (del == 0) {
-            if (bpf_map_delete_elem(route4_fd, &rou4) != 0) warn("error removing entry");
+            if (routeDel(route4_fd, &rou4, sizeof(rou4), rour.cmd, arg[0]) < 0) warn("error removing entry");
         } else {
-            if (bpf_map_update_elem(route4_fd, &rou4, &rour, BPF_ANY) != 0) warn("error setting entry");
+            if (routeSet(route4_fd, &rou4, sizeof(rou4), &rour) != 0) warn("error setting entry");
         }
         return 0;
     }
@@ -1254,9 +1352,9 @@ int doOneCommand(unsigned char* buf) {
         rour.cmd = 6;
         rour.label1 = arg[0][0] == 'm';
         if (del == 0) {
-            if (bpf_map_delete_elem(route6_fd, &rou6) != 0) warn("error removing entry");
+            if (routeDel(route6_fd, &rou6, sizeof(rou6), rour.cmd, arg[0]) < 0) warn("error removing entry");
         } else {
-            if (bpf_map_update_elem(route6_fd, &rou6, &rour, BPF_ANY) != 0) warn("error setting entry");
+            if (routeSet(route6_fd, &rou6, sizeof(rou6), &rour) != 0) warn("error setting entry");
         }
         return 0;
     }
@@ -1270,9 +1368,9 @@ int doOneCommand(unsigned char* buf) {
         memcpy(rour.srv, buf2, sizeof(rour.srv));
         rour.cmd = 7;
         if (del == 0) {
-            if (bpf_map_delete_elem(route4_fd, &rou4) != 0) warn("error removing entry");
+            if (routeDel(route4_fd, &rou4, sizeof(rou4), rour.cmd, arg[0]) < 0) warn("error removing entry");
         } else {
-            if (bpf_map_update_elem(route4_fd, &rou4, &rour, BPF_ANY) != 0) warn("error setting entry");
+            if (routeSet(route4_fd, &rou4, sizeof(rou4), &rour) != 0) warn("error setting entry");
         }
         return 0;
     }
@@ -1286,9 +1384,9 @@ int doOneCommand(unsigned char* buf) {
         memcpy(rour.srv, buf2, sizeof(rour.srv));
         rour.cmd = 7;
         if (del == 0) {
-            if (bpf_map_delete_elem(route6_fd, &rou6) != 0) warn("error removing entry");
+            if (routeDel(route6_fd, &rou6, sizeof(rou6), rour.cmd, arg[0]) < 0) warn("error removing entry");
         } else {
-            if (bpf_map_update_elem(route6_fd, &rou6, &rour, BPF_ANY) != 0) warn("error setting entry");
+            if (routeSet(route6_fd, &rou6, sizeof(rou6), &rour) != 0) warn("error setting entry");
         }
         return 0;
     }
