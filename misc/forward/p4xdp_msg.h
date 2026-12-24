@@ -325,7 +325,7 @@ int potOwnIdx(int fd, void *key, int len) {
 
 void potOwnPut(int fd, void *key, int len, int cmd) {
     int i = potOwnIdx(fd, key, len);
-    if ((cmd != 2) && (cmd != 11)) {
+    if ((cmd != 2) && (cmd != 11) && (cmd != 102)) {
         if (i < 0) return;
         potOwnNum--;
         potOwnTab[i] = potOwnTab[potOwnNum];
@@ -350,6 +350,8 @@ void potOwnPut(int fd, void *key, int len, int cmd) {
     ntry->cmd = cmd;
 }
 
+// 102: a punt this process installed itself for a refused potroute (fail closed, ADR-0006
+// section 4); potroute_del removes it, as it removes the potroute it stands for
 int potOwnWrong(int have, int kind) {
     if ((have == 11) && (kind != 11)) return 1;
     if ((have == 2) && (kind == 11)) return 1;
@@ -1323,6 +1325,7 @@ int doOneCommand(unsigned char* buf) {
             bpf_map_delete_elem(fd, key);
         } else {
             if (routeSet(fd, key, len, &rour) != 0) warn("error setting entry");
+            else if (err != NULL) potOwnPut(fd, key, len, 102);
         }
         return 0;
     }

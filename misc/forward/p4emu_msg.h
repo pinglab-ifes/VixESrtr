@@ -234,9 +234,11 @@ void* potOwnFind(struct tree_head *tab, void *ntry) {
     }
 }
 
-int potOwnWrong(int have, int kind) {
+// a punt the engine installed itself for a refused potroute (fail closed, ADR-0006 section 4)
+// carries potLen -1: potroute_del removes it, as it removes the potroute it stands for
+int potOwnWrong(int have, int kind, int fallback) {
     if ((have == 12) && (kind != 12)) return 1;
-    if ((have == 2) && (kind == 12)) return 1;
+    if ((have == 2) && (kind == 12) && (fallback == 0)) return 1;
     return 0;
 }
 
@@ -249,7 +251,7 @@ void potOwnLog(char *msg, int have) {
 int potOwnRefuse4(struct tree_head *tab, struct route4_entry *ntry, char *msg) {
     struct route4_entry *old = potOwnFind(tab, ntry);
     if (old == NULL) return 0;
-    if (potOwnWrong(old->command, ntry->command) == 0) return 0;
+    if (potOwnWrong(old->command, ntry->command, old->potLen < 0) == 0) return 0;
     potOwnLog(msg, old->command);
     return 1;
 }
@@ -257,7 +259,7 @@ int potOwnRefuse4(struct tree_head *tab, struct route4_entry *ntry, char *msg) {
 int potOwnRefuse6(struct tree_head *tab, struct route6_entry *ntry, char *msg) {
     struct route6_entry *old = potOwnFind(tab, ntry);
     if (old == NULL) return 0;
-    if (potOwnWrong(old->command, ntry->command) == 0) return 0;
+    if (potOwnWrong(old->command, ntry->command, old->potLen < 0) == 0) return 0;
     potOwnLog(msg, old->command);
     return 1;
 }
@@ -1410,6 +1412,7 @@ int doOneCommand(struct packetContext *ctx, unsigned char* buf) {
                 route4_ntry.addr[0] = get32msb(adr, 0);
                 route4_ntry.mask = mask;
                 route4_ntry.command = 2;
+                route4_ntry.potLen = -1;
                 if (del == 0) tree_del(&vrf2rib_res->rou, &route4_ntry);
                 else tree_add(&vrf2rib_res->rou, &route4_ntry);
                 return 0;
@@ -1422,6 +1425,7 @@ int doOneCommand(struct packetContext *ctx, unsigned char* buf) {
             route6_ntry.addr[3] = get32msb(adr, 12);
             route6_ntry.mask = mask;
             route6_ntry.command = 2;
+            route6_ntry.potLen = -1;
             if (del == 0) tree_del(&vrf2rib_res->rou, &route6_ntry);
             else tree_add(&vrf2rib_res->rou, &route6_ntry);
             return 0;
