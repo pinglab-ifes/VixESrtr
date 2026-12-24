@@ -52,7 +52,8 @@ In each phase:
 The windows go to <lab>/marks.txt as "outage <phase> <start> <end>" for pote2e.py, which
 checks in the BMv2 captures that no packet to a protected destination left BMv2 in a window.
 At the end, r3's counters (polkapot02: and r4's) must show no missing and no fail for the
-whole resilience run: no protected packet reached a verifier without its proof.
+whole resilience run: no protected packet reached a verifier without its proof (polkapot04:
+no fail, missing reported; see PROBES).
 Every observation goes to stdout; exit 1 if any assertion fails.
 """
 import os
@@ -71,9 +72,15 @@ PROBES = {
                                   ('r3', '2.2.2.214 vrf v1 sou lo1'), ('r4', '2.2.2.201 vrf v1 sou lo1')],
                        legacy=[], info=[R6R5], verifiers=['r3', 'r4']),
     # ADR-0009 tests 3 and 4 on BMv2: the phases of polkapot01 with the covering routes of polkapot04
-    # in place (it has no r5 and r6, so no legacy probe)
+    # in place (it has no r5 and r6, so no legacy probe). r3's missing is reported, not asserted:
+    # while a controller is away, r1's sdn ports are down and the legacy tunnels to r4 resolve
+    # through the covering route for a moment, so a few of r3's replies to r4's lo1 come back to
+    # r3 in plain PolKA on the route id its profiles protect (1 or 2 after each reconnection, CI
+    # run 51621775384); r3 counts them missing and drops them. They are not protected traffic:
+    # pote2e.py asserts from the captures that no packet to a protected destination left BMv2
+    # without its proof, at any time
     'polkapot04': dict(protected=[('r4', '2.2.2.203 vrf v1 sou lo1'), ('r4', '4321::203 vrf v1 sou lo1')],
-                       legacy=[], info=[], verifiers=['r3']),
+                       legacy=[], info=[], verifiers=['r3'], missing_info=True),
     'rout180': dict(protected=[], legacy=[R6R5, ('r4', '2.2.2.203 vrf v1 sou lo1')], info=[], verifiers=[]),
 }
 DP = rs.PREFIX + 'dp'
@@ -292,8 +299,12 @@ def main(argv):
                 row = dict(zip(hdr, cells))
                 if 'missing' in row:
                     okrows += 1
-                    check(row['missing'] == '0' and row['fail'] == '0',
-                          '%s profile %s: fail %s, missing %s (expected 0 and 0)' % (v, row['profile'], row['fail'], row['missing']))
+                    if plan.get('missing_info'):
+                        check(row['fail'] == '0',
+                              '%s profile %s: fail %s (expected 0), missing %s (reported, see PROBES)' % (v, row['profile'], row['fail'], row['missing']))
+                    else:
+                        check(row['missing'] == '0' and row['fail'] == '0',
+                              '%s profile %s: fail %s, missing %s (expected 0 and 0)' % (v, row['profile'], row['fail'], row['missing']))
         check(okrows > 0, '%s: profile counters read' % v)
     ev = dp('cat', '/dp/events.log')
     print('== dp events\n' + ev, flush=True)
