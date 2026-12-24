@@ -126,7 +126,7 @@ for case in "$@"; do
     tail -1 "$d/pot-expect.txt"
   fi
   cres=0
-  # polkapot04 (ADR-0009 phase 1) has a plan with --pot only
+  # polkapot04 (ADR-0009) has a plan with --pot only
   case "$test:$mode" in
     p4lang-polkapot0[123]:*|p4lang-polkapot04:pot)
       plan=$(echo "$test" | sed 's/^p4lang-//')

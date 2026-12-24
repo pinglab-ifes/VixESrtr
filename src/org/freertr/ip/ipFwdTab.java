@@ -20,6 +20,7 @@ import org.freertr.pack.packEsp;
 import org.freertr.pack.packHolder;
 import org.freertr.pack.packL2tp3;
 import org.freertr.pack.packRsvp;
+import org.freertr.pot.potGuard;
 import org.freertr.prt.prtDccp;
 import org.freertr.prt.prtGre;
 import org.freertr.prt.prtIpcomp;
@@ -715,6 +716,10 @@ public class ipFwdTab {
         if (ntry.recur != mode) {
             return;
         }
+        if ((lower != null) && potGuard.suppressed(lower, ntry)) {
+            // into a tunnel whose proof of transit is off: its guard holds the prefix (ADR-0009 section 4)
+            return;
+        }
         tabRouteEntry<addrIP> imp = ntry.getPrefix();
         if (imp == null) {
             return;
@@ -1111,6 +1116,13 @@ public class ipFwdTab {
         for (int i = 0; i < lower.staticM.size(); i++) {
             static2table(lower.staticM.get(i), tabM, 0, lower, tabC);
         }
+        // the guard routes of the protected prefixes (ADR-0009 section 2): right after their
+        // static route in preference, so they hold the prefix exactly while it has no usable
+        // proof of transit route, and no covering or other route carries it as plain ip
+        List<potGuard.entry> guarded = potGuard.compute(lower);
+        for (int i = 0; i < guarded.size(); i++) {
+            tabL.add(tabRoute.addType.better, potGuard.route(guarded.get(i)), false, true);
+        }
         for (int i = 0; i < lower.leaks.size(); i++) {
             ipFwdLeak red = lower.leaks.get(i);
             leaks2table(red, tabL, true);
@@ -1472,6 +1484,22 @@ public class ipFwdTab {
         lower.labeldR = tabL;
         lower.actualU = tabU;
         lower.actualM = tabM;
+        lower.potGuarded = guarded;
+        for (int i = 0; i < guarded.size(); i++) {
+            tabRouteEntry<addrIP> cur = tabU.find(guarded.get(i).prefix);
+            String st;
+            if (cur == null) {
+                st = "none";
+            } else if (potGuard.isGuard(cur)) {
+                st = "guard";
+            } else if (cur.best.rouTyp == tabRouteAttr.routeType.staticRoute) {
+                st = "pot";
+            } else {
+                st = "other-" + cur.best.rouTyp;
+            }
+            potGuard.javaState(lower, guarded.get(i).prefix, st);
+        }
+        potGuard.javaForget(lower, guarded);
         lower.actualF = tabF;
         lower.actualIU = tabIU;
         lower.actualIC = tabIC;

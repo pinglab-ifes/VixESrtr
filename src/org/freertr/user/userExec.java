@@ -2069,6 +2069,7 @@ public class userExec {
         hl.add(null, false, 3, new int[]{4}, "pot", "proof of transit");
         hl.add(null, false, 4, new int[]{-1}, "capabilities", "dataplane pot capabilities");
         hl.add(null, false, 4, new int[]{-1}, "install", "pot entries installed on the dataplanes");
+        hl.add(null, false, 4, new int[]{-1}, "protect", "pot protected prefixes and their guards");
         hl.add(null, false, 4, new int[]{-1}, "enforceability", "local egress enforceability of the pot profiles");
         hl.add(null, false, 4, new int[]{-1}, "profiles", "pot profiles");
         hl.add(null, false, 4, new int[]{-1}, "counters", "pot verification counters");

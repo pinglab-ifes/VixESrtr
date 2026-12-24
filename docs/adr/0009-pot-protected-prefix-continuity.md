@@ -1,7 +1,7 @@
 # ADR-0009: Protected prefixes stay closed through withdrawal, reconvergence and resynchronisation
 
 - Status: **accepted** (2026-12-23, review in PR #70), with the decisions in "Decided in review".
-- Implementation: phase 1 (reproduction, no change to forwarding) in progress, evidence in `docs/research/pot/evidence/adr-0009-phase1/`. Each phase of "Plan, with gates" is its own pull request, merged only after the maintainer's approval.
+- Implementation: phase 1 (reproduction, no change to forwarding) merged in PR #71, evidence in `docs/research/pot/evidence/adr-0009-phase1/`; phase 2 (Java) in progress, see "Phase 2 implementation notes". Each phase of "Plan, with gates" is its own pull request, merged only after the maintainer's approval.
 - Date: 2026-12-23
 - Issues: #67 (found in #61, B3 on BMv2); relates to ADR-0006 sections 4 and 10, ADR-0008
 - Scope: CRC4EVER only. Java and every dataplane that installs `potroute`: the p4emu engines (pcap, dpdk, xsk, udp), p4xdp, BMv2, Tofino
@@ -112,6 +112,18 @@ Each phase is its own pull request into `integration/pot`, merged only after the
 - **C. Dataplane memory:** the dataplane keeps a protected key after its deletion. Rejected: the dataplane would decide policy that belongs to Java, the state would differ per backend, and a restarted dataplane would forget it.
 - **Derive the set from the last installed `potroute`:** this is routing state, which a restart or a reconnection loses exactly when it is needed. Rejected in favour of configuration (section 1).
 - **Drop everything without a PoT path in the VRF:** this protects more than the operator asked for and breaks legacy traffic. Rejected.
+
+## Phase 2 implementation notes
+
+How the Java phase implements the decision, and where it refines the text above:
+- **Guard distance.** Section 2 says "the worst administrative distance". The guard takes instead the distance right after its static route (the static route's distance plus one, at most 254). It still loses to the PoT route whenever that is usable. It also wins over any other route of exactly the same prefix with a worse distance, which "the worst distance" would have let through as plain IP.
+- **The set.** It is computed from each VRF's static routes when the table is computed (`potGuard`, `ipFwd.potGuarded`). A static route counts when it names a PolKA tunnel with a `pot-profile`, or a next hop in the subnet configured on one. Recursive static routes (`recurigp`, `recurbgp`, `recurvpn`) are not protected.
+- **Policy off.** A static route into a tunnel whose profile is `policy off` is not selected, so its guard holds the prefix (section 4). Before phase 2 that route forwarded plain PolKA.
+- **Punt, never drop.** Every p4lang dataplane has a CPU port, so the replacement is always a punt (`myaddr`). Java drops under the guard and counts `guard-drop`. The punted packets are not counted apart (`guard-punt`): they are the ones Java drops.
+- **Ownership** is recorded only for protected keys, per connection: `pot` after a `potroute`, `punt` after a punt, with a reason (`installed`, `withdrawn`, `unresolved`, `no-neighbour`, `reconnected`, `software not-offloaded`). A `potroute` over a punt is sent as an add, as ADR-0006 already did; a punt over a `potroute` as `myaddr_mod`.
+- **Moving a protected route.** The set comes from the configuration, so a move keeps the prefix protected only if the new static route is added before the old one is removed (test 2 does that). Removing the old route first makes the prefix leave the set for that moment.
+- **Not covered by this phase.** The dataplanes still delete by key (phase 3), so test 5 still records the gap. TC-HET has no covering-route variant yet (phase 4). It has not been tested whether `redistribute static` advertises a guard route.
+- **BMv2 without a controller (phase 3).** With covering routes, the BMv2 resilience phases (`res`) fail, so `p4lang-polkapot04` runs without them in CI. In `ctl-clear` and `partition`, `forwarder.py` removes its PoT state when the controller leaves (teardown, idle timeout) and keeps the routes, so the covering route carries the protected prefixes as plain IP (10 packets per phase in CI run 51521016778). Java cannot help while it is disconnected; what BMv2 leaves in place of the PoT entries is a dataplane decision for phase 3. The C engines exit when the connection closes. After `switch-kill`, IPv4 to the protected prefix also stayed down until the next reconnection, cause unknown: issue #74.
 
 ## Decided in review
 

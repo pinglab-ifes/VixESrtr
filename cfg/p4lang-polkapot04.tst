@@ -1,7 +1,7 @@
-description p4lang: a covering route carries traffic to a protected prefix while its pot tunnel is down (ADR-0009 phase 1)
+description p4lang: a protected prefix is punted to its guard while its pot tunnel is down, never left to a covering route (ADR-0009)
 
-! ADR-0009 phase 1, regression test 1, reproduction: nothing here changes forwarding, the test
-! asserts the gap as it is today; phase 2 inverts the assertions of the down window
+! ADR-0009 regression test 1; phase 1 reproduced the gap with this test
+! (docs/research/pot/evidence/adr-0009-phase1/), phase 2 inverts the assertions of the down window
 ! the headend of p4lang-polkapot01, reduced to r3 (pot egress) and r4 (source): r1 controls the
 ! dataplane r2, which encapsulates r4's traffic to 2.2.2.203 and 4321::203 into the pot tunnels
 ! tun11 and tun12 (potroute); after the gate, r1 gets covering routes, 2.2.2.0/24 and 4321::/16,
@@ -12,16 +12,16 @@ description p4lang: a covering route carries traffic to a protected prefix while
 ! hop of r3, seen on p4udp); that is a separate problem, recorded in the ADR-0009 phase 1 evidence
 ! r3 answers by plain ip over sdn1, so only the direction r4 to r3 depends on the tunnels
 ! steady: the potroutes are installed and r3 verifies (pass)
-! down: the tunnels are shut on r1; the potroutes are withdrawn (potroute_del), the longest
-! prefix match falls to the covering routes, and r4's pings to the protected prefixes are still
-! delivered, as plain ip: r3 verifies nothing more (pass does not grow) and counts nothing
-! missing, because a plain ip packet never reaches its pot verifier
+! down: the tunnels are shut on r1; the guard routes take the protected prefixes in java's table
+! and r1 replaces each potroute by a punt on the same key (myaddr_mod, never a delete): the
+! dataplane punts r4's pings to java, which drops and counts them (guard-drop); none reaches r3
+! as plain ip, r3 verifies nothing more and counts nothing missing
 ! up: the tunnels come back, the potroutes are installed again and r3 verifies again
 
 ! frames on r3's link (misc/pot/mplscheck.py): r4's echoes to the protected prefixes arrive
-! as proof of transit (0x88b5) in steady and up, and as plain ip in the down window (the gap)
-! mplscheck ../binTmp/p4lang-polkapot04-r3-eth1.pcap type=0800 src=2.2.2.204 dst=2.2.2.203 min=5
-! mplscheck ../binTmp/p4lang-polkapot04-r3-eth1.pcap type=86dd src=4321::204 dst=4321::203 min=5
+! as proof of transit (0x88b5) in steady and up, and never as plain ip
+! mplscheck ../binTmp/p4lang-polkapot04-r3-eth1.pcap type=0800 src=2.2.2.204 dst=2.2.2.203 min=0 max=0
+! mplscheck ../binTmp/p4lang-polkapot04-r3-eth1.pcap type=86dd src=4321::204 dst=4321::203 min=0 max=0
 ! mplscheck ../binTmp/p4lang-polkapot04-r3-eth1.pcap type=88b5 src=2.2.2.204 dst=2.2.2.203 min=10
 ! mplscheck ../binTmp/p4lang-polkapot04-r3-eth1.pcap type=88b5 src=4321::204 dst=4321::203 min=10
 addrouter r1
@@ -332,6 +332,7 @@ r4 tping 100 10 2.2.2.203 vrf v1 sou lo1
 r4 tping 100 10 4321::203 vrf v1 sou lo1
 sleep 1000
 r1 output show polka pot install | exclude steady
+r1 output show polka pot protect | exclude steady
 r3 output show polka pot counters | exclude steady
 
 r1 send conf t
@@ -343,10 +344,11 @@ r1 send shutdown
 r1 send exit
 r1 send end
 sleep 5000
-r1 output show polka pot install | exclude down
-r4 tping 100 10 2.2.2.203 vrf v1 sou lo1
-r4 tping 100 10 4321::203 vrf v1 sou lo1
+r4 tping 0 10 2.2.2.203 vrf v1 sou lo1
+r4 tping 0 10 4321::203 vrf v1 sou lo1
 sleep 1000
+r1 output show polka pot install | exclude down
+r1 output show polka pot protect | exclude down
 r3 output show polka pot counters | exclude down
 
 r1 send conf t
@@ -360,10 +362,11 @@ r1 send end
 r4 tping 100 30 2.2.2.203 vrf v1 sou lo1
 r4 tping 100 30 4321::203 vrf v1 sou lo1
 sleep 3000
-r1 output show polka pot install | exclude up
 r4 tping 100 10 2.2.2.203 vrf v1 sou lo1
 r4 tping 100 10 4321::203 vrf v1 sou lo1
 sleep 1000
+r1 output show polka pot install | exclude up
+r1 output show polka pot protect | exclude up
 r3 output show polka pot counters | exclude up
 
 output ../binTmp/p4lang-polkapot04.pot
@@ -372,25 +375,40 @@ pot-expect r3@steady p4 pass>0 fail=0 route-mismatch=0 stale-epoch=0 alg-mismatc
 pot-expect r3@steady p6 pass>0 fail=0 route-mismatch=0 stale-epoch=0 alg-mismatch=0 unresolved=0 disabled=0 missing=0
 pot-expect r1@steady potroute4:1:101:01:0:2.2.2.203/32 state=installed
 pot-expect r1@steady potroute6:1:102:01:0:4321::203/128 state=installed
-pot-expect r1@down potroute4:1:101:01:0:2.2.2.203/32 state=deleted
-pot-expect r1@down potroute6:1:102:01:0:4321::203/128 state=deleted
+pot-expect r1@steady v1:4:2.2.2.203/32 tunnel=tunnel11 profile=p4 java=pot
+pot-expect r1@steady v1:6:4321::203/128 tunnel=tunnel12 profile=p6 java=pot
+pot-expect r1@steady p4:4:1:2.2.2.203/32 kind=pot reason=installed
+pot-expect r1@steady p4:6:1:4321::203/128 kind=pot reason=installed
+pot-expect r1@down !potroute4:1:101:01:0:2.2.2.203/32
+pot-expect r1@down !potroute6:1:102:01:0:4321::203/128
+pot-expect r1@down v1:4:2.2.2.203/32 java=guard d@steady:guard-drop>0
+pot-expect r1@down v1:6:4321::203/128 java=guard d@steady:guard-drop>0
+pot-expect r1@down p4:4:1:2.2.2.203/32 kind=punt reason=withdrawn
+pot-expect r1@down p4:6:1:4321::203/128 kind=punt reason=withdrawn
 pot-expect r3@down p4 d@steady:pass=0 d@steady:missing=0 fail=0
 pot-expect r3@down p6 d@steady:pass=0 d@steady:missing=0 fail=0
 pot-expect r1@up potroute4:1:101:01:0:2.2.2.203/32 state=installed
 pot-expect r1@up potroute6:1:102:01:0:4321::203/128 state=installed
 pot-expect r1@up p4 fail=0 no-ack=0 stale=0 unknown=0 mismatch=0 invalid=0
+pot-expect r1@up v1:4:2.2.2.203/32 java=pot
+pot-expect r1@up v1:6:4321::203/128 java=pot
+pot-expect r1@up p4:4:1:2.2.2.203/32 kind=pot reason=installed
+pot-expect r1@up p4:6:1:4321::203/128 kind=pot reason=installed
 pot-expect r3@up p4 d@down:pass>0 fail=0 missing=0
 pot-expect r3@up p6 d@down:pass>0 fail=0 missing=0
 pot-router r1@steady
 <!>show:0
-pot-router r3@steady
 <!>show:1
-pot-router r1@down
+pot-router r3@steady
 <!>show:2
-pot-router r3@down
+pot-router r1@down
 <!>show:3
-pot-router r1@up
 <!>show:4
-pot-router r3@up
+pot-router r3@down
 <!>show:5
+pot-router r1@up
+<!>show:6
+<!>show:7
+pot-router r3@up
+<!>show:8
 !

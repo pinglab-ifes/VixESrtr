@@ -68,11 +68,13 @@ PLANS = {
                        negatives=['2.2.2.211', '2.2.2.212'], software=False,
                        protected={'2.2.2.203': 'eth3', '4321::203': 'eth3', '2.2.2.214': 'eth4', '2.2.2.201': CPU}),
     'polkapot03': dict(kinds=[], negatives=[], software=True, protected={}),
-    # ADR-0009 phase 1 (reproduction): with the pot tunnels shut, the covering routes carry the
-    # protected destinations as plain ip; those frames are the gap the phase records, so they
-    # must exist, and are not problems; phase 2 removes gap and they become problems again
+    # ADR-0009: with the pot tunnels shut and covering routes present, the protected destinations
+    # are punted to Java by their guard and never leave as plain ip (phase 1 ran this plan with
+    # gap=True, the frames of the gap expected; phase 2 made them problems again); guard: the
+    # punts of the protected destinations on the CPU port are expected, at least one, and Java
+    # must send none of them on
     'polkapot04': dict(kinds=['headend4', 'headend6'], negatives=[], software=False,
-                       protected={'2.2.2.203': 'eth3', '4321::203': 'eth3'}, gap=True),
+                       protected={'2.2.2.203': 'eth3', '4321::203': 'eth3'}, guard=True),
     'nopot01': dict(kinds=[], negatives=[], software=True, protected={}),
     # without --pot BMv2 hands plain PolKA on the protected route to Java, which drops it
     # (r1 counts missing): a negative destination on the CPU port is the behaviour of before B2
@@ -253,11 +255,16 @@ def main(argv):
                 seen['egress4' if g['proto'] == 0x0800 else 'egress6'] += 1
     # the CPU port and the negatives, in the measured phase
     cpu_pot = 0
+    guard_punt = 0
     for d in ('in', 'out'):
         for t, r in frames[(CPU, d)]:
             if not in_measured(t):
                 continue
             if r['kind'] in ('pot', 'polka'):
+                if plan.get('guard') and d == 'out' and r.get('dst') in plan['protected']:
+                    # punted by the guard of a protected destination (ADR-0009)
+                    guard_punt += 1
+                    continue
                 cpu_pot += 1
             if r.get('dst') in plan['negatives']:
                 problems.append('negative %s reached the CPU port (%s)' % (r['dst'], d))
@@ -312,6 +319,11 @@ def main(argv):
         for k in plan['kinds']:
             if seen[k] == 0:
                 problems.append('no %s frame in the measured phase' % k)
+    if plan.get('guard'):
+        if guard_punt == 0:
+            problems.append('the plan expects the guard to punt protected destinations, but none was punted')
+        if software_out:
+            problems.append('Java sent on %d pot frames, none expected under the guard' % software_out)
     total_in = sum(len(v) for (i, d), v in frames.items() if d == 'in')
     if total_in == 0:
         problems.append('no capture')
@@ -324,6 +336,8 @@ def main(argv):
           'egress %(egress4)d/%(egress6)d' % seen)
     print('measured phase: polka/pot frames on the CPU port %d; pot frames built by Java and sent on by BMv2 %d'
           % (cpu_pot, software_out))
+    if plan.get('guard'):
+        print('measured phase: packets to protected destinations punted by their guard (ADR-0009) %d' % guard_punt)
     print('whole run: packets to protected destinations sent on a data port without proof of transit %d%s'
           % (unprotected, ' (expected: the gap ADR-0009 phase 1 records)' if plan.get('gap') else ''))
     for phase, dur, given_n, leaked in outage_rows:
