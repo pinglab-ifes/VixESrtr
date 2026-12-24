@@ -43,6 +43,7 @@ ADR-0009 asks for regression tests 1, 3 and 5 with a covering route, on Java, on
 - A scripted controller plays the Java side of the connection for p4udp.
 - The protected key is 10.9.9.0/24, covered by 10.9.0.0/16 by plain IP to the same neighbour.
 - Each case installs an entry on the key, sends a delete of another kind, and sends a frame to 10.9.9.9.
+- This evidence was taken with the phase 1 version of the script (in PR #71), which asserted the gap. Since phase 3 the same script asserts the refusal, so `pass.sh` no longer reproduces this row.
 
 **Test 5 and test 3, BMv2 (`misc/p4bmv2/test/polka/test_pot.py`, section H):** the same cases through the real `forwarder.py --pot` and `router.p4`. Each case starts from an empty switch and a new forwarder. H6 closes the control connection.
 

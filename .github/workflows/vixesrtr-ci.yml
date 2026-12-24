@@ -334,7 +334,10 @@ jobs:
         python3 ../misc/pot/mplscheck.py --base . ../cfg/p4lang-potreconn01.tst
         python3 ../misc/pot/guardorder.py ../binTmp/p4lang-potreconn01-engine.log
         # regression test 5: deletes of another kind on a protected key (a scripted controller);
-        # the engines still delete by key (ADR-0009 phase 3 adds their check), so this records the gap
+        # since ADR-0009 phase 3 the engine refuses them, the entry stays and ownership-refused grows
+        # (p4xdp: p4xdpvec.bin, "pot ownership"); java never sends one, so no engine log of the
+        # tests above may contain ownership-refused
+        if grep -l ownership-refused ../binTmp/p4lang-potreconn01-engine.log; then echo "::error::an engine refused a delete of java"; exit 1; fi
         python3 -I ../misc/pot/ownership.py ../binTmp/p4udp.bin ../binTmp/ownership-engine.log
 
     - name: Keep p4emu proof of transit evidence
@@ -677,6 +680,7 @@ jobs:
         sudo binTmp/p4xdpvec.bin misc/forward/pot_vectors_crc4ever.txt binTmp/p4xdp_kern.bin binTmp/p4xdp_krno.bin | tee src/p4xdpvec.txt
         grep -q '^pot conformance (ebpf): [0-9]* vectors, 0 failed' src/p4xdpvec.txt
         grep -q '^pot fallback: ok' src/p4xdpvec.txt
+        grep -q '^pot ownership: ok' src/p4xdpvec.txt
 
     - name: Run p4lang PolKA self-tests over p4xdp (ebpf on veth)
       working-directory: src

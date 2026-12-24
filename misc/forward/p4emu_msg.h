@@ -214,6 +214,56 @@ int potAlgStr(char *str) {
     return b[0];
 }
 
+// ownership of a route key (ADR-0009 section 3): a potroute is removed only by potroute_del, and
+// potroute_del never removes a punt; any other delete on such a key is refused, counted and
+// logged. Java never sends one (it tracks the kind it installed), so the counter is a regression
+// detector, and the entry stays: never a gap a covering route could fill
+long potOwnRefused = 0;
+
+void* potOwnFind(struct tree_head *tab, void *ntry) {
+    struct tree_node* cur = &tab->root;
+    struct tree_value* val = ntry;
+    for (int p = 0;; p++) {
+        if (p >= val->mask) return cur->value;
+        if (tree_bit(p) != 0) {
+            cur = cur->one;
+        } else {
+            cur = cur->zero;
+        }
+        if (cur == NULL) return NULL;
+    }
+}
+
+// a punt the engine installed itself for a refused potroute (fail closed, ADR-0006 section 4)
+// carries potLen -1: potroute_del removes it, as it removes the potroute it stands for
+int potOwnWrong(int have, int kind, int fallback) {
+    if ((have == 12) && (kind != 12)) return 1;
+    if ((have == 2) && (kind == 12) && (fallback == 0)) return 1;
+    return 0;
+}
+
+void potOwnLog(char *msg, int have) {
+    potOwnRefused++;
+    printf("pot: %s on a key holding %s refused, ownership-refused %li\n", msg, have == 12 ? "a potroute" : "a punt", potOwnRefused);
+    fflush(stdout);
+}
+
+int potOwnRefuse4(struct tree_head *tab, struct route4_entry *ntry, char *msg) {
+    struct route4_entry *old = potOwnFind(tab, ntry);
+    if (old == NULL) return 0;
+    if (potOwnWrong(old->command, ntry->command, old->potLen < 0) == 0) return 0;
+    potOwnLog(msg, old->command);
+    return 1;
+}
+
+int potOwnRefuse6(struct tree_head *tab, struct route6_entry *ntry, char *msg) {
+    struct route6_entry *old = potOwnFind(tab, ntry);
+    if (old == NULL) return 0;
+    if (potOwnWrong(old->command, ntry->command, old->potLen < 0) == 0) return 0;
+    potOwnLog(msg, old->command);
+    return 1;
+}
+
 void potState(char *table, char *op, char *k1, char *k2, char *k3, char *k4, char *err) {
     if (err == NULL) fprintf(commandTx, "potstate %s %s %s %s %s %s ok\r\n", table, op, k1, k2, k3, k4);
     else fprintf(commandTx, "potstate %s %s %s %s %s %s fail %s\r\n", table, op, k1, k2, k3, k4, err);
@@ -1141,8 +1191,9 @@ int doOneCommand(struct packetContext *ctx, unsigned char* buf) {
         route4_ntry.addr[0] = get32msb(buf2, 0);
         route4_ntry.mask = atoi(arg[3]);
         route4_ntry.command = 2;
-        if (del == 0) tree_del(&vrf2rib_res->rou, &route4_ntry);
-        else tree_add(&vrf2rib_res->rou, &route4_ntry);
+        if (del == 0) {
+            if (potOwnRefuse4(&vrf2rib_res->rou, &route4_ntry, arg[0]) == 0) tree_del(&vrf2rib_res->rou, &route4_ntry);
+        } else tree_add(&vrf2rib_res->rou, &route4_ntry);
         return 0;
     }
     if (strcmp(arg[0], "route4") == 0) {
@@ -1153,8 +1204,9 @@ int doOneCommand(struct packetContext *ctx, unsigned char* buf) {
         route4_ntry.mask = atoi(arg[3]);
         route4_ntry.nexthop = atoi(arg[4]);
         route4_ntry.command = 1;
-        if (del == 0) tree_del(&vrf2rib_res->rou, &route4_ntry);
-        else tree_add(&vrf2rib_res->rou, &route4_ntry);
+        if (del == 0) {
+            if (potOwnRefuse4(&vrf2rib_res->rou, &route4_ntry, arg[0]) == 0) tree_del(&vrf2rib_res->rou, &route4_ntry);
+        } else tree_add(&vrf2rib_res->rou, &route4_ntry);
         return 0;
     }
     if (strcmp(arg[0], "labroute4") == 0) {
@@ -1166,8 +1218,9 @@ int doOneCommand(struct packetContext *ctx, unsigned char* buf) {
         route4_ntry.nexthop = atoi(arg[4]);
         route4_ntry.label1 = atoi(arg[7]);
         route4_ntry.command = 3;
-        if (del == 0) tree_del(&vrf2rib_res->rou, &route4_ntry);
-        else tree_add(&vrf2rib_res->rou, &route4_ntry);
+        if (del == 0) {
+            if (potOwnRefuse4(&vrf2rib_res->rou, &route4_ntry, arg[0]) == 0) tree_del(&vrf2rib_res->rou, &route4_ntry);
+        } else tree_add(&vrf2rib_res->rou, &route4_ntry);
         return 0;
     }
     if (strcmp(arg[0], "vpnroute4") == 0) {
@@ -1180,8 +1233,9 @@ int doOneCommand(struct packetContext *ctx, unsigned char* buf) {
         route4_ntry.label1 = atoi(arg[7]);
         route4_ntry.label2 = atoi(arg[8]);
         route4_ntry.command = 4;
-        if (del == 0) tree_del(&vrf2rib_res->rou, &route4_ntry);
-        else tree_add(&vrf2rib_res->rou, &route4_ntry);
+        if (del == 0) {
+            if (potOwnRefuse4(&vrf2rib_res->rou, &route4_ntry, arg[0]) == 0) tree_del(&vrf2rib_res->rou, &route4_ntry);
+        } else tree_add(&vrf2rib_res->rou, &route4_ntry);
         return 0;
     }
     if (strcmp(arg[0], "srvroute4") == 0) {
@@ -1197,8 +1251,9 @@ int doOneCommand(struct packetContext *ctx, unsigned char* buf) {
         route4_ntry.srv3 = get32msb(buf2, 8);
         route4_ntry.srv4 = get32msb(buf2, 12);
         route4_ntry.command = 5;
-        if (del == 0) tree_del(&vrf2rib_res->rou, &route4_ntry);
-        else tree_add(&vrf2rib_res->rou, &route4_ntry);
+        if (del == 0) {
+            if (potOwnRefuse4(&vrf2rib_res->rou, &route4_ntry, arg[0]) == 0) tree_del(&vrf2rib_res->rou, &route4_ntry);
+        } else tree_add(&vrf2rib_res->rou, &route4_ntry);
         return 0;
     }
     if (strcmp(arg[0], "potport") == 0) {
@@ -1317,6 +1372,32 @@ int doOneCommand(struct packetContext *ctx, unsigned char* buf) {
         if ((err == NULL) && (strcmp(arg[12], "static") != 0)) err = "bad-mode";
         if ((err == NULL) && (potHex(arg[13], potBodyLen(alg), body) != 0)) err = "bad-payload";
         if ((err == NULL) && (arg[14][0] != 0)) err = "bad-count";
+        if ((err == NULL) && (del == 0)) {
+            vrf2rib_ntry.vrf = vrf;
+            int wrong;
+            if (ipv4) {
+                vrf2rib_res = vrf2rib_init4;
+                memset(&route4_ntry, 0, sizeof(route4_ntry));
+                route4_ntry.addr[0] = get32msb(adr, 0);
+                route4_ntry.mask = mask;
+                route4_ntry.command = 12;
+                wrong = potOwnRefuse4(&vrf2rib_res->rou, &route4_ntry, arg[0]);
+            } else {
+                vrf2rib_res = vrf2rib_init6;
+                memset(&route6_ntry, 0, sizeof(route6_ntry));
+                route6_ntry.addr[0] = get32msb(adr, 0);
+                route6_ntry.addr[1] = get32msb(adr, 4);
+                route6_ntry.addr[2] = get32msb(adr, 8);
+                route6_ntry.addr[3] = get32msb(adr, 12);
+                route6_ntry.mask = mask;
+                route6_ntry.command = 12;
+                wrong = potOwnRefuse6(&vrf2rib_res->rou, &route6_ntry, arg[0]);
+            }
+            if (wrong != 0) {
+                potState(arg[0], arg[2], arg[7], arg[9], arg[10], arg[11], "ownership-refused");
+                return 0;
+            }
+        }
         potState(arg[0], arg[2], arg[7], arg[9], arg[10], arg[11], err);
         if (err != NULL) {
             // fail closed (ADR-0006 section 4): a rejected route must not leave its prefix to a
@@ -1331,6 +1412,7 @@ int doOneCommand(struct packetContext *ctx, unsigned char* buf) {
                 route4_ntry.addr[0] = get32msb(adr, 0);
                 route4_ntry.mask = mask;
                 route4_ntry.command = 2;
+                route4_ntry.potLen = -1;
                 if (del == 0) tree_del(&vrf2rib_res->rou, &route4_ntry);
                 else tree_add(&vrf2rib_res->rou, &route4_ntry);
                 return 0;
@@ -1343,6 +1425,7 @@ int doOneCommand(struct packetContext *ctx, unsigned char* buf) {
             route6_ntry.addr[3] = get32msb(adr, 12);
             route6_ntry.mask = mask;
             route6_ntry.command = 2;
+            route6_ntry.potLen = -1;
             if (del == 0) tree_del(&vrf2rib_res->rou, &route6_ntry);
             else tree_add(&vrf2rib_res->rou, &route6_ntry);
             return 0;
@@ -1401,8 +1484,9 @@ int doOneCommand(struct packetContext *ctx, unsigned char* buf) {
         route4_ntry.srv3 = get32msb(buf2, 8);
         route4_ntry.srv4 = get32msb(buf2, 12);
         route4_ntry.command = 9;
-        if (del == 0) tree_del(&vrf2rib_res->rou, &route4_ntry);
-        else tree_add(&vrf2rib_res->rou, &route4_ntry);
+        if (del == 0) {
+            if (potOwnRefuse4(&vrf2rib_res->rou, &route4_ntry, arg[0]) == 0) tree_del(&vrf2rib_res->rou, &route4_ntry);
+        } else tree_add(&vrf2rib_res->rou, &route4_ntry);
         return 0;
     }
     if (strcmp(arg[0], "mpolroute4") == 0) {
@@ -1418,8 +1502,9 @@ int doOneCommand(struct packetContext *ctx, unsigned char* buf) {
         route4_ntry.srv3 = get32msb(buf2, 8);
         route4_ntry.srv4 = get32msb(buf2, 12);
         route4_ntry.command = 10;
-        if (del == 0) tree_del(&vrf2rib_res->rou, &route4_ntry);
-        else tree_add(&vrf2rib_res->rou, &route4_ntry);
+        if (del == 0) {
+            if (potOwnRefuse4(&vrf2rib_res->rou, &route4_ntry, arg[0]) == 0) tree_del(&vrf2rib_res->rou, &route4_ntry);
+        } else tree_add(&vrf2rib_res->rou, &route4_ntry);
         return 0;
     }
     if (strcmp(arg[0], "droproute4") == 0) {
@@ -1429,8 +1514,9 @@ int doOneCommand(struct packetContext *ctx, unsigned char* buf) {
         route4_ntry.addr[0] = get32msb(buf2, 0);
         route4_ntry.mask = atoi(arg[3]);
         route4_ntry.command = 11;
-        if (del == 0) tree_del(&vrf2rib_res->rou, &route4_ntry);
-        else tree_add(&vrf2rib_res->rou, &route4_ntry);
+        if (del == 0) {
+            if (potOwnRefuse4(&vrf2rib_res->rou, &route4_ntry, arg[0]) == 0) tree_del(&vrf2rib_res->rou, &route4_ntry);
+        } else tree_add(&vrf2rib_res->rou, &route4_ntry);
         return 0;
     }
     if (strcmp(arg[0], "neigh4") == 0) {
@@ -1488,8 +1574,9 @@ int doOneCommand(struct packetContext *ctx, unsigned char* buf) {
         route6_ntry.addr[3] = get32msb(buf2, 12);
         route6_ntry.mask = atoi(arg[3]);
         route6_ntry.command = 2;
-        if (del == 0) tree_del(&vrf2rib_res->rou, &route6_ntry);
-        else tree_add(&vrf2rib_res->rou, &route6_ntry);
+        if (del == 0) {
+            if (potOwnRefuse6(&vrf2rib_res->rou, &route6_ntry, arg[0]) == 0) tree_del(&vrf2rib_res->rou, &route6_ntry);
+        } else tree_add(&vrf2rib_res->rou, &route6_ntry);
         return 0;
     }
     if (strcmp(arg[0], "route6") == 0) {
@@ -1503,8 +1590,9 @@ int doOneCommand(struct packetContext *ctx, unsigned char* buf) {
         route6_ntry.mask = atoi(arg[3]);
         route6_ntry.nexthop = atoi(arg[4]);
         route6_ntry.command = 1;
-        if (del == 0) tree_del(&vrf2rib_res->rou, &route6_ntry);
-        else tree_add(&vrf2rib_res->rou, &route6_ntry);
+        if (del == 0) {
+            if (potOwnRefuse6(&vrf2rib_res->rou, &route6_ntry, arg[0]) == 0) tree_del(&vrf2rib_res->rou, &route6_ntry);
+        } else tree_add(&vrf2rib_res->rou, &route6_ntry);
         return 0;
     }
     if (strcmp(arg[0], "labroute6") == 0) {
@@ -1519,8 +1607,9 @@ int doOneCommand(struct packetContext *ctx, unsigned char* buf) {
         route6_ntry.nexthop = atoi(arg[4]);
         route6_ntry.label1 = atoi(arg[7]);
         route6_ntry.command = 3;
-        if (del == 0) tree_del(&vrf2rib_res->rou, &route6_ntry);
-        else tree_add(&vrf2rib_res->rou, &route6_ntry);
+        if (del == 0) {
+            if (potOwnRefuse6(&vrf2rib_res->rou, &route6_ntry, arg[0]) == 0) tree_del(&vrf2rib_res->rou, &route6_ntry);
+        } else tree_add(&vrf2rib_res->rou, &route6_ntry);
         return 0;
     }
     if (strcmp(arg[0], "vpnroute6") == 0) {
@@ -1536,8 +1625,9 @@ int doOneCommand(struct packetContext *ctx, unsigned char* buf) {
         route6_ntry.label1 = atoi(arg[7]);
         route6_ntry.label2 = atoi(arg[8]);
         route6_ntry.command = 4;
-        if (del == 0) tree_del(&vrf2rib_res->rou, &route6_ntry);
-        else tree_add(&vrf2rib_res->rou, &route6_ntry);
+        if (del == 0) {
+            if (potOwnRefuse6(&vrf2rib_res->rou, &route6_ntry, arg[0]) == 0) tree_del(&vrf2rib_res->rou, &route6_ntry);
+        } else tree_add(&vrf2rib_res->rou, &route6_ntry);
         return 0;
     }
     if (strcmp(arg[0], "srvroute6") == 0) {
@@ -1556,8 +1646,9 @@ int doOneCommand(struct packetContext *ctx, unsigned char* buf) {
         route6_ntry.srv3 = get32msb(buf2, 8);
         route6_ntry.srv4 = get32msb(buf2, 12);
         route6_ntry.command = 5;
-        if (del == 0) tree_del(&vrf2rib_res->rou, &route6_ntry);
-        else tree_add(&vrf2rib_res->rou, &route6_ntry);
+        if (del == 0) {
+            if (potOwnRefuse6(&vrf2rib_res->rou, &route6_ntry, arg[0]) == 0) tree_del(&vrf2rib_res->rou, &route6_ntry);
+        } else tree_add(&vrf2rib_res->rou, &route6_ntry);
         return 0;
     }
     if (strcmp(arg[0], "polroute6") == 0) {
@@ -1576,8 +1667,9 @@ int doOneCommand(struct packetContext *ctx, unsigned char* buf) {
         route6_ntry.srv3 = get32msb(buf2, 8);
         route6_ntry.srv4 = get32msb(buf2, 12);
         route6_ntry.command = 9;
-        if (del == 0) tree_del(&vrf2rib_res->rou, &route6_ntry);
-        else tree_add(&vrf2rib_res->rou, &route6_ntry);
+        if (del == 0) {
+            if (potOwnRefuse6(&vrf2rib_res->rou, &route6_ntry, arg[0]) == 0) tree_del(&vrf2rib_res->rou, &route6_ntry);
+        } else tree_add(&vrf2rib_res->rou, &route6_ntry);
         return 0;
     }
     if (strcmp(arg[0], "mpolroute6") == 0) {
@@ -1596,8 +1688,9 @@ int doOneCommand(struct packetContext *ctx, unsigned char* buf) {
         route6_ntry.srv3 = get32msb(buf2, 8);
         route6_ntry.srv4 = get32msb(buf2, 12);
         route6_ntry.command = 10;
-        if (del == 0) tree_del(&vrf2rib_res->rou, &route6_ntry);
-        else tree_add(&vrf2rib_res->rou, &route6_ntry);
+        if (del == 0) {
+            if (potOwnRefuse6(&vrf2rib_res->rou, &route6_ntry, arg[0]) == 0) tree_del(&vrf2rib_res->rou, &route6_ntry);
+        } else tree_add(&vrf2rib_res->rou, &route6_ntry);
         return 0;
     }
     if (strcmp(arg[0], "droproute6") == 0) {
@@ -1610,8 +1703,9 @@ int doOneCommand(struct packetContext *ctx, unsigned char* buf) {
         route6_ntry.addr[3] = get32msb(buf2, 12);
         route6_ntry.mask = atoi(arg[3]);
         route6_ntry.command = 11;
-        if (del == 0) tree_del(&vrf2rib_res->rou, &route6_ntry);
-        else tree_add(&vrf2rib_res->rou, &route6_ntry);
+        if (del == 0) {
+            if (potOwnRefuse6(&vrf2rib_res->rou, &route6_ntry, arg[0]) == 0) tree_del(&vrf2rib_res->rou, &route6_ntry);
+        } else tree_add(&vrf2rib_res->rou, &route6_ntry);
         return 0;
     }
     if (strcmp(arg[0], "neigh6") == 0) {

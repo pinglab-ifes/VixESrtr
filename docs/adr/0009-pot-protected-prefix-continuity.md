@@ -1,7 +1,7 @@
 # ADR-0009: Protected prefixes stay closed through withdrawal, reconvergence and resynchronisation
 
 - Status: **accepted** (2026-12-23, review in PR #70), with the decisions in "Decided in review".
-- Implementation: phase 1 (reproduction, no change to forwarding) merged in PR #71, evidence in `docs/research/pot/evidence/adr-0009-phase1/`; phase 2 (Java) in progress, see "Phase 2 implementation notes". Each phase of "Plan, with gates" is its own pull request, merged only after the maintainer's approval.
+- Implementation: phase 1 (reproduction, no change to forwarding) merged in PR #71, evidence in `docs/research/pot/evidence/adr-0009-phase1/`; phase 2 (Java) merged in PR #73, see "Phase 2 implementation notes"; phase 3 (dataplanes) in progress, see "Phase 3 implementation notes". Each phase of "Plan, with gates" is its own pull request, merged only after the maintainer's approval.
 - Date: 2026-12-23
 - Issues: #67 (found in #61, B3 on BMv2); relates to ADR-0006 sections 4 and 10, ADR-0008
 - Scope: CRC4EVER only. Java and every dataplane that installs `potroute`: the p4emu engines (pcap, dpdk, xsk, udp), p4xdp, BMv2, Tofino
@@ -125,8 +125,24 @@ How the Java phase implements the decision, and where it refines the text above:
 - **Not covered by this phase.** The dataplanes still delete by key (phase 3), so test 5 still records the gap. TC-HET has no covering-route variant yet (phase 4). It has not been tested whether `redistribute static` advertises a guard route.
 - **BMv2 without a controller (phase 3).** With covering routes, the BMv2 resilience phases (`res`) fail, so `p4lang-polkapot04` runs without them in CI. In `ctl-clear` and `partition`, `forwarder.py` removes its PoT state when the controller leaves (teardown, idle timeout) and keeps the routes, so the covering route carries the protected prefixes as plain IP (10 packets per phase in CI run 51521016778). Java cannot help while it is disconnected; what BMv2 leaves in place of the PoT entries is a dataplane decision for phase 3. The C engines exit when the connection closes. After `switch-kill`, IPv4 to the protected prefix also stayed down until the next reconnection, cause unknown: issue #74.
 
+## Phase 3 implementation notes
+
+The ownership check of section 3, one pull request per backend family. The C engines and p4xdp first:
+- **Rule.** On a key holding a `potroute`, only `potroute_del` deletes; on a key holding a punt, `potroute_del` does not. Any other delete is refused: the entry stays, the engine counts `ownership-refused` and logs `pot: <message> on a key holding a potroute|a punt refused, ownership-refused <n>`. It applies to the deletes of `myaddr`, `route`, `labroute`, `vpnroute`, `srvroute`, `polroute`, `mpolroute` and `droproute`, both families. An add or a change replaces the entry as before (section 3: a change of kind is a replacement on the same key).
+- **Answer.** A refused `potroute_del` is answered `potstate ... fail ownership-refused`, so Java shows it in `show polka pot install` (state `failed`). The other deletes have no answer in the Common Message API; the count reaches Java only through the engine log. No new message (section "Consequences").
+- **The engine's own fallback punt.** When a dataplane refuses a `potroute`, it punts the key itself (fail closed, ADR-0006 section 4). That punt stands for the refused `potroute`, so `potroute_del` still removes it; it is marked as such (C engines: `potLen` -1 in the entry; p4xdp: its own kind in the user process's record). A punt Java installed (`myaddr`, the guard) is never removed by `potroute_del`. A `potroute_del` that fails validation still removes the key's punt, as before.
+- **C engines** (`p4emu_msg.h`, shared by p4pcap, p4dpdk, p4xsk, p4udp): the kind is the entry's `command` in the route tree, read by an exact-key walk before `tree_del`.
+- **p4xdp** (`p4xdp_msg.h`): an LPM trie map cannot return the entry of an exact key, so the user process keeps the kind of every key holding a `potroute` or a punt, updated with each route add and delete of the maps.
+- **Tests.** Test 5: `misc/pot/ownership.py` on p4udp (four refused deletes, IPv4 and IPv6, then the matching delete removes the entry), and the `pot ownership` checks of `p4xdpvec.bin` on the eBPF program (BPF_PROG_TEST_RUN, CI only: it needs root). Every other p4lang test must leave the engine logs without `ownership-refused`, since Java never sends a delete of the wrong kind.
+- **Not covered here.** BMv2 and Tofino (their own pull requests). The C engines exit with their control connection, so a lost controller leaves them nothing to delete; BMv2 does not exit: see "A dataplane that loses its controller" below.
+
+### A dataplane that loses its controller (decided)
+
+ADR-0006 section 10 says a dataplane that loses its control connection removes every PoT entry, routes included. For a dataplane that keeps forwarding without its controller (BMv2, Tofino), removing a `potroute` leaves its key to a covering route: the leak of CI run 51521016778 (`ctl-clear`, `partition`). That contradicts section 2 of this ADR (P is never absent). Decided (see "Decided in review"): on control loss a `potroute` is replaced on its key by a drop, never deleted; the other PoT entries are removed as ADR-0006 says. BMv2's pipeline already drops a `potroute` packet without a current lease; the BMv2 pull request of this phase changes `forwarder.py`'s teardown and idle timeout accordingly.
+
 ## Decided in review
 
 - **Default replacement: punt.** When the software path exists, the replacement for a protected prefix without a usable PoT route is a punt to Java, which applies the same PoT policy at software rates. A drop is used only when there is no software path. This is the rule sections 2 and 4 already state, and the one ADR-0006 section 4 uses for refused routes. (Maintainer decision, 2026-12-23, PR #70.)
 - **No explicit `protect` command for now.** The protected set is only the implicit one of section 1. (Maintainer decision, 2026-12-23, PR #70.)
 - **No `unprotected-fallback` opt-in.** Section 5 has no path that forwards a protected prefix plain. (Maintainer decision, 2026-12-23, PR #70.)
+- **A dataplane that loses its controller keeps each `potroute` key as a drop.** This refines ADR-0006 section 10 for the routes: a backend that keeps forwarding without its controller (BMv2, Tofino) replaces each `potroute` by a drop on the same key instead of deleting it, so no covering route takes the prefix; the other PoT entries are still removed. (Maintainer decision, 2026-12-24, PR #77.)

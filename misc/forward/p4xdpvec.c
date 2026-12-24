@@ -125,6 +125,7 @@ void resetTables() {
                  vlan_in_fd, vlan_out_fd, pppoes_fd, bridges_fd, polpol_fd, polidx_fd, nsh_fd, potport_fd, potprof_fd, potprot_fd
                 };
     for (unsigned int i = 0; i < sizeof(fds) / sizeof(fds[0]); i++) clearMap(fds[i]);
+    potOwnNum = 0;
     __u32 k = 0;
     __u32 v = cpuIfc;
     bpf_map_update_elem(cpu_port_fd, &k, &v, BPF_ANY);
@@ -245,6 +246,73 @@ int fallbackChecks() {
     return failed;
 }
 
+// ownership of a key (ADR-0009 regression test 5): a delete of another kind is refused, the
+// entry stays and ownership-refused grows; the delete of the matching kind removes it
+int ownershipCheck(char *name, unsigned char *frame, int len, int want, int wantPot) {
+    unsigned char out[maxFrame];
+    int outLen;
+    int v = runFrame(frame, len, out, &outLen);
+    int pot = (v == 1) && (outLen > 14) && (out[12] == 0x88) && (out[13] == 0xb5);
+    int ok = (v == want) && (pot == wantPot);
+    printf("%s ownership: %s (verdict %i%s)\n", ok ? "ok  " : "FAIL", name, v, pot ? ", pot" : "");
+    return ok ? 0 : 1;
+}
+
+int ownershipChecks() {
+    int failed = 0;
+    unsigned char frame[maxFrame];
+    unsigned char ip[] = {0x08, 0x00, 0x45, 0x00, 0x00, 0x1c, 0x12, 0x34, 0x00, 0x00, 0x40, 0x11, 0x00, 0x00, 0x01, 0x01, 0x01, 0x01, 0x02, 0x02, 0x02, 0x05, 0x00, 0x01, 0x00, 0x02, 0x00, 0x08, 0x00, 0x00};
+    int len = 12 + sizeof(ip);
+    memset(frame, 0, 12);
+    frame[5] = 1;
+    frame[11] = 2;
+    memcpy(&frame[12], ip, sizeof(ip));
+    char *pot = "potroute4_%s %i 2.2.2.0/24 100 1.1.1.2 1 00000000000000000000000000000000 101 01 0 static 00000000";
+    char *dels[] = {"myaddr4_del 2.2.2.0/24 -1 1", "droproute4_del 2.2.2.0/24 1", "route4_del 2.2.2.0/24 100 1.1.1.2 1 0"};
+    char tmp[256];
+    resetTables();
+    commandTx = fmemopen(ansBuf, sizeof(ansBuf), "w");
+    docmd("portvrf_add 0 1");
+    docmd("portvrf_add 1 1");
+    docmd("neigh4_add 100 1.1.1.2 00:00:00:00:00:02 1 00:00:00:00:00:01 1");
+    docmd("route4_add 0.0.0.0/0 100 1.1.1.2 1 0");
+    docmd("potport_add 20 1 01");
+    failed += ownershipCheck("covering route forwards plain ip", frame, len, 1, 0);
+    int op = 21;
+    for (unsigned int i = 0; i < sizeof(dels) / sizeof(dels[0]); i++) {
+        snprintf(tmp, sizeof(tmp), pot, "add", op++);
+        docmd(tmp);
+        failed += ownershipCheck("potroute installed, frame leaves as pot", frame, len, 1, 1);
+        long before = potOwnRefused;
+        docmd(dels[i]);
+        snprintf(tmp, sizeof(tmp), "%.20s on the potroute key refused, frame still pot", dels[i]);
+        failed += ownershipCheck(tmp, frame, len, 1, 1);
+        int grew = potOwnRefused == before + 1;
+        printf("%s ownership: ownership-refused grew by one (%li)\n", grew ? "ok  " : "FAIL", potOwnRefused);
+        if (!grew) failed++;
+        snprintf(tmp, sizeof(tmp), pot, "del", op++);
+        docmd(tmp);
+        failed += ownershipCheck("potroute_del removes the potroute, the covering route applies", frame, len, 1, 0);
+    }
+    docmd("myaddr4_add 2.2.2.0/24 -1 1");
+    failed += ownershipCheck("punt installed, frame to the cpu port", frame, len, 2, 0);
+    long before = potOwnRefused;
+    fflush(commandTx);
+    long mark = ftell(commandTx);
+    snprintf(tmp, sizeof(tmp), pot, "del", op++);
+    docmd(tmp);
+    fflush(commandTx);
+    int ans = strstr(&ansBuf[mark], "fail ownership-refused") != NULL;
+    printf("%s ownership: potroute4_del on the punt answered fail ownership-refused, counted (%li)\n", (ans && (potOwnRefused == before + 1)) ? "ok  " : "FAIL", potOwnRefused);
+    if (!(ans && (potOwnRefused == before + 1))) failed++;
+    failed += ownershipCheck("the punt stays, frame to the cpu port", frame, len, 2, 0);
+    docmd("myaddr4_del 2.2.2.0/24 -1 1");
+    failed += ownershipCheck("myaddr4_del removes the punt, the covering route applies", frame, len, 1, 0);
+    fclose(commandTx);
+    commandTx = stdout;
+    return failed;
+}
+
 // the program for older kernels has no pot maps: it must refuse pot and punt the prefixes
 int gatingChecks(char *krno) {
     struct bpf_object *obj = loadProg(krno);
@@ -329,6 +397,8 @@ int main(int argc, char **argv) {
     if (!potEnabled) err("no pot maps in the program");
     int fbFailed = fallbackChecks();
     failed += fbFailed;
+    int owFailed = ownershipChecks();
+    failed += owFailed;
     FILE *fil = fopen(argv[1], "r");
     if (fil == NULL) err("error opening vectors");
     for (;;) {
@@ -501,6 +571,7 @@ int main(int argc, char **argv) {
     commandTx = stdout;
     if (argc > 3) printf("pot gating: %s\n", gtFailed == 0 ? "ok" : (gtFailed < 0 ? "skipped" : "FAIL"));
     printf("pot fallback: %s\n", fbFailed == 0 ? "ok" : "FAIL");
+    printf("pot ownership: %s\n", owFailed == 0 ? "ok" : "FAIL");
     printf("pot conformance (ebpf): %i vectors, %i failed, %i skipped\n", total, failed, skipped);
     return (failed > 0) || (total < 1);
 }
