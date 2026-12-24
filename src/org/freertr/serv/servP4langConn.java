@@ -1337,6 +1337,40 @@ public class servP4langConn implements Runnable {
         }
     }
 
+    /**
+     * the result of a route into a tunnel, as the dataplane gets it: the
+     * tunnel computes its first hop and route on its own, so a change there
+     * leaves the route entry itself unchanged (issue #72)
+     *
+     * @param ntry route entry
+     * @return summary of the converted route, null if not a tunnel route or no
+     * result now
+     */
+    private servP4langStrI<tabRouteEntry<addrIP>> tunnelResult(tabRouteEntry<addrIP> ntry) {
+        if (ntry.best.iface == null) {
+            return null;
+        }
+        servP4langIfc ifc = lower.findIfc(ntry.best.iface);
+        if ((ifc == null) || (ifc.ifc.type != tabRouteIface.ifaceType.tunnel)) {
+            return null;
+        }
+        tabRouteEntry<addrIP> res = lower.convRou(ntry, true);
+        if (res == null) {
+            return null;
+        }
+        String s = res.best.attribAs + " " + res.best.nextHop + " " + servP4langUtil.getLabel(res);
+        if (res.best.iface != null) {
+            s += " " + res.best.iface.ifwNum;
+        }
+        if (res.best.attribVal != null) {
+            s += " " + bits.toHex(res.best.attribVal);
+        }
+        servP4langStrI<tabRouteEntry<addrIP>> str = new servP4langStrI<tabRouteEntry<addrIP>>(ntry);
+        str.stor1 = s.hashCode();
+        str.stor2 = s.length();
+        return str;
+    }
+
     private static String routePrefix(boolean ipv4, tabRouteEntry<addrIP> ntry) {
         if (ipv4) {
             return "" + addrPrefix.ip2ip4(ntry.prefix);
@@ -5462,16 +5496,20 @@ public class servP4langConn implements Runnable {
                 continue;
             }
             String act = "add";
+            servP4langStrI<tabRouteEntry<addrIP>> tun = tunnelResult(ntry);
             if (old != null) {
                 if (ntry.best.nextHop != null) {
                     lower.findNei(ntry.best.iface, ntry.best.nextHop);
                 }
-                if (ntry.differs(tabRoute.addType.notyet, old) == 0) {
+                if ((ntry.differs(tabRoute.addType.notyet, old) == 0) && ((tun == null) || !tun.differs(store))) {
                     continue;
                 }
                 act = "mod";
             }
             done.add(tabRoute.addType.always, ntry, true, true);
+            if (tun != null) {
+                store.put(tun);
+            }
             potGuard.entry grd = potGuard.find(fwd, ntry.prefix);
             if (grd != null) {
                 String ga = routePrefix(ipv4, ntry);
@@ -5594,6 +5632,7 @@ public class servP4langConn implements Runnable {
                 continue;
             }
             done.del(ntry);
+            store.del(new servP4langStrI<tabRouteEntry<addrIP>>(ntry));
             if (potOwnDelete(afi, routePrefix(ipv4, ntry), vrf)) {
                 continue;
             }
