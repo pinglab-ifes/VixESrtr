@@ -504,10 +504,14 @@ def cover_events(plan, head, tail, src, hops, base, far4, far6):
     a += "%s send clear p4lang p4\n" % head
     for d in (far4, far6, far4, far6):
         a += "%s tping 0-100 3 %s vrf v1 sou lo1\n" % (src, d)
-    if any(be == "tof2v" and k == hops[0] for (k, r, dd, be) in NODES):
-        a += "sleep %d\n" % TOFINO_START_MS
-    else:
-        a += "sleep 10000\n"
+    # the gate of polkahet16 to 19: both tunnel directions answer through their tunnels, then
+    # the measured destinations; tofino-model starts again in about a minute, and the igp
+    # converges over its ports after that (the tunnels go up and down meanwhile)
+    tof = any(be == "tof2v" and k == hops[0] for (k, r, dd, be) in NODES)
+    a += "sleep %d\n" % (TOFINO_START_MS if tof else 10000)
+    rounds = 120 if tof else 30
+    a += "%s tping 100 %d 1.1.11.2 vrf v1\n%s tping 100 %d 1234:12::2 vrf v1\n" % (head, rounds, head, rounds)
+    a += "%s tping 100 %d 1.1.11.1 vrf v1\n%s tping 100 %d 1234:12::1 vrf v1\nsleep 6000\n" % (tail, rounds, tail, rounds)
     for d in (far4, far6):
         a += "%s tping 100 60 %s vrf v1 sou lo1\n" % (src, d)
     a += "sleep 3000\n"
@@ -522,12 +526,13 @@ def cover_events(plan, head, tail, src, hops, base, far4, far6):
             "%s@post p4:4:1:%s/32 kind=pot reason=installed" % (head, far4),
             "%s@post p4:6:1:%s/128 kind=pot reason=installed" % (head, far6),
             "%s@post p4 fail=0 no-ack=0 stale=0 unknown=0 mismatch=0 invalid=0" % head]
+    # "| include ." makes the command differ from the earlier "counters" of the same router
     if is_dp(hops[-1]):
-        a += plan.show(tail, "counters", tail + "@post")
+        a += plan.show(tail, "counters | include .", tail + "@post")
         exp += ["%s@post prof:1:%d fail=0 route-mismatch=0 missing=0" % (tail, base),
                 "%s@post prof:1:%d fail=0 route-mismatch=0 missing=0" % (tail, base + 1)]
     else:
-        a += plan.show(tail, "counters", tail + "@post")
+        a += plan.show(tail, "counters | include .", tail + "@post")
         exp += ["%s@post e4 fail=0 route-mismatch=0 missing=0" % tail, "%s@post e6 fail=0 route-mismatch=0 missing=0" % tail]
     return a, exp
 

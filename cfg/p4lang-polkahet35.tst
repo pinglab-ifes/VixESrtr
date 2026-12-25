@@ -715,6 +715,11 @@ r10 tping 0-100 3 4321:3::1 vrf v1 sou lo1
 r10 tping 0-100 3 3.3.3.1 vrf v1 sou lo1
 r10 tping 0-100 3 4321:3::1 vrf v1 sou lo1
 sleep 10000
+r8 tping 100 30 1.1.11.2 vrf v1
+r8 tping 100 30 1234:12::2 vrf v1
+r2 tping 100 30 1.1.11.1 vrf v1
+r2 tping 100 30 1234:12::1 vrf v1
+sleep 6000
 r10 tping 100 60 3.3.3.1 vrf v1 sou lo1
 r10 tping 100 60 4321:3::1 vrf v1 sou lo1
 sleep 3000
@@ -724,7 +729,7 @@ sleep 2000
 r8 output show p4lang p4 status | include .
 r8 output show polka pot install | include .
 r8 output show polka pot protect | include .
-r2 output show polka pot counters
+r2 output show polka pot counters | include .
 
 output ../binTmp/p4lang-polkahet35.pot
 pot-test p4lang-polkahet35
