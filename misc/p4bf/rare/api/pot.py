@@ -795,7 +795,11 @@ class PotState:
                 # fail closed (ADR-0006 section 4): an addition or change leaves the prefix
                 # punted to Java, a deletion removes it; never a less specific route
                 try:
-                    if mode == 3:
+                    if mode == 3 and self.owner.get((afi, vrf, a[1])) == "punt":
+                        # a refused potroute_del still never removes the controller's punt
+                        # (ADR-0009 section 3)
+                        self._refuse(table + "_del", "a punt")
+                    elif mode == 3:
                         self._route_delete(afi, vrf, a[1])
                     else:
                         self._punt(afi, a[1], vrf)

@@ -1413,8 +1413,11 @@ int doOneCommand(struct packetContext *ctx, unsigned char* buf) {
                 route4_ntry.mask = mask;
                 route4_ntry.command = 2;
                 route4_ntry.potLen = -1;
-                if (del == 0) tree_del(&vrf2rib_res->rou, &route4_ntry);
-                else tree_add(&vrf2rib_res->rou, &route4_ntry);
+                if (del == 0) {
+                    // a refused potroute_del still never removes the controller's punt (ADR-0009 section 3)
+                    route4_ntry.command = 12;
+                    if (potOwnRefuse4(&vrf2rib_res->rou, &route4_ntry, arg[0]) == 0) tree_del(&vrf2rib_res->rou, &route4_ntry);
+                } else tree_add(&vrf2rib_res->rou, &route4_ntry);
                 return 0;
             }
             vrf2rib_res = vrf2rib_init6;
@@ -1426,8 +1429,11 @@ int doOneCommand(struct packetContext *ctx, unsigned char* buf) {
             route6_ntry.mask = mask;
             route6_ntry.command = 2;
             route6_ntry.potLen = -1;
-            if (del == 0) tree_del(&vrf2rib_res->rou, &route6_ntry);
-            else tree_add(&vrf2rib_res->rou, &route6_ntry);
+            if (del == 0) {
+                // a refused potroute_del still never removes the controller's punt (ADR-0009 section 3)
+                route6_ntry.command = 12;
+                if (potOwnRefuse6(&vrf2rib_res->rou, &route6_ntry, arg[0]) == 0) tree_del(&vrf2rib_res->rou, &route6_ntry);
+            } else tree_add(&vrf2rib_res->rou, &route6_ntry);
             return 0;
         }
         vrf2rib_ntry.vrf = vrf;

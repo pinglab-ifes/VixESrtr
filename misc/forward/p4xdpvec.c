@@ -306,6 +306,18 @@ int ownershipChecks() {
     printf("%s ownership: potroute4_del on the punt answered fail ownership-refused, counted (%li)\n", (ans && (potOwnRefused == before + 1)) ? "ok  " : "FAIL", potOwnRefused);
     if (!(ans && (potOwnRefused == before + 1))) failed++;
     failed += ownershipCheck("the punt stays, frame to the cpu port", frame, len, 2, 0);
+    // a malformed potroute_del (short payload) keeps its validation answer, and its fail-closed
+    // path removes the key's punt only when this process installed it
+    before = potOwnRefused;
+    fflush(commandTx);
+    mark = ftell(commandTx);
+    snprintf(tmp, sizeof(tmp), "potroute4_del %i 2.2.2.0/24 100 1.1.1.2 1 00000000000000000000000000000000 101 01 0 static 000000", op++);
+    docmd(tmp);
+    fflush(commandTx);
+    ans = strstr(&ansBuf[mark], "fail bad-payload") != NULL;
+    printf("%s ownership: malformed potroute4_del on the punt answered fail bad-payload, counted (%li)\n", (ans && (potOwnRefused == before + 1)) ? "ok  " : "FAIL", potOwnRefused);
+    if (!(ans && (potOwnRefused == before + 1))) failed++;
+    failed += ownershipCheck("the punt stays after the malformed potroute4_del, frame to the cpu port", frame, len, 2, 0);
     docmd("myaddr4_del 2.2.2.0/24 -1 1");
     failed += ownershipCheck("myaddr4_del removes the punt, the covering route applies", frame, len, 1, 0);
     fclose(commandTx);

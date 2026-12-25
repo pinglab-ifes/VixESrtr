@@ -40,8 +40,8 @@ Sections:
   D  epoch change, legacy PolKA next to PoT
   O  ownership of a route key (ADR-0009 section 3): a delete of another kind on a potroute
      (route, myaddr, droproute; IPv4 and IPv6) is refused, counted and logged, the potroute
-     stays; potroute_del never removes the controller's punt, and still removes this
-     forwarder's own punt for a refused potroute
+     stays; potroute_del never removes the controller's punt, malformed or not, and still
+     removes this forwarder's own punt for a refused potroute
   H  lease clock (packet generator): stopped with the forwarder alive, PoT closes in the
      dataplane by itself and the forwarder reports it; started again, PoT resumes
   E  stale state: silent forwarder (SIGSTOP), kill -9, new forwarder, connection closed;
@@ -759,6 +759,11 @@ st = c.pot("potroute4", pr4("del"))
 k = kind(V4)
 check("O4 potroute_del on the controller's punt: fail ownership-refused, punt kept",
       answer(st) == "fail ownership-refused" and k == "punt" and refused() == n + 1,
+      "%s, %s, ownership-refused %d" % (answer(st), k, refused()))
+st = c.pot("potroute4", pr4("del", "7f"))
+k = kind(V4)
+check("O4 malformed potroute_del on the controller's punt: refused as malformed, punt kept, counted",
+      answer(st) == "fail unsupported-alg" and k == "punt" and refused() == n + 2,
       "%s, %s, ownership-refused %d" % (answer(st), k, refused()))
 c.send("myaddr4_del 10.9.9.0/24 -1 1")
 time.sleep(1)

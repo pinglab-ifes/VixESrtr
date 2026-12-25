@@ -83,7 +83,7 @@ Opt in with `forwarder.py --polka --pot`. Without `--pot` nothing changes: no Po
   - Every `potport`, `potprof` and `potroute` is validated field by field (ADR-0006 section 6), applied in full or not at all, and answered with one `potstate`.
   - A refused `potroute` leaves its prefix punted to Java.
   - `potport_cnt` and `potprof_cnt` are reported every 2 s.
-- **Ownership of a key (ADR-0009 section 3):** a delete must use the message of the kind its key holds. On a `potroute` key only `potroute_del` deletes; `potroute_del` does not delete the controller's punt (`myaddr`), but does delete the punt the forwarder installed for a refused `potroute`. Any other delete is refused, logged with `ownership-refused` and its count, and the entry stays; a refused `potroute_del` is answered `fail ownership-refused`.
+- **Ownership of a key (ADR-0009 section 3):** a delete must use the message of the kind its key holds. On a `potroute` key only `potroute_del` deletes; `potroute_del` does not delete the controller's punt (`myaddr`), even when it fails validation, but does delete the punt the forwarder installed for a refused `potroute`. Any other delete is refused, logged with `ownership-refused` and its count, and the entry stays; a refused `potroute_del` is answered `fail ownership-refused`.
 - **Stale state (ADR-0006 section 12.3)** is handled by the lease:
   - `pot_lease` holds a deadline in the switch's own clock: microseconds since start, the clock of `ingress_global_timestamp`, read with `get_time_elapsed_us`. The forwarder writes now + 3 s every second.
   - When the deadline passes, every PoT path drops: 0x88B5 frames, `potroute` traffic (never sent plain), and plain PolKA on protected routes. Non-PoT forwarding is unaffected.

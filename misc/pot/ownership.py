@@ -14,11 +14,12 @@ kind for the same key, and sends a frame to it:
   potroute + myaddr_del      the delete Java sent after a reconnection before ADR-0009 (B3)
   potroute + droproute4_del
   potroute + route4_del
-  punt (myaddr4) + potroute4_del
+  punt (myaddr4) + potroute4_del, valid and malformed
 Since ADR-0009 phase 3 the engine refuses each of them: the entry stays (the frame still leaves
 as pot, or still goes to the cpu port), the engine logs "ownership-refused" with its counter, and
-a refused potroute_del is answered "fail ownership-refused". The delete of the matching kind
-then removes the entry, and the covering route applies again. Phase 1 recorded the gap with an
+a refused potroute_del is answered "fail ownership-refused" (a malformed one keeps its validation
+answer). The delete of the matching kind then removes the entry, and the covering route applies
+again. Phase 1 recorded the gap with an
 earlier version of this script (docs/research/pot/evidence/adr-0009-phase1/).
 
 usage: ownership.py <p4udp.bin> <log file>
@@ -243,6 +244,16 @@ def main(argv):
     check("potroute4_del on the punted key: answered fail ownership-refused, frame still punted",
           st == "fail ownership-refused" and got == "punt", "%s, %s" % (st, got))
     check("potroute4_del on the punted key: ownership-refused grew by one", refused(path) == before + 1,
+          "%d -> %d" % (before, refused(path)))
+    # a potroute_del that fails validation goes through the fail-closed path, which removes
+    # the key's punt only when it is the engine's own
+    before = refused(path)
+    bad = "potroute4_del {op} %s %d 10.0.2.2 %d %s 101 01 0 static 000000" % (PFX, NH, VRF, RID)
+    st = e.pot(bad)
+    got = kind(*e.exchange(f4))
+    check("malformed potroute4_del on the punted key: answered fail bad-payload, frame still punted",
+          st == "fail bad-payload" and got == "punt", "%s, %s" % (st, got))
+    check("malformed potroute4_del on the punted key: ownership-refused grew by one", refused(path) == before + 1,
           "%d -> %d" % (before, refused(path)))
     e.send("myaddr4_del %s -1 %d" % (PFX, VRF))
     got = kind(*e.exchange(f4))
