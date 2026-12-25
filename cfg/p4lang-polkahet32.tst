@@ -729,7 +729,7 @@ sleep 2000
 r2 output show p4lang p4 status | include .
 r2 output show polka pot install | include .
 r2 output show polka pot protect | include .
-r8 output show polka pot counters | include .
+r8 output show polka pot install | include .
 
 output ../binTmp/p4lang-polkahet32.pot
 pot-test p4lang-polkahet32

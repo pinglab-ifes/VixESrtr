@@ -525,9 +525,9 @@ def cover_events(plan, head, tail, src, hops, base, far4, far6, restart=True):
             "%s@post p4:4:1:%s/32 kind=pot reason=installed" % (head, far4),
             "%s@post p4:6:1:%s/128 kind=pot reason=installed" % (head, far6),
             "%s@post p4 fail=0 no-ack=0 stale=0 unknown=0 mismatch=0 invalid=0" % head]
-    # "| include ." makes the command differ from the earlier "counters" of the same router
+    # a dataplane egress has its profile counters (dpprof) in "install", a java one in "counters"
     if is_dp(hops[-1]):
-        a += plan.show(tail, "counters | include .", tail + "@post")
+        a += plan.show(tail, "install | include .", tail + "@post")
         exp += ["%s@post prof:1:%d fail=0 route-mismatch=0 missing=0" % (tail, base),
                 "%s@post prof:1:%d fail=0 route-mismatch=0 missing=0" % (tail, base + 1)]
     else:

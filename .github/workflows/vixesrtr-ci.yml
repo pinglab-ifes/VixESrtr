@@ -798,6 +798,8 @@ jobs:
           ../.github/scripts/tester-result.sh "$cap/$t/tester.log"
           grep -aoE "found 1 images for features [a-z0-9]+ polka" "$cap/$t/tester.log" | sort | uniq -c
         done
+        # without pipefail the tee would hide a failed expectation (bash -e only)
+        set -o pipefail
         python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-polkahet*.tst | tee "$cap/pot-expect.txt"
         # every test must have run: a missing image would make one not applicable
         ran=$(cat "$cap"/*/tester.log | grep -aoE ';p4lang-polkahet[0-9]+\.tst;success;' | sort -u | wc -l)
