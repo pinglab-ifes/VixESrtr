@@ -315,8 +315,9 @@ def check(tdir, meta, csv):
             bad.append("%s: %s sent a polka or pot frame of its own in the measured phase" % (fn, genhet.rname(k)))
     # report
     nm = {k: "%s(%s)" % (genhet.rname(k), genhet.backend(k)) for k in range(1, 7)}
-    if int(name[len("p4lang-polkahet"):][:2] or 0) >= 20:
-        nm[genhet.BMV2_NODE[0]] = "%s(%s)" % (genhet.BMV2_NODE[1], genhet.BMV2_NODE[3])
+    # the shells of this test (BMv2 and Tofino variants put them at other nodes)
+    for (be, k) in (meta.get("shells") or {}).items():
+        nm[k] = "%s(%s)" % (genhet.rname(k), be)
     print("== %s" % name)
     for fi, f in enumerate(meta["flows"]):
         print("pot path %s, profiles %s, routeid %s" % (" > ".join(nm[k] for k in [f["head"]] + f["path"]),
