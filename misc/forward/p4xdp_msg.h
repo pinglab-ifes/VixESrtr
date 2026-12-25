@@ -1321,8 +1321,8 @@ int doOneCommand(unsigned char* buf) {
         void *key = ipv4 ? (void*)&rou4 : (void*)&rou6;
         int len = ipv4 ? sizeof(rou4) : sizeof(rou6);
         if (del == 0) {
-            potOwnPut(fd, key, len, 0);
-            bpf_map_delete_elem(fd, key);
+            // a refused potroute_del still never removes the controller's punt (ADR-0009 section 3)
+            routeDel(fd, key, len, 11, arg[0]);
         } else {
             if (routeSet(fd, key, len, &rour) != 0) warn("error setting entry");
             else if (err != NULL) potOwnPut(fd, key, len, 102);

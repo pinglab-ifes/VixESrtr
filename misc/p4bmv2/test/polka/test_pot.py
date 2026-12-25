@@ -20,8 +20,8 @@ Sections:
      after --pot-idle seconds; keepalives and any other line keep it alive; reconnection
   H  ADR-0009 regression test 5 and the loss of the controller, with a covering route: a delete
      of another kind (myaddr4_del, droproute4_del, route4_del) on a potroute key, and
-     potroute4_del on the controller's punt, are refused and counted (ownership-refused), the
-     entry stays; the delete of the matching kind removes it; potroute4_del still removes the
+     potroute4_del on the controller's punt, malformed or not, are refused and counted
+     (ownership-refused), the entry stays; the delete of the matching kind removes it; potroute4_del still removes the
      punt the forwarder installed for a refused potroute; a lost controller leaves each
      potroute key as a drop, never to the covering route. Phase 1 asserted the gap here
 
@@ -762,6 +762,14 @@ got = what()
 check('H5 potroute4_del on the punted key: answered fail ownership-refused, the punt stays',
       st is not None and ' '.join(st[6:]) == 'fail ownership-refused' and got == 'punt', '%s; %s' % (st, got))
 check('H5 ownership-refused logged once', len(h_refused(log0)) == 1, str(h_refused(log0)))
+# H8 a malformed potroute4_del (unknown algorithm) on the same punt: its fail-closed path removes
+# a punt only when it is the forwarder's own
+log0 = len(open('/w/forwarder.log').read())
+st = c.pot('potroute4', PROUTE % ('del', c.nextop(), '7f'))
+got = what()
+check('H8 malformed potroute4_del on the punted key: refused as malformed, the punt stays',
+      st is not None and st[6] == 'fail' and st[7] != 'ownership-refused' and got == 'punt', '%s; %s' % (st, got))
+check('H8 ownership-refused logged once', len(h_refused(log0)) == 1, str(h_refused(log0)))
 c.send('myaddr4_del 10.9.9.0/24 -1 1')
 time.sleep(1)
 got = what()
