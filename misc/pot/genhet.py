@@ -32,6 +32,10 @@ roles (H headend, T transit, E egress); every implementation takes every role:
 ADR-0008, segment routing labels steered at a dataplane headend (phase 1 asserted the bypass),
 with label stacks and the headend's adjacency sid injected:
   polkahet12: H pcap, polkahet13: H dpdk, polkahet14: H xsk, polkahet15: H xdp
+ADR-0009 phase 4, a covering route by plain ip from a dataplane headend, its pot tunnels down
+and up, then its dataplane restarted (P4VETH_RESTART); no measured frame may cross plain:
+  polkahet32: H pcap, polkahet33: H dpdk, polkahet34: H xsk, polkahet35: H xdp,
+  polkahet36: H bmv2, polkahet37: H tofino
 ADR-0008, the same across a reconnection of the headend's dataplane (P4VETH_RESTART), then the
 pot profiles removed and the labels back to their swap:
   polkahet16: H pcap, polkahet17: H dpdk, polkahet18: H xsk, polkahet19: H xdp
@@ -442,7 +446,93 @@ def upstream_inject(hops, body):
 SR_ADJ = 9
 
 
-def role_test(name, desc, hops, base, first, last, comments, sr=False, stacks=False, reconnect=False, restore=False):
+COVER4, COVER6 = ("3.3.3.0", "255.255.255.0"), ("4321:3::", "ffff:ffff::")
+
+
+def covering(plan, a, b):
+    """ADR-0009 phase 4: an aggregate of the measured destination (3.3.3.0/24, 4321:3::/32) by
+    plain ip next hops at every node from a towards b, b excluded: if the protected prefix lost
+    its key at the headend, this route would carry it plain to its destination"""
+    step = 1 if b > a else -1
+    j = a
+    while j != b:
+        link, h = (j, 2) if step == 1 else (j - 1, 1)
+        plan.add(rname(j), "ipv4 route v1 %s %s 1.1.%d.%d\n" % (COVER4 + (link, h)))
+        plan.add(rname(j), "ipv6 route v1 %s %s 1234:%d::%d\n" % (COVER6 + (link, h)))
+        j += step
+
+
+def cover_events(plan, head, tail, src, hops, base, far4, far6):
+    """ADR-0009 phase 4, after the measured phase (pothop.py checks the after phase: the
+    measured traffic must not cross the protected region as plain ip): with the covering route
+    present, the headend's pot tunnels go down and up again (test 1), then its controller
+    closes the dataplane connection and p4veth.sh (P4VETH_RESTART) starts the dataplane again
+    (tests 3 and 4); returns the test text and the expectations"""
+    exp = []
+    a = "".join(marker_end(plan.name, k) for k in (1, 6))
+    a += plan.show(head, "protect", head + "@steady")
+    # test 1: the pot tunnels down: the guard punts the protected prefixes, java drops them
+    a += "%s send conf t\n" % head
+    for t in ("tunnel1", "tunnel2"):
+        a += "%s send interface %s\n%s send shutdown\n%s send exit\n" % (head, t, head, head)
+    a += "%s send end\nsleep 5000\n" % head
+    for d in (far4, far6):
+        a += "%s tping 0 10 %s vrf v1 sou lo1\n" % (src, d)
+    a += "sleep 1000\n"
+    a += plan.show(head, "install", head + "@down") + plan.show(head, "protect", head + "@down")
+    exp += ["%s@down !potroute4:1:%d:01:0:%s/32" % (head, base, far4),
+            "%s@down !potroute6:1:%d:01:0:%s/128" % (head, base + 1, far6),
+            "%s@down v1:4:%s/32 java=guard d@steady:guard-drop>0" % (head, far4),
+            "%s@down v1:6:%s/128 java=guard d@steady:guard-drop>0" % (head, far6),
+            "%s@down p4:4:1:%s/32 kind=punt reason=withdrawn" % (head, far4),
+            "%s@down p4:6:1:%s/128 kind=punt reason=withdrawn" % (head, far6)]
+    a += "%s send conf t\n" % head
+    for t in ("tunnel1", "tunnel2"):
+        a += "%s send interface %s\n%s send no shutdown\n%s send exit\n" % (head, t, head, head)
+    a += "%s send end\n" % head
+    for d in (far4, far6):
+        a += "%s tping 100 30 %s vrf v1 sou lo1\n" % (src, d)
+    a += "sleep 3000\n"
+    a += plan.show(head, "install", head + "@up") + plan.show(head, "protect", head + "@up")
+    exp += ["%s@up potroute4:1:%d:01:0:%s/32 state=installed" % (head, base, far4),
+            "%s@up potroute6:1:%d:01:0:%s/128 state=installed" % (head, base + 1, far6),
+            "%s@up p4:4:1:%s/32 kind=pot reason=installed" % (head, far4),
+            "%s@up p4:6:1:%s/128 kind=pot reason=installed" % (head, far6)]
+    # tests 3 and 4: the dataplane connection closed, the dataplane started again; the traffic
+    # through the reconnection is sent unchecked (0-100): pothop.py checks its frames
+    a += plan.show_any(head, "p4lang p4 status", head + "@conn1")
+    a += "%s send clear p4lang p4\n" % head
+    for d in (far4, far6, far4, far6):
+        a += "%s tping 0-100 3 %s vrf v1 sou lo1\n" % (src, d)
+    if any(be == "tof2v" and k == hops[0] for (k, r, dd, be) in NODES):
+        a += "sleep %d\n" % TOFINO_START_MS
+    else:
+        a += "sleep 10000\n"
+    for d in (far4, far6):
+        a += "%s tping 100 60 %s vrf v1 sou lo1\n" % (src, d)
+    a += "sleep 3000\n"
+    for d in (far4, far6):
+        a += "%s tping 100 10 %s vrf v1 sou lo1\n" % (src, d)
+    a += "sleep 2000\n"
+    a += plan.show_any(head, "p4lang p4 status | include .", head + "@conn2")
+    a += plan.show(head, "install | include .", head + "@post") + plan.show(head, "protect | include .", head + "@post")
+    exp += ["%s@conn2 reconn d@conn1:value=1" % head,
+            "%s@post potroute4:1:%d:01:0:%s/32 state=installed" % (head, base, far4),
+            "%s@post potroute6:1:%d:01:0:%s/128 state=installed" % (head, base + 1, far6),
+            "%s@post p4:4:1:%s/32 kind=pot reason=installed" % (head, far4),
+            "%s@post p4:6:1:%s/128 kind=pot reason=installed" % (head, far6),
+            "%s@post p4 fail=0 no-ack=0 stale=0 unknown=0 mismatch=0 invalid=0" % head]
+    if is_dp(hops[-1]):
+        a += plan.show(tail, "counters", tail + "@post")
+        exp += ["%s@post prof:1:%d fail=0 route-mismatch=0 missing=0" % (tail, base),
+                "%s@post prof:1:%d fail=0 route-mismatch=0 missing=0" % (tail, base + 1)]
+    else:
+        a += plan.show(tail, "counters", tail + "@post")
+        exp += ["%s@post e4 fail=0 route-mismatch=0 missing=0" % tail, "%s@post e6 fail=0 route-mismatch=0 missing=0" % tail]
+    return a, exp
+
+
+def role_test(name, desc, hops, base, first, last, comments, sr=False, stacks=False, reconnect=False, restore=False, cover=False):
     """the measured traffic from the loopback lo1 of java end 'first' to a loopback of java end
     'last' that only the pot tunnels reach crosses a pot path from hops[0] to hops[-1]; with sr,
     the headend also routes lo1 of 'last' into the pot tunnels, a destination that the igp
@@ -471,6 +561,10 @@ def role_test(name, desc, hops, base, first, last, comments, sr=False, stacks=Fa
     toward(plan, first, hops[0], far4, far6)
     toward(plan, hops[-1], last, far4, far6)
     toward(plan, last, hops[-1], near4, near6)
+    if cover:
+        covering(plan, hops[0], last)
+        for (a, b) in ((near4, far4), (near6, far6)):
+            plan.measured.append({"src": a, "dst": b, "region": list(hops), "phase": "after"})
     s = header(name, desc, comments)
     s += topology(plan) + converge()
     # the tunnels first: a tping retries until it succeeds, so before the polka tunnels are up
@@ -576,6 +670,11 @@ def role_test(name, desc, hops, base, first, last, comments, sr=False, stacks=Fa
                 a += "%s tping 100 10 %s vrf v1 sou lo1\n" % (src, d)
             a += "sleep 2000\n"
             a += plan.show(head, "install | include .", head + "@post")
+            return a
+    if cover:
+        def after():
+            a, more = cover_events(plan, head, tail, src, hops, base, far4, far6)
+            exp.extend(more)
             return a
     return name, s + "\n" + checks(plan, exp, after), plan.meta()
 
@@ -1087,10 +1186,63 @@ def het31():
     return neg_test(31, 4)
 
 
+# ADR-0009 phase 4: the covering-route variants. Every test puts a dataplane at the headend and
+# an aggregate of the measured destination (3.3.3.0/24, 4321:3::/32) by plain ip next hops from
+# the headend to the destination, which would carry the protected prefixes plain if their key
+# disappeared at the headend. After the measured phase, the headend's pot tunnels go down and up
+# again, then its controller closes the dataplane connection and the dataplane starts again
+# (P4VETH_RESTART); pothop.py checks that the measured traffic never crosses the protected
+# region as plain ip in that phase either, and the expectations show the guard holding the keys
+COVER_NOTE = ["ADR-0009 phase 4 (#67): a covering route, 3.3.3.0/24 and 4321:3::/32 by plain ip next hops from",
+              "the headend to the destination, would carry the protected prefixes plain if their key disappeared",
+              "after the measured phase: the headend's pot tunnels down (the guard punts the prefixes, java drops",
+              "them: no reply, guard-drop counted, kind=punt reason=withdrawn), up again (potroute back), then",
+              "clear p4lang p4: the dataplane restarts (P4VETH_RESTART) and gets the guard first, then the potroute",
+              "expected: pothop.py finds no measured frame crossing the region plain in any phase"]
+
+
+def cover_test(num, desc, hops, first, last, chain):
+    return role_test("p4lang-polkahet%02d" % num, desc, hops, num * 100 + 1, first, last, COVER_NOTE[:1] + [chain] + COVER_NOTE[1:],
+                     cover=True)
+
+
+def het32():
+    return cover_test(32, "covering route, pcap headend through dpdk and xsk to an xdp egress, tunnel down and dataplane restart",
+                      [2, 3, 4, 5], 1, 6, "r1 (java) - r3 (pcap) - r5 (dpdk) - r7 (xsk) - r9 (xdp) - r10 (java)")
+
+
+def het33():
+    return cover_test(33, "covering route, dpdk headend through pcap to a java egress, tunnel down and dataplane restart",
+                      [3, 2, 1], 6, 1, "r1 (java) - r3 (pcap) - r5 (dpdk) - r7 (xsk) - r9 (xdp) - r10 (java)")
+
+
+def het34():
+    return cover_test(34, "covering route, xsk headend through xdp to a java egress, tunnel down and dataplane restart",
+                      [4, 5, 6], 1, 6, "r1 (java) - r3 (pcap) - r5 (dpdk) - r7 (xsk) - r9 (xdp) - r10 (java)")
+
+
+def het35():
+    return cover_test(35, "covering route, xdp headend through xsk and dpdk to a pcap egress, tunnel down and dataplane restart",
+                      [5, 4, 3, 2], 6, 1, "r1 (java) - r3 (pcap) - r5 (dpdk) - r7 (xsk) - r9 (xdp) - r10 (java)")
+
+
+@bmv2
+def het36():
+    return cover_test(36, "covering route, bmv2 headend through dpdk and pcap to a java egress, tunnel down and switch restart",
+                      [4, 3, 2, 1], 6, 1, B4_CHAIN)
+
+
+@tofino
+def het37():
+    return cover_test(37, "covering route, tofino headend through dpdk and pcap to a java egress, tunnel down and switch restart",
+                      [4, 3, 2, 1], 6, 1, T_CHAIN)
+
+
 GENERATORS = (het01, het02, het03, het04, het05, het06, het07, het08, het09, het10, het11,
               het12, het13, het14, het15, het16, het17, het18, het19,
               het20, het21, het22, het23, het24, het25,
-              het26, het27, het28, het29, het30, het31)
+              het26, het27, het28, het29, het30, het31,
+              het32, het33, het34, het35, het36, het37)
 
 
 def plans():
