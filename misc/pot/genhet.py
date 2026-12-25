@@ -35,7 +35,7 @@ with label stacks and the headend's adjacency sid injected:
 ADR-0009 phase 4, a covering route by plain ip from a dataplane headend, its pot tunnels down
 and up, then its dataplane restarted (P4VETH_RESTART); no measured frame may cross plain:
   polkahet32: H pcap, polkahet33: H dpdk, polkahet34: H xsk, polkahet35: H xdp,
-  polkahet36: H bmv2, polkahet37: H tofino
+  polkahet36: H bmv2, polkahet37: H tofino (without the restart: #83)
 ADR-0008, the same across a reconnection of the headend's dataplane (P4VETH_RESTART), then the
 pot profiles removed and the labels back to their swap:
   polkahet16: H pcap, polkahet17: H dpdk, polkahet18: H xsk, polkahet19: H xdp
@@ -462,12 +462,12 @@ def covering(plan, a, b):
         j += step
 
 
-def cover_events(plan, head, tail, src, hops, base, far4, far6):
+def cover_events(plan, head, tail, src, hops, base, far4, far6, restart=True):
     """ADR-0009 phase 4, after the measured phase (pothop.py checks the after phase: the
     measured traffic must not cross the protected region as plain ip): with the covering route
     present, the headend's pot tunnels go down and up again (test 1), then its controller
     closes the dataplane connection and p4veth.sh (P4VETH_RESTART) starts the dataplane again
-    (tests 3 and 4); returns the test text and the expectations"""
+    (tests 3 and 4, left out when restart is false); returns the test text and the expectations"""
     exp = []
     a = "".join(marker_end(plan.name, k) for k in (1, 6))
     a += plan.show(head, "protect", head + "@steady")
@@ -498,30 +498,29 @@ def cover_events(plan, head, tail, src, hops, base, far4, far6):
             "%s@up potroute6:1:%d:01:0:%s/128 state=installed" % (head, base + 1, far6),
             "%s@up p4:4:1:%s/32 kind=pot reason=installed" % (head, far4),
             "%s@up p4:6:1:%s/128 kind=pot reason=installed" % (head, far6)]
-    # tests 3 and 4: the dataplane connection closed, the dataplane started again; the traffic
-    # through the reconnection is sent unchecked (0-100): pothop.py checks its frames
-    a += plan.show_any(head, "p4lang p4 status", head + "@conn1")
-    a += "%s send clear p4lang p4\n" % head
-    for d in (far4, far6, far4, far6):
-        a += "%s tping 0-100 3 %s vrf v1 sou lo1\n" % (src, d)
-    # the gate of polkahet16 to 19: both tunnel directions answer through their tunnels, then
-    # the measured destinations; tofino-model starts again in about a minute, and the igp
-    # converges over its ports after that (the tunnels go up and down meanwhile)
-    tof = any(be == "tof2v" and k == hops[0] for (k, r, dd, be) in NODES)
-    a += "sleep %d\n" % (TOFINO_START_MS if tof else 10000)
-    rounds = 120 if tof else 30
-    a += "%s tping 100 %d 1.1.11.2 vrf v1\n%s tping 100 %d 1234:12::2 vrf v1\n" % (head, rounds, head, rounds)
-    a += "%s tping 100 %d 1.1.11.1 vrf v1\n%s tping 100 %d 1234:12::1 vrf v1\nsleep 6000\n" % (tail, rounds, tail, rounds)
-    for d in (far4, far6):
-        a += "%s tping 100 60 %s vrf v1 sou lo1\n" % (src, d)
-    a += "sleep 3000\n"
+    if restart:
+        # tests 3 and 4: the dataplane connection closed, the dataplane started again; the traffic
+        # through the reconnection is sent unchecked (0-100): pothop.py checks its frames
+        a += plan.show_any(head, "p4lang p4 status", head + "@conn1")
+        a += "%s send clear p4lang p4\n" % head
+        for d in (far4, far6, far4, far6):
+            a += "%s tping 0-100 3 %s vrf v1 sou lo1\n" % (src, d)
+        # the gate of polkahet16 to 19: both tunnel directions answer through their tunnels, then
+        # the measured destinations
+        a += "sleep 10000\n"
+        a += "%s tping 100 30 1.1.11.2 vrf v1\n%s tping 100 30 1234:12::2 vrf v1\n" % (head, head)
+        a += "%s tping 100 30 1.1.11.1 vrf v1\n%s tping 100 30 1234:12::1 vrf v1\nsleep 6000\n" % (tail, tail)
+        for d in (far4, far6):
+            a += "%s tping 100 60 %s vrf v1 sou lo1\n" % (src, d)
+        a += "sleep 3000\n"
     for d in (far4, far6):
         a += "%s tping 100 10 %s vrf v1 sou lo1\n" % (src, d)
     a += "sleep 2000\n"
-    a += plan.show_any(head, "p4lang p4 status | include .", head + "@conn2")
+    if restart:
+        a += plan.show_any(head, "p4lang p4 status | include .", head + "@conn2")
+        exp += ["%s@conn2 reconn d@conn1:value=1" % head]
     a += plan.show(head, "install | include .", head + "@post") + plan.show(head, "protect | include .", head + "@post")
-    exp += ["%s@conn2 reconn d@conn1:value=1" % head,
-            "%s@post potroute4:1:%d:01:0:%s/32 state=installed" % (head, base, far4),
+    exp += ["%s@post potroute4:1:%d:01:0:%s/32 state=installed" % (head, base, far4),
             "%s@post potroute6:1:%d:01:0:%s/128 state=installed" % (head, base + 1, far6),
             "%s@post p4:4:1:%s/32 kind=pot reason=installed" % (head, far4),
             "%s@post p4:6:1:%s/128 kind=pot reason=installed" % (head, far6),
@@ -537,7 +536,7 @@ def cover_events(plan, head, tail, src, hops, base, far4, far6):
     return a, exp
 
 
-def role_test(name, desc, hops, base, first, last, comments, sr=False, stacks=False, reconnect=False, restore=False, cover=False):
+def role_test(name, desc, hops, base, first, last, comments, sr=False, stacks=False, reconnect=False, restore=False, cover=False, restart=True):
     """the measured traffic from the loopback lo1 of java end 'first' to a loopback of java end
     'last' that only the pot tunnels reach crosses a pot path from hops[0] to hops[-1]; with sr,
     the headend also routes lo1 of 'last' into the pot tunnels, a destination that the igp
@@ -678,7 +677,7 @@ def role_test(name, desc, hops, base, first, last, comments, sr=False, stacks=Fa
             return a
     if cover:
         def after():
-            a, more = cover_events(plan, head, tail, src, hops, base, far4, far6)
+            a, more = cover_events(plan, head, tail, src, hops, base, far4, far6, restart)
             exp.extend(more)
             return a
     return name, s + "\n" + checks(plan, exp, after), plan.meta()
@@ -1206,9 +1205,19 @@ COVER_NOTE = ["ADR-0009 phase 4 (#67): a covering route, 3.3.3.0/24 and 4321:3::
               "expected: pothop.py finds no measured frame crossing the region plain in any phase"]
 
 
-def cover_test(num, desc, hops, first, last, chain):
-    return role_test("p4lang-polkahet%02d" % num, desc, hops, num * 100 + 1, first, last, COVER_NOTE[:1] + [chain] + COVER_NOTE[1:],
-                     cover=True)
+# the tofino headend leaves out the restart: tofino-model does not keep the headend's igp and pot
+# tunnels up after its bf_switchd starts again (#83); tools/tofino-model-test/test_pot_tofino.py
+# checks the drop on control loss and the fresh forwarder (sections E and R) instead
+NO_RESTART_NOTE = ["no dataplane restart here: after bf_switchd starts again, tofino-model does not keep the headend's",
+                   "igp and pot tunnels up (#83); test_pot_tofino.py sections E and R check the tofino restart instead"]
+
+
+def cover_test(num, desc, hops, first, last, chain, restart=True):
+    note = COVER_NOTE[:1] + [chain] + COVER_NOTE[1:]
+    if not restart:
+        note = [n for n in note if not n.startswith("clear p4lang p4")] + NO_RESTART_NOTE
+    return role_test("p4lang-polkahet%02d" % num, desc, hops, num * 100 + 1, first, last, note,
+                     cover=True, restart=restart)
 
 
 def het32():
@@ -1239,8 +1248,8 @@ def het36():
 
 @tofino
 def het37():
-    return cover_test(37, "covering route, tofino headend through dpdk and pcap to a java egress, tunnel down and switch restart",
-                      [4, 3, 2, 1], 6, 1, T_CHAIN)
+    return cover_test(37, "covering route, tofino headend through dpdk and pcap to a java egress, tunnel down and up",
+                      [4, 3, 2, 1], 6, 1, T_CHAIN, restart=False)
 
 
 GENERATORS = (het01, het02, het03, het04, het05, het06, het07, het08, het09, het10, het11,
