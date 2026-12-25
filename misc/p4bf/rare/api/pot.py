@@ -152,6 +152,11 @@ class PotState:
         self.prots = {}           # (vrf, routeid) -> (enforce, slot)
         self.prot_slot = {}       # slots are never reused: old counts never move to a new entry
         self.routes = set()       # (afi, vrf, prefix) installed as potroute
+        # ADR-0009 section 3, ownership of a route key: (afi, vrf, prefix) -> "pot" (a potroute),
+        # "punt" (the controller's myaddr) or "fallback" (this forwarder's own punt for a
+        # refused potroute, which potroute_del removes as it removes the potroute)
+        self.owner = {}
+        self.refused = 0
         self.last_rx = time.monotonic()
         self.pipes = []
         self.clock_ok = False
@@ -399,7 +404,9 @@ class PotState:
                 os._exit(0)
 
     def shutdown(self):
-        """the control connection is gone: expire the lease first, then delete every entry"""
+        """the control connection is gone: expire the lease first, then remove every entry; each
+        potroute is replaced by a drop on its key, never deleted, so no covering route takes the
+        prefix (ADR-0009, refining ADR-0006 section 10)"""
         print("pot: control connection lost, removing proof of transit state")
         self.closing = True
         self.ready = False
@@ -410,7 +417,7 @@ class PotState:
         with self.lock:
             for key in list(self.routes):
                 try:
-                    self._route_delete(*key)
+                    self._route_drop(*key)
                 except Exception:
                     pass
             for port in list(self.ports_on):
@@ -676,6 +683,58 @@ class PotState:
         except Exception as e:
             print("pot: potroute%s %s delete:" % (afi, prefix), e)
         self.routes.discard((afi, vrf, prefix))
+        self.owner.pop((afi, vrf, prefix), None)
+
+    def _route_drop(self, afi, vrf, prefix):
+        try:
+            self._write(self._fib_name(afi), self._fib_key(afi, prefix, vrf), [],
+                        "ig_ctl.ig_ctl_ipv%s.act_ipv%s_fib_discard" % (afi, afi))
+            print("pot: potroute%s %s vrf %d replaced by a drop" % (afi, prefix, vrf))
+        except Exception as e:
+            print("pot: potroute%s %s drop failed:" % (afi, prefix), e)
+        self.routes.discard((afi, vrf, prefix))
+        self.owner.pop((afi, vrf, prefix), None)
+
+    # route messages that write the key of a potroute (tbl_ipv4/6_fib_lpm), and the field of their vrf
+    ROUTE_VRF = {"route": 4, "labroute": 4, "srvroute": 4, "vpnroute": 4, "polroute": 4, "mpolroute": 4,
+                 "droproute": 2, "myaddr": 3}
+
+    def _refuse(self, msg, have):
+        self.refused += 1
+        print("pot: %s on a key holding %s refused, ownership-refused %d" % (msg, have, self.refused))
+
+    def route_message(self, name, mode, splt):
+        """ADR-0009 section 3, for the route messages that are not potroute: a delete on a key
+        holding a potroute is refused (True: skip the message). The generic writer of rare/ adds
+        with entry_add, which fails on a key that exists, and changes with entry_mod: the key's
+        owner follows what the switch then holds"""
+        kind, afi = name[:-1], name[-1:]
+        if (afi not in ("4", "6")) or (kind not in self.ROUTE_VRF) or (mode not in (1, 2, 3)):
+            return False
+        try:
+            key = (afi, int(splt[self.ROUTE_VRF[kind]]), splt[1])
+        except (IndexError, ValueError):
+            return False
+        with self.lock:
+            own = self.owner.get(key)
+            if mode == 3:
+                if own == "pot":
+                    self._refuse(name + "_del", "a potroute")
+                    return True
+                self.owner.pop(key, None)
+                return False
+            if mode == 1 and own is not None:
+                # the add fails on the switch, the entry stays; only a punt over this forwarder's
+                # own punt becomes the controller's (the same entry)
+                if kind == "myaddr" and own == "fallback":
+                    self.owner[key] = "punt"
+                return False
+            if kind == "myaddr":
+                self.owner[key] = "punt"
+            else:
+                self.owner.pop(key, None)
+            self.routes.discard(key)
+        return False
 
     def potroute(self, afi, mode, a):
         table = "potroute" + afi
@@ -713,6 +772,11 @@ class PotState:
             err = "not-ready"
         vrf = potDec(a[4], 4294967295) if len(a) > 4 else None
         with self.lock:
+            if err is None and mode == 3 and self.owner.get((afi, vrf, a[1])) == "punt":
+                # potroute_del never removes the controller's punt (ADR-0009 section 3)
+                self._refuse(table + "_del", "a punt")
+                self.state(table, op, keys, "ownership-refused")
+                return
             if err is None:
                 try:
                     if mode == 3:
@@ -723,6 +787,7 @@ class PotState:
                             ("alg", potAlg(a[7])), ("epoch", int(a[8])), ("body", int.from_bytes(body, "big"))],
                             "ig_ctl.ig_ctl_ipv%s.act_ipv%s_pot_encap_set_nexthop" % (afi, afi))
                         self.routes.add((afi, vrf, a[1]))
+                        self.owner[(afi, vrf, a[1])] = "pot"
                 except Exception as e:
                     err = "dataplane"
                     print("pot: %s failed:" % table, e)
@@ -735,6 +800,7 @@ class PotState:
                     else:
                         self._punt(afi, a[1], vrf)
                         self.routes.discard((afi, vrf, a[1]))
+                        self.owner[(afi, vrf, a[1])] = "fallback"
                 except Exception as e:
                     print("pot: %s fallback failed:" % table, e)
         self.state(table, op, keys, err)

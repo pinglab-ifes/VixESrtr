@@ -57,6 +57,10 @@ def run(self):
                 self.pot.potroute(cmds[0][-1], mode, a)
             continue
 
+        # ADR-0009 section 3: a delete of another kind on a potroute key is refused
+        if self.pot is not None and self.pot.route_message(cmds[0], mode, splt):
+            continue
+
         if cmds[0] != "keepalive" or not self.no_log_keepalive:
             logger.warning("rx: %s", splt)
 

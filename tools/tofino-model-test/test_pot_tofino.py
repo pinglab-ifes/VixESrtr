@@ -38,10 +38,16 @@ Sections:
      alg-mismatch, unknown-profile, malformed, unsupported, ttl-expired, missing (header
      stripped), under enforce and monitor; the reason is read from the switch counters
   D  epoch change, legacy PolKA next to PoT
+  O  ownership of a route key (ADR-0009 section 3): a delete of another kind on a potroute
+     (route, myaddr, droproute; IPv4 and IPv6) is refused, counted and logged, the potroute
+     stays; potroute_del never removes the controller's punt, and still removes this
+     forwarder's own punt for a refused potroute
   H  lease clock (packet generator): stopped with the forwarder alive, PoT closes in the
      dataplane by itself and the forwarder reports it; started again, PoT resumes
   E  stale state: silent forwarder (SIGSTOP), kill -9, new forwarder, connection closed;
-     the packets after the quiet period are the first since the controller stopped
+     the packets after the quiet period are the first since the controller stopped; on a
+     closed connection each potroute is replaced by a drop on its key, so a covering route
+     never takes its prefix (ADR-0009)
   G  idle timeout (issue #66)
   F  no node polynomial: potport kept out, PoT never forwarded
   R  switch restart: bf_switchd killed while the model (the ASIC) keeps forwarding with its
@@ -674,6 +680,101 @@ check("D5 plain PolKA transit forwarded with PoT enabled, bytes as in Java", ok,
 ok, d = transit_ok()
 check("D6 PoT transit forwarded, proof updated as in Java", ok, str(d))
 
+# ================================================================== O
+section = "O"
+print("== O: ownership of a route key (ADR-0009 section 3)", flush=True)
+
+
+def ipv6(dst, payload=b"pot-tofino"):
+    udp = struct.pack("!HHHH", 1, 2, 8 + len(payload), 0) + payload
+    hdr = struct.pack("!IHBB16s16s", 0x60000000, len(udp), 17, 64, socket.inet_pton(socket.AF_INET6, "2001:db8:1::2"),
+                      socket.inet_pton(socket.AF_INET6, dst))
+    return R1 + N1 + b"\x86\xdd" + hdr + udp
+
+
+def kind(frame):
+    """what the switch does with a frame: pot (encapsulated), plain (routed), punt, drop"""
+    out, cpu = exchange(frame)
+    if any(o[12:14] == b"\x88\xb5" for o in out):
+        return "pot"
+    if out:
+        return "plain"
+    return "punt" if cpu else "drop"
+
+
+log0 = len(fwlog())
+
+
+def refused():
+    m = re.findall(r"ownership-refused (\d+)", fwlog()[log0:])
+    return int(m[-1]) if m else 0
+
+
+def pr4(verb, alg="01"):
+    return "potroute4_%s %d 10.9.9.0/24 4100 10.0.2.2 1 %s 101 %s 0 static 00000000" % (verb, c.nextop(), POT_RID, alg)
+
+
+def pr6(verb):
+    return "potroute6_%s %d 2001:db8:9::/48 4101 fe80::2 1 %s 101 01 0 static 00000000" % (verb, c.nextop(), POT_RID)
+
+
+def answer(st):
+    return " ".join(st[6:]) if st else "no answer"
+
+
+V4, V6 = ipv4("10.9.9.9"), ipv6("2001:db8:9::9")
+c.pot("potprof", "potprof_add %d 1 101 01 0 enforce %s %s" % (c.nextop(), POT_RID, "9944875d"))
+# covering routes: a key left to them shows as plain, the leak ADR-0009 prevents
+c.send("route4_add 10.9.0.0/16 4100 10.0.2.2 1", "route6_add 2001:db8::/32 4101 fe80::2 1")
+time.sleep(2)
+k4, k6 = kind(V4), kind(V6)
+# 10.9.9.0/24 still holds the forwarder's own punt from the refused potroutes of section B
+check("O0 covering routes: IPv6 forwarded plain, IPv4 still on section B's fallback punt", k4 == "punt" and k6 == "plain",
+      "%s %s" % (k4, k6))
+st4, st6 = c.pot("potroute4", pr4("add")), c.pot("potroute6", pr6("add"))
+k4, k6 = kind(V4), kind(V6)
+check("O1 potroute4 and potroute6 installed: the headend encapsulates",
+      answer(st4) == "ok" and answer(st6) == "ok" and k4 == "pot" and k6 == "pot",
+      "%s %s, %s %s" % (answer(st4), answer(st6), k4, k6))
+n = 0
+for msg in ("route4_del 10.9.9.0/24 4100 10.0.2.2 1", "myaddr4_del 10.9.9.0/24 -1 1", "droproute4_del 10.9.9.0/24 1",
+            "route6_del 2001:db8:9::/48 4101 fe80::2 1", "myaddr6_del 2001:db8:9::/48 -1 1"):
+    n += 1
+    c.send(msg)
+    time.sleep(1)
+    k = kind(V6 if msg[msg.index("_") - 1] == "6" else V4)
+    check("O2 %-14s on a potroute: refused, still encapsulated, counted" % msg.split()[0],
+          k == "pot" and refused() == n and not c.closed, "%s, ownership-refused %d" % (k, refused()))
+check("O2 every refusal logged once", len(re.findall(r"on a key holding a potroute refused", fwlog()[log0:])) == n)
+st4, st6 = c.pot("potroute4", pr4("del")), c.pot("potroute6", pr6("del"))
+k4, k6 = kind(V4), kind(V6)
+check("O3 potroute_del removes the potroute: the covering route forwards plain",
+      answer(st4) == "ok" and answer(st6) == "ok" and k4 == "plain" and k6 == "plain",
+      "%s %s, %s %s" % (answer(st4), answer(st6), k4, k6))
+c.send("myaddr4_add 10.9.9.0/24 -1 1")
+time.sleep(1)
+k = kind(V4)
+check("O4 the controller's punt installed", k == "punt", k)
+st = c.pot("potroute4", pr4("del"))
+k = kind(V4)
+check("O4 potroute_del on the controller's punt: fail ownership-refused, punt kept",
+      answer(st) == "fail ownership-refused" and k == "punt" and refused() == n + 1,
+      "%s, %s, ownership-refused %d" % (answer(st), k, refused()))
+c.send("myaddr4_del 10.9.9.0/24 -1 1")
+time.sleep(1)
+k = kind(V4)
+check("O5 myaddr_del removes the controller's punt: the covering route forwards plain", k == "plain", k)
+st = c.pot("potroute4", pr4("add", "7f"))
+k = kind(V4)
+check("O6 refused potroute: its prefix punted by the forwarder, never plain",
+      answer(st) == "fail unsupported-alg" and k == "punt", "%s, %s" % (answer(st), k))
+st = c.pot("potroute4", pr4("del"))
+k = kind(V4)
+check("O6 potroute_del removes the forwarder's own punt", answer(st) == "ok" and k == "plain", "%s, %s" % (answer(st), k))
+c.send("route4_del 10.9.0.0/16 4100 10.0.2.2 1", "route6_del 2001:db8::/32 4101 fe80::2 1")
+c.pot("potprof", "potprof_del %d 1 101 01 0 enforce %s %s" % (c.nextop(), POT_RID, "9944875d"))
+check("O7 forwarder connected throughout", not c.closed and procs["fw"].poll() is None)
+
 # ================================================================== H
 section = "H"
 print("== H: lease clock", flush=True)
@@ -759,13 +860,21 @@ c.pot("potport", "potport_add %d %s 01,02" % (c.nextop(), P_IN))
 ok, d = transit_ok()
 check("E3 new forwarder, reinstalled: PoT transit forwarded", ok, str(d))
 c.pot("potroute4", "potroute4_add %d 10.9.9.0/24 4100 10.0.2.2 1 %s 101 01 0 static 00000000" % (c.nextop(), POT_RID))
+# a covering route: a potroute deleted on the closed connection would leave its key to it
+c.send("route4_add 10.9.0.0/16 4100 10.0.2.2 1")
+time.sleep(2)
+pot_out, plain_out, cpu = headend_frames()
+check("E3 potroute over a covering route: the headend encapsulates", len(pot_out) == 1 and not plain_out,
+      "pot=%d plain=%d" % (len(pot_out), len(plain_out)))
 c.close()
 check("E4 connection closed: the forwarder exits", wait_exit())
 ok, d = transit_ok()
 check("E4 connection closed: PoT transit dropped at once", not ok, str(d))
 pot_out, plain_out, cpu = headend_frames()
-check("E4 connection closed: no potroute traffic, never plain", not pot_out and not plain_out)
+check("E4 connection closed: the potroute key drops, never plain, never punted, not left to the covering route",
+      not pot_out and not plain_out and not cpu, "pot=%d plain=%d cpu=%d" % (len(pot_out), len(plain_out), len(cpu)))
 check("E4 forwarder logged the shutdown", "control connection lost, removing proof of transit state" in fwlog())
+check("E4 forwarder replaced the potroute by a drop", "pot: potroute4 10.9.9.0/24 vrf 1 replaced by a drop" in fwlog())
 
 # ================================================================== G
 section = "G"
