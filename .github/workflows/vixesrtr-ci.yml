@@ -134,14 +134,20 @@ jobs:
     - name: Check proof of transit counters
       working-directory: src
       run: |
+        # without pipefail the tee would hide a failed check (bash -e only, #86); both checks
+        # run and the summary is written before the step fails
+        set -o pipefail
+        rc=0
         # every mpls-polkapot test writes its counters and expectations to ../binTmp/<test>.pot
-        python3 ../.github/scripts/pot-expect.py --base . ../cfg/mpls-polkapot*.tst | tee pot-expect.log
+        python3 ../.github/scripts/pot-expect.py --base . ../cfg/mpls-polkapot*.tst | tee pot-expect.log || rc=1
         # label stacks in the captures of the label steering tests (ADR-0008): which labelled
         # packets entered proof of transit at the headend and which stayed mpls
-        python3 ../misc/pot/mplscheck.py --base . ../cfg/mpls-polkapot*.tst | tee mplscheck.log
+        python3 ../misc/pot/mplscheck.py --base . ../cfg/mpls-polkapot*.tst | tee mplscheck.log || rc=1
         echo '```' >> "$GITHUB_STEP_SUMMARY"
-        grep -E '^(ok|FAIL)|^pot counters' pot-expect.log >> "$GITHUB_STEP_SUMMARY"
+        grep -E '^(ok|FAIL)|^pot counters' pot-expect.log >> "$GITHUB_STEP_SUMMARY" || true
+        grep -E '^mpls checks' mplscheck.log >> "$GITHUB_STEP_SUMMARY" || true
         echo '```' >> "$GITHUB_STEP_SUMMARY"
+        exit $rc
 
     - name: Keep proof of transit evidence
       if: always()
