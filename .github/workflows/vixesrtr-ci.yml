@@ -688,6 +688,14 @@ jobs:
         grep -q '^pot fallback: ok' src/p4xdpvec.txt
         grep -q '^pot ownership: ok' src/p4xdpvec.txt
 
+    - name: Check that p4xdp leaves no program behind when its process exits (#84)
+      run: |
+        # kill -9 and the end of the control connection must detach the program (bpf_link);
+        # the netlink fallback must not offer proof of transit (misc/pot/p4xdp-exit.sh)
+        set -o pipefail
+        sudo misc/pot/netns-tester.sh misc/pot/p4xdp-exit.sh binTmp | tee src/p4xdp-exit.txt
+        grep -q '^p4xdp exit: [0-9]* checks, 0 failed' src/p4xdp-exit.txt
+
     - name: Run p4lang PolKA self-tests over p4xdp (ebpf on veth)
       working-directory: src
       run: |
@@ -721,6 +729,7 @@ jobs:
           src/tester-xdp*.log
           src/mtu-p4xdp.txt
           src/p4xdpvec.txt
+          src/p4xdp-exit.txt
           src/verifier.txt
         if-no-files-found: ignore
         retention-days: 30

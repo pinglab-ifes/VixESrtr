@@ -264,13 +264,35 @@ int main(int argc, char **argv) {
     }
     if ((txdevs_fd >= 0) && (setTxDev(txdevs_fd, maxPorts, ifaceId[cpuPort], -1) != 0)) err("error setting txdev");
 
+    // the program is attached through a bpf_link that this process owns (#84): the kernel
+    // detaches it when the last descriptor closes, that is when the process exits in any way
+    // (err(), the end of the control connection, kill -9, a crash), so no stale proof of
+    // transit state keeps working without a controller (ADR-0006 sections 10 and 12.3); the
+    // descriptors are never closed, and there is no fork or exec that could inherit them;
+    // a netlink attachment outlives the process, so proof of transit is refused when any
+    // interface falls back to one (no bpf_link in this libbpf, or the kernel refused it)
     for (int i = 0; i < dataPorts; i++) {
         printf("attaching iface %i, prog %i, flag %i...\n", ifaceId[i], prog_fd, bpf_flag);
 #if __LIBBPF_CURRENT_VERSION_GEQ(0, 7)
+        // a netlink attachment left by an earlier process would make the kernel refuse the link
+        bpf_xdp_detach(ifaceId[i], bpf_flag, NULL);
+        // p4xdpNETLINK forces the fallback, for its test (misc/pot/p4xdp-exit.sh)
+        if (getenv("p4xdpNETLINK") == NULL) {
+            LIBBPF_OPTS(bpf_link_create_opts, link_opts, .flags = bpf_flag);
+            int link_fd = bpf_link_create(prog_fd, ifaceId[i], BPF_XDP, &link_opts);
+            if (link_fd >= 0) {
+                printf("attached through bpf_link %i\n", link_fd);
+                continue;
+            }
+        }
+        warn("bpf_link refused or disabled, attaching through netlink");
         if (bpf_xdp_attach(ifaceId[i], prog_fd, bpf_flag, NULL) < 0) err("error attaching code");
 #else
+        warn("no bpf_link in this libbpf, attaching through netlink");
         if (bpf_set_link_xdp_fd(ifaceId[i], prog_fd, bpf_flag) < 0) err("error attaching code");
 #endif
+        if (potEnabled) warn("proof of transit refused: the program would outlive this process");
+        potEnabled = 0;
     }
 
     __u32 o = 0;

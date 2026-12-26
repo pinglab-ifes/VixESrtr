@@ -120,10 +120,11 @@ The AF_XDP shell (`p4xsk.bin`) runs with `cfg/p4lang-xsk.ini`. `p4veth.sh xsk` o
 sudo env "PATH=$PATH" ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-polkapot other p4lang-xsk.ini retry 1 < <(sleep 3000)
 ```
 
-The eBPF dataplane (`p4xdp`) runs with `cfg/p4lang-xdp.ini`, also with sudo. `p4veth.sh xdp` attaches `p4xdp_kern.bin` in native mode, and `p4xdp_pass.bin` to the tester side of each veth. The profile has p4xdp's own feature list, so the tester reports the mPolKA tests as not applicable. Its conformance runner needs root too:
+The eBPF dataplane (`p4xdp`) runs with `cfg/p4lang-xdp.ini`, also with sudo. `p4veth.sh xdp` attaches `p4xdp_kern.bin` in native mode, and `p4xdp_pass.bin` to the tester side of each veth. The profile has p4xdp's own feature list, so the tester reports the mPolKA tests as not applicable. Its conformance runner needs root too, and so does `misc/pot/p4xdp-exit.sh`. That script checks that the program leaves the interfaces when the user process is killed or loses its controller, and that the netlink fallback announces no PoT (#84):
 
 ```
 sudo binTmp/p4xdpvec.bin misc/forward/pot_vectors_crc4ever.txt binTmp/p4xdp_kern.bin binTmp/p4xdp_krno.bin
+sudo misc/pot/netns-tester.sh misc/pot/p4xdp-exit.sh binTmp
 sudo env "PATH=$PATH" ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-polkapot other p4lang-xdp.ini retry 1 < <(sleep 3000)
 ```
 

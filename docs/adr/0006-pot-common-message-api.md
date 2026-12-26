@@ -189,7 +189,7 @@ Changes:
 Control connection loss and dataplane restarts:
 
 - **Java:** discards every state of the connection at once; every route that relied on it leaves offload (`reconnected`), and installation starts again after the new `capabilities` line.
-- **Dataplane:** a dataplane must not keep PoT state active without its control connection. On losing the connection it removes every PoT entry (routes, verifiers, keys, ports) before, or instead of, continuing to forward; a dataplane that exits loses its state by construction. For a dataplane that keeps forwarding without its controller, ADR-0009 refines this for routes: each `potroute` is replaced by a drop on its key, never deleted, so no covering route takes the prefix. A backend whose forwarding state survives the controlling process (XDP programs stay attached after the user process exits; BMv2 and Tofino tables stay in the switch) must also make PoT entries expire when the control process stops refreshing them, so a crashed process cannot leave them active. How each backend does this is part of its own validation (section 12.3).
+- **Dataplane:** a dataplane must not keep PoT state active without its control connection. On losing the connection it removes every PoT entry (routes, verifiers, keys, ports) before, or instead of, continuing to forward; a dataplane that exits loses its state by construction. For a dataplane that keeps forwarding without its controller, ADR-0009 refines this for routes: each `potroute` is replaced by a drop on its key, never deleted, so no covering route takes the prefix. A backend whose forwarding state survives the controlling process (an XDP program attached through netlink stays attached after the user process exits; BMv2 and Tofino tables stay in the switch) must also make PoT entries expire when the control process stops refreshing them, so a crashed process cannot leave them active. How each backend does this is part of its own validation (section 12.3).
 
 ### 11. Required regression tests
 
@@ -247,7 +247,7 @@ XDP, BMv2 and Tofino may implement this differently, but each must give the same
 - epoch changes;
 - stale table entries left from an earlier session.
 
-Until a backend has implemented and validated its mechanism, it does not announce `pot-verify` or `pot-enforce`. The shared engine satisfies the guarantee by exiting with its control connection; its tests still cover the list above.
+Until a backend has implemented and validated its mechanism, it does not announce `pot-verify` or `pot-enforce`. The shared engine satisfies the guarantee by exiting with its control connection; its tests still cover the list above. p4xdp satisfies it the same way (#84): it attaches its program through a `bpf_link` that the user process owns, so the kernel detaches the program, and its maps with their PoT state, when the process exits for any reason, a kill without cleanup included. Where it has to fall back to a netlink attachment, which outlives the process, it does not announce PoT (`misc/pot/p4xdp-exit.sh`).
 
 #### 12.4 Compatibility
 
