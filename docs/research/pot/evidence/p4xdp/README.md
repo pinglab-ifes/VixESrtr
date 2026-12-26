@@ -18,6 +18,7 @@ Files:
 - `p4xdpvec.txt`: run 1 of the eBPF conformance runner, every vector with its verdict.
 - `<test>.pot`: counters and expectations from run 1.
 - `p4lang-polkapot02-r3-eth1.pcap`, `p4lang-polkapot02-r4-eth1.pcap`: the PolKA and PoT frames of run 1, reduced with `misc/pot/potdump.py --write`. `potdump.txt` decodes them.
+- `p4xdp-exit.txt`: CI run 51916826685 (PR #89), the output of `misc/pot/p4xdp-exit.sh`: what is left on the interfaces when the user process ends (#84).
 - `startup.txt`: from run 2, a separate start of `p4xdp_user.bin` on two veths with a dummy controller. It records what the dataplane announces and how its program is attached.
 
 ## Results
@@ -83,6 +84,27 @@ None of this is a performance measurement. Packet rate, latency and CPU cost of 
 
 Plain PolKA (0x8842) keeps its code path in p4xdp: route command 6 and the plain transit and egress are unchanged. The only addition is a lookup when a plain PolKA packet ends at this node on a routeID that a PoT profile protects (the missing check). With no PoT profile installed, that lookup finds nothing and the packet goes on as before. `p4lang-rout180` and `181` pass over p4xdp. All of `p4lang-rout180`..`185` pass over p4emu, p4pcap, p4dpdk and p4xsk, and the Java `mpls-polka*` suite passes too, in the CI of this PR.
 
+### When the user process ends (#84)
+
+Before PR #89, `p4xdp_user.bin` attached its program through netlink. The kernel keeps such an attachment after the process exits, so the program and its maps went on encapsulating and verifying PoT with no controller. ADR-0006 sections 10 and 12.3 forbid that.
+
+Since PR #89, every interface is attached through a `bpf_link` that the process owns. The kernel detaches the program when the process exits for any reason, a kill without cleanup included. The maps are freed with it. Where a link cannot be made (a libbpf before 0.7, or a link the kernel refuses), the interface falls back to netlink. The process then does not announce PoT and answers PoT commands `no-pot`. The program itself is unchanged, so the verifier count is unchanged.
+
+`misc/pot/p4xdp-exit.sh` checks this on two veths with a stand-in controller. CI runs it in the p4xdp job. Results in CI run 51916826685 (kernel 7.0, libbpf 1.6), in `p4xdp-exit.txt`, 12 checks, 0 failed:
+
+| Case | PoT announced | After the process ends |
+| --- | --- | --- |
+| `kill -9` | yes, both ports `attached through bpf_link` | program gone from both ports |
+| the controller closes the connection (`err()`, then `_exit`) | yes | program gone from both ports |
+| netlink fallback forced (`p4xdpNETLINK`) | no (`proof of transit refused`) | program still attached: the reason the fallback refuses PoT |
+
+In the same CI run, TC-HET restarts a p4xdp headend in polkahet15, 19 and 35 (`P4VETH_RESTART`). None of those restarts fell back to netlink. All 37 TC-HET tests passed `pot-expect`, and `pothop.py` found 0 problems.
+
+Limits:
+- The libbpf before 0.7 branch is not built in CI, so it is not tested.
+- A process that hangs while its control connection stays open keeps its state. The shared engine behaves the same way. Only BMv2 and Tofino have an idle timeout (#66). Option 3 of #84, a lease inside the eBPF program, would cover this case. It was not chosen.
+- The detach applies to every user of p4xdp. Plain forwarding through p4xdp now also stops when the process exits, as it does for the C engines.
+
 ## Reproduce
 
 CI, job `PolKA dataplane self-tests (p4xdp)` of `.github/workflows/vixesrtr-ci.yml`: runs 50794805704 (code at `7a174bd2fc`) and the final run of PR #50.
@@ -92,6 +114,7 @@ On a Linux host with clang, libbpf and libxdp (here Ubuntu 26.04, kernel 7.0), f
 ```
 (cd src && ./d.sh && ./cj.sh && ./cp.sh) && (cd misc/forward && ./c.sh) && (cd misc/iface && ./c.sh)
 sudo binTmp/p4xdpvec.bin misc/forward/pot_vectors_crc4ever.txt binTmp/p4xdp_kern.bin binTmp/p4xdp_krno.bin
+sudo misc/pot/netns-tester.sh misc/pot/p4xdp-exit.sh binTmp
 cd src
 sudo env "PATH=$PATH" ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-rout18 other p4lang-xdp.ini discard 'p4lang-rout18[6-9]\.tst' retry 3 < <(sleep 86400)
 sudo env "PATH=$PATH" ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-polkapot other p4lang-xdp.ini retry 3 < <(sleep 86400)
