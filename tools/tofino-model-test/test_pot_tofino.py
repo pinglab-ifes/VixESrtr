@@ -52,7 +52,12 @@ Sections:
   F  no node polynomial: potport kept out, PoT never forwarded
   R  switch restart: bf_switchd killed while the model (the ASIC) keeps forwarding with its
      tables, then restarted, and a new forwarder; PoT closes on its own and comes back
-     only once installed again. POT_JUMP=R runs A and then R only.
+     only once installed again. tofino-model itself does not always survive (#83): when
+     the model dies with bf_switchd, R2 is recorded as not verifiable, the model and
+     bf_switchd are started again from cold and the kill is tried once more; when the
+     restart of bf_switchd against the live model fails with a known sign in the logs,
+     R3 is recorded as not verifiable and R3 and R4 are still required on a cold start.
+     POT_JUMP=R runs A and then R only.
 
 usage: test_pot_tofino.py <vectors> <potref dir> <in port> <out port> <cpu port>
 """
@@ -70,12 +75,19 @@ R2 = "00:00:00:00:02:01"
 FWD = ["python3", "-u", "bf_forwarder.py", "--freerouter-address", "127.0.0.1", "--freerouter-port", "9080",
        "--p4-program-name", "bf_router"]
 results = []
+unverifiable = []
 section = ""
 
 
 def check(name, ok, detail=""):
     results.append((section, name, ok))
     print("%s %-68s %s %s" % (section, name, "PASS" if ok else "FAIL", detail), flush=True)
+
+
+def not_verifiable(name, why):
+    """a check the emulator could not run: listed apart, never counted as passed"""
+    unverifiable.append((section, name, why))
+    print("%s %-68s %s %s" % (section, name, "NOT VERIFIABLE", why), flush=True)
 
 
 # ---- the golden vectors, every one checked against potref first
@@ -329,8 +341,8 @@ def profile_line(op, key, verb="add"):
 
 # ================================================================== R (called at the end)
 
-def switchd_procs():
-    """bf_switchd and its wrapper, inside this container"""
+def procs_named(*names):
+    """the processes of this container whose command line has a word ending in one of names"""
     pids = []
     for d in os.listdir("/proc"):
         if not d.isdigit():
@@ -339,9 +351,100 @@ def switchd_procs():
             cmd = open("/proc/%s/cmdline" % d, "rb").read().split(b"\0")
         except Exception:
             continue
-        if any(x.endswith(b"bf_switchd") or x.endswith(b"run_switchd.sh") for x in cmd):
+        if any(x.endswith(n) for x in cmd for n in names):
             pids.append(int(d))
     return pids
+
+
+def switchd_procs():
+    """bf_switchd and its wrapper, inside this container"""
+    return procs_named(b"bf_switchd", b"run_switchd.sh")
+
+
+def model_procs():
+    return procs_named(b"tofino-model", b"run_tofino_model.sh")
+
+
+def kill_all(pids):
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+
+def start_switchd(log):
+    subprocess.Popen(["./run_switchd.sh", "-c", "/tmp/bf_router.conf", "--arch", os.environ.get("POT_ARCH", "tf1")],
+                     cwd=os.environ["SDE"], stdin=subprocess.DEVNULL, stdout=open(log, "w"),
+                     stderr=subprocess.STDOUT, start_new_session=True)
+
+
+def tail(path, start=0):
+    try:
+        with open(path, errors="replace") as f:
+            f.seek(start)
+            return f.read()
+    except OSError:
+        return ""
+
+
+# what tofino-model and bf_switchd leave in their logs when a restart against the live model
+# goes wrong (#83): the model hangs after "Send failed", aborts on an assertion or a corrupt
+# heap, or the restarted bf_switchd loses the model, crashes, or hangs at the PLL setup
+MODEL_SIGNS = ["Send failed", "Assertion", "malloc_consolidate", "Aborted", "Segmentation fault", "core dumped"]
+SWITCHD_SIGNS = ["Receive failed", "Segmentation fault", "Aborted", "core dumped", "ASSERTION FAILED", "HW access fails"]
+model_log = "/w/log-model.txt"
+colds = 0
+
+
+def model_diagnosis(model_from):
+    """signs that tofino-model failed since model_from in its log; "" if none"""
+    mlog = tail(model_log, model_from)
+    found = ["model: " + m for m in MODEL_SIGNS if m in mlog]
+    if not model_procs():
+        found.append("tofino-model exited")
+    return ", ".join(found)
+
+
+def restart_diagnosis(model_from):
+    """why the restart of bf_switchd failed, from the logs and the processes; "" if nothing known"""
+    found = [x for x in [model_diagnosis(model_from)] if x]
+    slog = tail("/w/log-switchd-restart.txt")
+    found += ["bf_switchd: " + m for m in SWITCHD_SIGNS if m in slog]
+    # the PLL line is the last one, followed only by the spinner bf_switchd draws while it waits
+    pll = slog.rfind("core_pll_ctrl")
+    if pll >= 0 and not slog[pll:].split("\n", 1)[-1].strip("/-\\| \r\n") and switchd_procs():
+        found.append("bf_switchd hangs at the PLL setup")
+    return ", ".join(found)
+
+
+def restart_up(timeout):
+    """wait for the gRPC port of the restarted bf_switchd; give up early once the model is gone"""
+    end = time.time() + timeout
+    while time.time() < end:
+        if grpc_up(2):
+            return True
+        if not model_procs():
+            return False
+    return False
+
+
+def cold_start():
+    """tofino-model and bf_switchd started again from nothing, as inside_pot.sh does"""
+    global model_log, colds
+    colds += 1
+    model_log = "/w/log-model-cold%d.txt" % colds
+    kill_all(switchd_procs())
+    kill_all(model_procs())
+    time.sleep(2)
+    arch = os.environ.get("POT_ARCH", "tf1")
+    subprocess.Popen(["./run_tofino_model.sh", "-p", "bf_router", "-c", "/tmp/bf_router.conf", "-f", "/tmp/ports.json",
+                      "--arch", arch] + os.environ.get("POT_MODEL_LOG", "-q").split(),
+                     cwd=os.environ["SDE"], stdin=subprocess.DEVNULL, stdout=open(model_log, "w"),
+                     stderr=subprocess.STDOUT, start_new_session=True)
+    time.sleep(5)
+    start_switchd("/w/log-switchd-cold%d.txt" % colds)
+    return grpc_up(360)
 
 
 def grpc_up(timeout):
@@ -370,45 +473,71 @@ def section_r():
     global section
     section = "R"
     print("== R: switch restart", flush=True)
-    c = start_forwarder()
-    base(c)
-    node(c, 2)
-    install_pot(c)
-    ok, d = transit_ok()
-    check("R0 PoT transit forwarded", ok, str(d))
-    pot_out, plain_out, cpu = headend_split()
-    check("R0 headend encapsulates", len(pot_out) == 1 and not plain_out, "pot=%d plain=%d" % (len(pot_out), len(plain_out)))
-    pids = switchd_procs()
-    for pid in pids:
-        try:
-            os.kill(pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-    t = time.time()
-    while not c.closed and time.time() - t < 15:
-        time.sleep(0.1)
-    took = time.time() - t
-    check("R1 bf_switchd killed, model alive: the forwarder exits, the connection closes",
-          bool(pids) and c.closed and wait_exit(15), "pids %s, %.1f s" % (pids, took))
-    time.sleep(max(0.0, 5 - (time.time() - t)))
-    # the dataplane keeps its tables without its software, as an ASIC does: plain PolKA
-    # still forwarded shows that the drop of PoT below is the lease, not a dead switch
-    ok, d = transit_ok(PLAIN_N2)
-    check("R2 switch software dead: the dataplane still forwards plain PolKA from its tables", ok, str(d))
-    ok, d = transit_ok()
-    check("R2 switch software dead, 5 s later: PoT transit dropped", not ok and d == (0, 0), str(d))
-    pot_out, plain_out, cpu = headend_split()
-    check("R2 switch software dead: potroute traffic dropped, never sent plain", not pot_out and not plain_out and not cpu,
-          "pot=%d plain=%d cpu=%d" % (len(pot_out), len(plain_out), len(cpu)))
-    c.close()
-    subprocess.Popen(["./run_switchd.sh", "-c", "/tmp/bf_router.conf", "--arch", os.environ.get("POT_ARCH", "tf1")],
-                     cwd=os.environ["SDE"], stdin=subprocess.DEVNULL, stdout=open("/w/log-switchd-restart.txt", "w"),
-                     stderr=subprocess.STDOUT, start_new_session=True)
-    t = time.time()
-    up = grpc_up(600)
-    check("R3 bf_switchd restarted", up, "%.0f s" % (time.time() - t))
-    if not up:
-        return
+    # the kill and the lease (R0 to R2) are tried once more after a cold start when the model
+    # itself dies with bf_switchd (#83): with no dataplane left, "PoT dropped" would prove nothing
+    for attempt in (1, 2):
+        again = "" if attempt == 1 else ", again after a cold start"
+        c = start_forwarder()
+        base(c)
+        node(c, 2)
+        install_pot(c)
+        ok, d = transit_ok()
+        check("R0 PoT transit forwarded" + again, ok, str(d))
+        pot_out, plain_out, cpu = headend_split()
+        check("R0 headend encapsulates" + again, len(pot_out) == 1 and not plain_out,
+              "pot=%d plain=%d" % (len(pot_out), len(plain_out)))
+        model_from = os.path.getsize(model_log)
+        pids = switchd_procs()
+        kill_all(pids)
+        t = time.time()
+        while not c.closed and time.time() - t < 15:
+            time.sleep(0.1)
+        took = time.time() - t
+        check("R1 bf_switchd killed: the forwarder exits, the connection closes" + again,
+              bool(pids) and c.closed and wait_exit(15), "pids %s, %.1f s" % (pids, took))
+        time.sleep(max(0.0, 5 - (time.time() - t)))
+        c.close()
+        why = model_diagnosis(model_from)
+        if not why:
+            break
+        not_verifiable("R2 the lease closes PoT on a live dataplane" + again,
+                       "%s when bf_switchd was killed (#83)" % why)
+        t = time.time()
+        up = cold_start()
+        check("R2 tofino-model and bf_switchd started again from cold" + again, up, "%.0f s" % (time.time() - t))
+        if not up:
+            return
+    # after two deaths of the model the switch is already a cold boot: R3 and R4 check it
+    if not why:
+        # the dataplane keeps its tables without its software, as an ASIC does: plain PolKA
+        # still forwarded shows that the drop of PoT below is the lease, not a dead switch
+        ok, d = transit_ok(PLAIN_N2)
+        check("R2 switch software dead: the dataplane still forwards plain PolKA from its tables", ok, str(d))
+        ok, d = transit_ok()
+        check("R2 switch software dead, 5 s later: PoT transit dropped", not ok and d == (0, 0), str(d))
+        pot_out, plain_out, cpu = headend_split()
+        check("R2 switch software dead: potroute traffic dropped, never sent plain",
+              not pot_out and not plain_out and not cpu,
+              "pot=%d plain=%d cpu=%d" % (len(pot_out), len(plain_out), len(cpu)))
+        start_switchd("/w/log-switchd-restart.txt")
+        t = time.time()
+        # a restart takes about 25 s
+        up = restart_up(120)
+        why = "" if up else restart_diagnosis(model_from)
+        if up or not why:
+            # no known failure of the emulator in the logs: a restart that does not come up fails
+            check("R3 bf_switchd restarted", up, "%.0f s" % (time.time() - t))
+            if not up:
+                return
+        else:
+            # the emulator did not survive the restart (#83). What R3 and R4 check about PoT
+            # is still required, on a cold start of the model and bf_switchd
+            not_verifiable("R3 bf_switchd restarted against the live model", "%s (#83), %.0f s" % (why, time.time() - t))
+            t = time.time()
+            up = cold_start()
+            check("R3 tofino-model and bf_switchd started again from cold", up, "%.0f s" % (time.time() - t))
+            if not up:
+                return
     time.sleep(10)
     ok, d = transit_ok()
     # recorded, not required: whether the restart cleared the tables of the dataplane
@@ -449,6 +578,8 @@ def finish():
         by[s][0] += 1
         by[s][1] += 0 if ok else 1
     print("SECTIONS: " + ", ".join("%s %d/%d" % (s, n - f, n) for s, (n, f) in sorted(by.items())))
+    for s, name, why in unverifiable:
+        print("NOT VERIFIABLE: %s %s: %s" % (s, name, why))
     fails = sum(1 for _, _, ok in results if not ok)
     print("RESULT: %d checks, %d failed" % (len(results), fails))
     sys.stdout.flush()

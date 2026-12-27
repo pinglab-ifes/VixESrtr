@@ -118,6 +118,17 @@ What the checks cover, per section:
 - **E:** a silent forwarder (SIGSTOP), kill -9, a new forwarder (nothing forwarded before its state is installed, everything after), connection closed. In every case potroute traffic is dropped, never sent plain, and plain PolKA still flows.
 - **G:** idle timeout (#66). **F:** no PoT without a confirmed node polynomial.
 - **R, switch restart:** `bf_switchd` is killed while the model, standing in for the ASIC, keeps forwarding with its tables. The forwarder exits at once (0.5 s). 5 s later PoT transit and potroute traffic are dropped, never sent plain, while plain PolKA is still forwarded from the tables: the lease closes PoT on a live dataplane, not on a dead switch. `bf_switchd` restarts (about 25 s) as a cold boot: the tables are empty, and nothing is forwarded until a controller installs them. A new forwarder confirms the hop hash and the lease clock in every pipe again; PoT is forwarded only after potport, and the headend encapsulates again after its potroute.
+- **R on `tofino-model`, since #83:** `tofino-model` itself does not always survive section R. On the test VM it failed in 6 of 22 runs before this change, in several ways:
+  - the model logs "Send failed" when `bf_switchd` is killed, then hangs or exits;
+  - the model aborts on an assertion in `Mau::process_lookup` or on a corrupt heap (`malloc_consolidate`), once the restarted `bf_switchd` has connected;
+  - the restarted `bf_switchd` hangs at `core_pll_ctrl0`, fails an assertion ("HW access fails"), or crashes.
+
+  The test now searches the model and `bf_switchd` logs for these signs. What it cannot check is recorded as **NOT VERIFIABLE**, with what it found. That line is printed apart and never counted as passed.
+  - **The model dies with `bf_switchd`:** R2 is not verifiable, because "PoT dropped" proves nothing without a dataplane. The model and `bf_switchd` are started again from cold, and R0 to R2 are tried once more.
+  - **The restart of `bf_switchd` fails with one of these signs:** R3 is not verifiable. The model and `bf_switchd` are started again from cold, and R3 (nothing forwarded before a controller) and R4 (PoT back only from a new forwarder) are still required on that cold start.
+  - **A restart that fails with none of these signs is still a FAIL.**
+
+  The restart is given 120 s (it takes about 25 s), down from 600.
 
 `t2/` holds the two test outputs, the forwarder, switchd (first start and restart) and model logs (`logs.tar.xz`), the three PoT compiles at this commit (flags, `metrics.json`, `mau.resources.log`), their per-stage tables (`stages/`), `resources.md`, `env.txt` and `SHA256SUMS`. The full Tofino 2 compile (`c-polka-pot-t2full.sh`) still fits, at 20 of 20 stages; it was compiled, not run.
 
