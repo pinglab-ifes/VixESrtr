@@ -230,44 +230,25 @@ public class servP4langVrf implements Comparable<servP4langVrf> {
     protected tabGen<tabNatTraN> natTrns6 = new tabGen<tabNatTraN>();
 
     /**
-     * sent polka indexes
+     * sent polka indexes, one table for both address families: a polka packet
+     * does not carry the family, so the dataplane has one entry per index
      */
-    protected tabGen<servP4langStrI<tabIndex<addrIP>>> indexUs4 = new tabGen<servP4langStrI<tabIndex<addrIP>>>();
+    protected tabGen<servP4langStrI<tabIndex<addrIP>>> indexUs = new tabGen<servP4langStrI<tabIndex<addrIP>>>();
 
     /**
-     * sent polka indexes
+     * sent polka indexes, one table for both address families
      */
-    protected tabGen<servP4langStrI<tabIndex<addrIP>>> indexUs6 = new tabGen<servP4langStrI<tabIndex<addrIP>>>();
+    protected tabGen<tabIndex<addrIP>> indexUd = new tabGen<tabIndex<addrIP>>();
 
     /**
-     * sent polka indexes
+     * sent mpolka indexes, one table for both address families
      */
-    protected tabGen<tabIndex<addrIP>> indexUd4 = new tabGen<tabIndex<addrIP>>();
+    protected tabGen<servP4langStrI<tabIndex<addrIP>>> indexCs = new tabGen<servP4langStrI<tabIndex<addrIP>>>();
 
     /**
-     * sent polka indexes
+     * sent mpolka indexes, one table for both address families
      */
-    protected tabGen<tabIndex<addrIP>> indexUd6 = new tabGen<tabIndex<addrIP>>();
-
-    /**
-     * sent mpolka indexes
-     */
-    protected tabGen<servP4langStrI<tabIndex<addrIP>>> indexCs4 = new tabGen<servP4langStrI<tabIndex<addrIP>>>();
-
-    /**
-     * sent mpolka indexes
-     */
-    protected tabGen<servP4langStrI<tabIndex<addrIP>>> indexCs6 = new tabGen<servP4langStrI<tabIndex<addrIP>>>();
-
-    /**
-     * sent mpolka indexes
-     */
-    protected tabGen<tabIndex<addrIP>> indexCd4 = new tabGen<tabIndex<addrIP>>();
-
-    /**
-     * sent mpolka indexes
-     */
-    protected tabGen<tabIndex<addrIP>> indexCd6 = new tabGen<tabIndex<addrIP>>();
+    protected tabGen<tabIndex<addrIP>> indexCd = new tabGen<tabIndex<addrIP>>();
 
     /**
      * create instance
@@ -321,14 +302,10 @@ public class servP4langVrf implements Comparable<servP4langVrf> {
         udp6 = new tabConnect<addrIP, prtGenServ>(new addrIP(), "sent");
         tcp4 = new tabConnect<addrIP, prtGenServ>(new addrIP(), "sent");
         tcp6 = new tabConnect<addrIP, prtGenServ>(new addrIP(), "sent");
-        indexUs4 = new tabGen<servP4langStrI<tabIndex<addrIP>>>();
-        indexUs6 = new tabGen<servP4langStrI<tabIndex<addrIP>>>();
-        indexUd4 = new tabGen<tabIndex<addrIP>>();
-        indexUd6 = new tabGen<tabIndex<addrIP>>();
-        indexCs4 = new tabGen<servP4langStrI<tabIndex<addrIP>>>();
-        indexCs6 = new tabGen<servP4langStrI<tabIndex<addrIP>>>();
-        indexCd4 = new tabGen<tabIndex<addrIP>>();
-        indexCd6 = new tabGen<tabIndex<addrIP>>();
+        indexUs = new tabGen<servP4langStrI<tabIndex<addrIP>>>();
+        indexUd = new tabGen<tabIndex<addrIP>>();
+        indexCs = new tabGen<servP4langStrI<tabIndex<addrIP>>>();
+        indexCd = new tabGen<tabIndex<addrIP>>();
     }
 
 }
