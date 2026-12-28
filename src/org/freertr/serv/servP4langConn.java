@@ -1160,10 +1160,7 @@ public class servP4langConn implements Runnable {
             doVrf(vrf);
             doRoutes(true, vrf.id, vrf.vrf.fwd4, vrf.vrf.fwd4.commonLabel, vrf.vrf.fwd4.actualU, vrf.routes4, vrf.routed4, vrf.compress4, vrf.prflst4, vrf.roumap4, vrf.roupol4);
             doRoutes(false, vrf.id, vrf.vrf.fwd6, vrf.vrf.fwd6.commonLabel, vrf.vrf.fwd6.actualU, vrf.routes6, vrf.routed6, vrf.compress6, vrf.prflst6, vrf.roumap6, vrf.roupol6);
-            doIndexes("", vrf.id, vrf.vrf.fwd4.actualIU, vrf.indexUd4, vrf.vrf.fwd4.actualU, vrf.indexUs4);
-            doIndexes("", vrf.id, vrf.vrf.fwd6.actualIU, vrf.indexUd6, vrf.vrf.fwd6.actualU, vrf.indexUs6);
-            doIndexes("m", vrf.id, vrf.vrf.fwd4.actualIC, vrf.indexCd4, vrf.vrf.fwd4.actualU, vrf.indexCs4);
-            doIndexes("m", vrf.id, vrf.vrf.fwd6.actualIC, vrf.indexCd6, vrf.vrf.fwd6.actualU, vrf.indexCs6);
+            doIndexes(vrf);
             doMroutes(true, vrf.id, vrf.vrf.fwd4.commonLabel, vrf.vrf.fwd4.groups, vrf.mroutes4, vrf.mrouted4);
             doMroutes(false, vrf.id, vrf.vrf.fwd6.commonLabel, vrf.vrf.fwd6.groups, vrf.mroutes6, vrf.mrouted6);
             vrf.natCfg4 = doNatCfg(true, vrf.id, vrf.vrf.fwd4.natCfg, vrf.natCfg4, vrf.natCfg4f);
@@ -5347,9 +5344,46 @@ public class servP4langConn implements Runnable {
         }
     }
 
-    private void doIndexes(String beg, int vrf, tabGen<tabIndex<addrIP>> need, tabGen<tabIndex<addrIP>> done, tabRoute<addrIP> routes, tabGen<servP4langStrI<tabIndex<addrIP>>> store) {
-        for (int i = 0; i < need.size(); i++) {
-            tabIndex<addrIP> ntry = need.get(i);
+    /**
+     * export the polka and mpolka indexes of a vrf. A polka packet does not
+     * carry the address family, so the dataplane keeps one entry per index,
+     * and the export follows the java forwarder (ipMpls): for polka the ipv4
+     * index if there is one, else the ipv6 one; for mpolka the family with
+     * more connected indexes, ipv6 on a tie
+     *
+     * @param vrf vrf to export
+     */
+    private void doIndexes(servP4langVrf vrf) {
+        ipFwd fwd4 = vrf.vrf.fwd4;
+        ipFwd fwd6 = vrf.vrf.fwd6;
+        doIndexes("", vrf.id, fwd4.actualIU, fwd4.actualU, fwd6.actualIU, fwd6.actualU, vrf.indexUd, vrf.indexUs);
+        ipFwd fwd;
+        if (fwd4.actualIC.size() > fwd6.actualIC.size()) {
+            fwd = fwd4;
+        } else {
+            fwd = fwd6;
+        }
+        doIndexes("m", vrf.id, fwd.actualIC, fwd.actualU, null, null, vrf.indexCd, vrf.indexCs);
+    }
+
+    private void doIndexes(String beg, int vrf, tabGen<tabIndex<addrIP>> need1, tabRoute<addrIP> routes1, tabGen<tabIndex<addrIP>> need2, tabRoute<addrIP> routes2, tabGen<tabIndex<addrIP>> done, tabGen<servP4langStrI<tabIndex<addrIP>>> store) {
+        int max = need1.size();
+        if (need2 != null) {
+            max += need2.size();
+        }
+        for (int i = 0; i < max; i++) {
+            tabIndex<addrIP> ntry;
+            tabRoute<addrIP> routes;
+            if (i < need1.size()) {
+                ntry = need1.get(i);
+                routes = routes1;
+            } else {
+                ntry = need2.get(i - need1.size());
+                routes = routes2;
+                if ((ntry != null) && (need1.find(ntry) != null)) {
+                    continue;
+                }
+            }
             if (ntry == null) {
                 continue;
             }
@@ -5390,7 +5424,10 @@ public class servP4langConn implements Runnable {
         }
         for (int i = done.size() - 1; i >= 0; i--) {
             tabIndex<addrIP> ntry = done.get(i);
-            if (need.find(ntry) != null) {
+            if (need1.find(ntry) != null) {
+                continue;
+            }
+            if ((need2 != null) && (need2.find(ntry) != null)) {
                 continue;
             }
             done.del(ntry);

@@ -313,6 +313,9 @@ jobs:
         # with a process substitution (bash does not wait for it once java exits).
         java -Xmx1024m -jar rtr.jar test tester p4lang-rout18 other p4lang5.ini discard 'p4lang-rout18[6-9]\.tst' retry 3 < <(sleep 86400) 2>&1 | tee tester.log
         ../.github/scripts/tester-result.sh tester.log
+        # #92: one family withdraws a polka index the other still uses; the dataplane keeps it
+        java -Xmx1024m -jar rtr.jar test tester p4lang-polkaidx other p4lang5.ini retry 3 < <(sleep 86400) 2>&1 | tee tester-idx.log
+        ../.github/scripts/tester-result.sh tester-idx.log
 
     - name: Run proof of transit offload tests over p4emu (UDP)
       working-directory: src
