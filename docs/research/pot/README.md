@@ -19,9 +19,11 @@ Targets: native Java (reference and functional forwarding), libpcap and DPDK (sh
 | D11 (BMv2), D12 (governance) | decided 2026-12-19: BMv2 PolKA fixed (#25), governance applied (#3) |
 | D7 to D10, D13 | open, see [implementation-plan.md](implementation-plan.md) |
 | Baseline build and self-tests | in CI: `mpls-polka*` 21/21, `p4lang-rout180`..`185` over p4emu 6/6, native build; full M0 baseline still open (#2) |
-| Code | CRC4EVER in Java (#12), golden vectors (#13), Common Message API (ADR-0006); CRC4EVER validated and announced on p4udp, p4pcap (#14), p4dpdk (#15), p4xsk (AF_XDP) and p4xdp (native eBPF) (#16); Tofino open (#17); see the status of 2026-12-21 in [implementation-plan.md](implementation-plan.md) and the table in [control-plane.md](control-plane.md); BMv2 PolKA merged in #25 |
-| TC-HET | done for Java, p4pcap, p4dpdk, p4xsk and p4xdp, merged with #53. Every implementation is headend, transit and egress; negatives run in enforce and in monitor; every hop is checked against the independent reference. Green in CI and in two VM passes ([tc-het-proposal.md](tc-het-proposal.md), [evidence/tc-het/](evidence/tc-het/README.md)) |
-| Next | maintainer decisions from TC-HET (segment routing past a dataplane headend, clearing dataplane counters, required check, M3 closure); MTU design for #34; Tofino CRC4EVER (#17); ADR-0007 pending |
+| Code | CRC4EVER in Java (#12), golden vectors (#13), Common Message API (ADR-0006); CRC4EVER validated and announced on p4udp, p4pcap (#14), p4dpdk (#15), p4xsk (AF_XDP) and p4xdp (native eBPF) (#16); BMv2, preliminary P4 checks only (#61, PR #64; idle timeout #66, PR #68); Tofino 1 and 2 on `tofino-model`, functional validation only, hardware (T3) not run: no ASIC (#17, PR #69); BMv2 PolKA merged in #25. See the status of 2026-12-28 in [implementation-plan.md](implementation-plan.md) and the table in [control-plane.md](control-plane.md) |
+| TC-HET | `p4lang-polkahet01` to `37`: Java, p4pcap, p4dpdk, p4xsk and p4xdp (#53), BMv2 and Tofino 2, and the covering-route variants of ADR-0009 (#85). Every implementation is headend, transit and egress; negatives run in enforce and in monitor; every hop is checked against the independent reference. Green in CI ([tc-het-proposal.md](tc-het-proposal.md), [evidence/tc-het/](evidence/tc-het/README.md)) |
+| ADR-0008 | labelled traffic steered into PoT tunnels: phases 1 and 2 (segment routing) merged (#57, #58); LDP and BGP not started (#56) |
+| ADR-0009 | protected prefixes: phases 1 to 4 merged (#71, #73, #77, #79, #80, #82, #85) |
+| Next | integration PR into `master` (#95), waiting for the maintainer; ADR-0007 pending (#40); LDP and BGP steering (#56); MTU design (#34); Tofino hardware (T3), when an ASIC is available; Shamir and PathSec (M4, M5) not started |
 
 Labels used in these documents: **Verified** (checked in source at commit 51a6284f56 or measured), **Paper**, **Reference code** (public nerds-ufes repositories), **Proposed** (needs approval), **Assumption** / **Open**.
 
@@ -42,7 +44,7 @@ Labels used in these documents: **Verified** (checked in source at commit 51a628
 | [evidence/](evidence/) | validation evidence per backend: runs, counters, captures, reproduce steps |
 | [dataplanes/](dataplanes/) | per-backend modification maps: java, libpcap, dpdk, xdp, tofino, bmv2 |
 
-Architecture decisions: [docs/adr/](../../adr/), ADR-0001 to ADR-0005.
+Architecture decisions: [docs/adr/](../../adr/), ADR-0001 to ADR-0006, ADR-0008 and ADR-0009 (0007 reserved, pending).
 
 ## References
 
