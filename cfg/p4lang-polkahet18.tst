@@ -641,6 +641,7 @@ sleep 3000
 r10 tping 100 10 3.3.3.1 vrf v1 sou lo1
 r10 tping 100 10 4321:3::1 vrf v1 sou lo1
 r6 output show p4lang p4 status
+r6 output show polka pot install
 r6 send clear p4lang p4
 sleep 10000
 r6 tping 100 30 1.1.11.2 vrf v1
@@ -749,7 +750,7 @@ pot-expect r4 sdn2 transit=0 ttl-expired=0 malformed=0 unsupported=0 unknown-pro
 pot-expect r4 p4 fail=0 no-ack=0 stale=0 unknown=0 mismatch=0 invalid=0
 pot-expect r6 sdn1 transit=0 ttl-expired=0 malformed=0 unsupported=0 unknown-profile=0
 pot-expect r6 sdn2 transit=0 ttl-expired=0 malformed=0 unsupported=0 unknown-profile=0
-pot-expect r6 p4 fail=0 no-ack=0 stale=0 unknown=0 mismatch=0 invalid=0
+pot-expect r6 p4 fail=0 no-ack=0 d@conn1:stale=0 unknown=0 mismatch=0 invalid=0
 pot-expect r8 sdn1 transit=0 ttl-expired=0 malformed=0 unsupported=0 unknown-profile=0
 pot-expect r8 sdn2 transit=0 ttl-expired=0 malformed=0 unsupported=0 unknown-profile=0
 pot-expect r8 p4 fail=0 no-ack=0 stale=0 unknown=0 mismatch=0 invalid=0
@@ -757,34 +758,35 @@ pot-expect r6@post !16001
 pot-expect r6@post !17001
 pot-router r6@conn1
 <!>show:0
-pot-router r6@conn2
 <!>show:1
-pot-router r2@pre
+pot-router r6@conn2
 <!>show:2
-pot-router r4@pre
+pot-router r2@pre
 <!>show:3
-pot-router r6@pre
+pot-router r4@pre
 <!>show:4
-pot-router r8@pre
+pot-router r6@pre
 <!>show:5
-pot-router r1@pre
+pot-router r8@pre
 <!>show:6
-pot-router r2
+pot-router r1@pre
 <!>show:7
+pot-router r2
 <!>show:8
-pot-router r4
 <!>show:9
+pot-router r4
 <!>show:10
-pot-router r6
 <!>show:11
+pot-router r6
 <!>show:12
-pot-router r8
 <!>show:13
+pot-router r8
 <!>show:14
-pot-router r1
 <!>show:15
-pot-router r10
+pot-router r1
 <!>show:16
-pot-router r6@post
+pot-router r10
 <!>show:17
+pot-router r6@post
+<!>show:18
 !
