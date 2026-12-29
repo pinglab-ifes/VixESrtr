@@ -602,6 +602,9 @@ def role_test(name, desc, hops, base, first, last, comments, sr=False, stacks=Fa
         # the headend's controller closes its dataplane connection; p4veth.sh (P4VETH_RESTART)
         # starts the dataplane again, which connects and gets every entry again
         s += plan.show_any(head, "p4lang p4 status", head + "@conn1")
+        # its answers before the reconnection: a stale answer while the routes first converge
+        # (a potroute changed before its first answer came back) is not counted (#99)
+        s += plan.show(head, "install", head + "@conn1")
         s += "%s send clear p4lang p4\nsleep 10000\n" % head
         # the gate again: both tunnel directions answer through their tunnels before the
         # measured phase (a reconnection may take the igp and the tunnels down for a while)
@@ -676,6 +679,10 @@ def role_test(name, desc, hops, base, first, last, comments, sr=False, stacks=Fa
     for (r, port) in path_ports(hops):
         exp += transit_checks(r, port)
     exp += no_java_fallback()
+    if reconnect:
+        # stale answers are counted from the reconnection on (#99)
+        exp = [("%s p4 fail=0 no-ack=0 d@conn1:stale=0 unknown=0 mismatch=0 invalid=0" % head)
+               if e == "%s p4 %s" % (head, ZERO_SRV) else e for e in exp]
     after = None
     if restore:
         # after the measured phase: the pot profiles leave the headend's tunnels; nothing is
