@@ -35,7 +35,11 @@ import os
 import re
 import sys
 
-COND = re.compile(r"^(d(?:@([a-z0-9-]+))?:)?([a-z-]+)(>=|<=|=|>|<)(\S*)$")
+# [d[@snapshot]:]column<op>value. Names are words joined by single hyphens, never
+# ending in one, so the column cannot swallow a hyphen of the operator ("x->3" is refused).
+NAME = r"[a-z]+(?:-[a-z]+)*"
+SNAP = r"[a-z0-9]+(?:-[a-z0-9]+)*"
+COND = re.compile(r"^(d(?:@(" + SNAP + r"))?:)?(" + NAME + r")(>=|<=|=|>|<)(\S*)$")
 
 
 def parse_tables(lines):
