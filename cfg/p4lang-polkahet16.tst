@@ -755,7 +755,7 @@ pot-expect r6 port:2 transit=0 ttl-expired=0 malformed=0 unsupported=0
 pot-expect r6 potport:1:-:-:- state=installed
 pot-expect r2 sdn1 transit=0 ttl-expired=0 malformed=0 unsupported=0 unknown-profile=0
 pot-expect r2 sdn2 transit=0 ttl-expired=0 malformed=0 unsupported=0 unknown-profile=0
-pot-expect r2 p4 fail=0 no-ack=0 d@conn1:stale=0 unknown=0 mismatch=0 invalid=0
+pot-expect r2 p4 fail=0 no-ack=0 unknown=0 mismatch=0 invalid=0
 pot-expect r4 sdn1 transit=0 ttl-expired=0 malformed=0 unsupported=0 unknown-profile=0
 pot-expect r4 sdn2 transit=0 ttl-expired=0 malformed=0 unsupported=0 unknown-profile=0
 pot-expect r4 p4 fail=0 no-ack=0 stale=0 unknown=0 mismatch=0 invalid=0

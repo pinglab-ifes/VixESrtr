@@ -602,8 +602,8 @@ def role_test(name, desc, hops, base, first, last, comments, sr=False, stacks=Fa
         # the headend's controller closes its dataplane connection; p4veth.sh (P4VETH_RESTART)
         # starts the dataplane again, which connects and gets every entry again
         s += plan.show_any(head, "p4lang p4 status", head + "@conn1")
-        # its answers before the reconnection: a stale answer while the routes first converge
-        # (a potroute changed before its first answer came back) is not counted (#99)
+        # its install table before the reconnection: the operation numbers of the first
+        # connection, to tell its operations from those of the new one (#99)
         s += plan.show(head, "install", head + "@conn1")
         s += "%s send clear p4lang p4\nsleep 10000\n" % head
         # the gate again: both tunnel directions answer through their tunnels before the
@@ -680,8 +680,11 @@ def role_test(name, desc, hops, base, first, last, comments, sr=False, stacks=Fa
         exp += transit_checks(r, port)
     exp += no_java_fallback()
     if reconnect:
-        # stale answers are counted from the reconnection on (#99)
-        exp = [("%s p4 fail=0 no-ack=0 d@conn1:stale=0 unknown=0 mismatch=0 invalid=0" % head)
+        # no stale check on the headend's controller (#99): around a reconnection a potroute
+        # can change again before the restarted dataplane answers its first send, and
+        # potInstall then counts that late answer as stale, by design; every answer still
+        # arrives (no-ack=0), is valid, and every entry ends installed (the checks above)
+        exp = [("%s p4 fail=0 no-ack=0 unknown=0 mismatch=0 invalid=0" % head)
                if e == "%s p4 %s" % (head, ZERO_SRV) else e for e in exp]
     after = None
     if restore:

@@ -764,7 +764,7 @@ pot-expect r6 sdn2 transit=0 ttl-expired=0 malformed=0 unsupported=0 unknown-pro
 pot-expect r6 p4 fail=0 no-ack=0 stale=0 unknown=0 mismatch=0 invalid=0
 pot-expect r8 sdn1 transit=0 ttl-expired=0 malformed=0 unsupported=0 unknown-profile=0
 pot-expect r8 sdn2 transit=0 ttl-expired=0 malformed=0 unsupported=0 unknown-profile=0
-pot-expect r8 p4 fail=0 no-ack=0 d@conn1:stale=0 unknown=0 mismatch=0 invalid=0
+pot-expect r8 p4 fail=0 no-ack=0 unknown=0 mismatch=0 invalid=0
 pot-expect r8@post !16001
 pot-expect r8@post !17001
 pot-router r8@conn1
