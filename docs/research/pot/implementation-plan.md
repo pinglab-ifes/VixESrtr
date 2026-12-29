@@ -126,6 +126,26 @@ Next, each step waiting for the maintainer's approval:
 - **ADR-0007 (remote egress confirmation):** still pending, as decided.
 - **`master`:** unchanged at f1b4a22fb6. Nothing from `integration/pot` goes to `master` without its integration PR (section "Branch model").
 
+## Status update (2026-12-28): before the integration into `master`
+
+Everything below is merged into `integration/pot` (head 1a4d665ddd). The integration PR into `master` is #95; `master` is unchanged until the maintainer merges it.
+
+| Item | State | Pull requests |
+| --- | --- | --- |
+| CRC4EVER on BMv2 (#61) | merged, preliminary P4 checks only; idle timeout on Java's `keepalive` (#66) merged | #64, #68 |
+| CRC4EVER on Tofino (#17) | merged, Tofino 1 and 2 on `tofino-model`: functional validation only; hardware (T3) not run, no ASIC | #69, #93 |
+| ADR-0009, protected prefixes (#67) | phases 1 to 4 merged: reproduction, guard routes, ownership in every dataplane, covering-route TC-HET | #70, #71, #73, #77, #79, #80, #82, #85, #87 |
+| TC-HET | `p4lang-polkahet01` to `37`, BMv2 and Tofino 2 included | #53, #85, #91 |
+| p4xdp program lifetime (#84) | the program is attached through a `bpf_link` and goes with its process | #89, #90 |
+| PolKA index per VRF (#92) | one dataplane table for IPv4 and IPv6 indexes, as the Java forwarder; changes plain PolKA too | #94 |
+
+Still open, each waiting for the maintainer:
+- **ADR-0007 (remote egress confirmation):** pending (#40).
+- **ADR-0008, LDP and BGP steering (#56):** not started.
+- **Known issues:** #62, #65, #78, #34, #23.
+- **M4 and M5 (Shamir, PathSec):** not started.
+- **Issues #17, #61, #66, #67:** their work is merged into `integration/pot`; the issues are still open.
+
 ## Milestones, acceptance criteria and risks
 
 Work proceeds foundation-first: contracts and wire format (M1) before any backend, Java reference (M2) before C, P4 or eBPF, and CRC4EVER everywhere (M3) before the harder algorithms. No dates are proposed; staffing and hardware access decide them.
