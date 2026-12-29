@@ -646,6 +646,13 @@ r1 tping 100 10 3.3.3.1 vrf v1 sou lo1
 r1 tping 100 10 4321:3::1 vrf v1 sou lo1
 r2 output show p4lang p4 status
 r2 output show polka pot install
+r2 send conf t
+r2 send logging milliseconds
+r2 send logging buffered debug 100000
+r2 send end
+r2 send clear logging
+r2 send debug p4lang tx
+r2 send debug p4lang rx
 r2 send clear p4lang p4
 sleep 10000
 r2 tping 100 30 1.1.11.2 vrf v1
@@ -657,6 +664,7 @@ r1 tping 100 30 3.3.3.1 vrf v1 sou lo1
 r1 tping 100 30 4321:3::1 vrf v1 sou lo1
 sleep 3000
 r2 output show p4lang p4 status | include .
+r2 output show logging | include pot
 r2 output show polka pot install
 r4 output show polka pot install
 r6 output show polka pot install
@@ -772,30 +780,32 @@ pot-router r2@conn1
 <!>show:1
 pot-router r2@conn2
 <!>show:2
-pot-router r2@pre
+pot-router r2@log
 <!>show:3
-pot-router r4@pre
+pot-router r2@pre
 <!>show:4
-pot-router r6@pre
+pot-router r4@pre
 <!>show:5
-pot-router r8@pre
+pot-router r6@pre
 <!>show:6
-pot-router r2
+pot-router r8@pre
 <!>show:7
+pot-router r2
 <!>show:8
-pot-router r4
 <!>show:9
+pot-router r4
 <!>show:10
-pot-router r6
 <!>show:11
+pot-router r6
 <!>show:12
-pot-router r8
 <!>show:13
+pot-router r8
 <!>show:14
-pot-router r1
 <!>show:15
-pot-router r10
+pot-router r1
 <!>show:16
-pot-router r2@post
+pot-router r10
 <!>show:17
+pot-router r2@post
+<!>show:18
 !

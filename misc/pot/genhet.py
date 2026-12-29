@@ -605,6 +605,10 @@ def role_test(name, desc, hops, base, first, last, comments, sr=False, stacks=Fa
         # its install table before the reconnection: the operation numbers of the first
         # connection, to tell its operations from those of the new one (#99)
         s += plan.show(head, "install", head + "@conn1")
+        # DIAGNOSTIC ONLY (#99, not to be merged): log every p4lang message of the headend's
+        # controller from here on, to see what differs between the two sends of a potroute
+        s += "%s send conf t\n%s send logging milliseconds\n%s send logging buffered debug 100000\n%s send end\n" % (head, head, head, head)
+        s += "%s send clear logging\n%s send debug p4lang tx\n%s send debug p4lang rx\n" % (head, head, head)
         s += "%s send clear p4lang p4\nsleep 10000\n" % head
         # the gate again: both tunnel directions answer through their tunnels before the
         # measured phase (a reconnection may take the igp and the tunnels down for a while)
@@ -614,6 +618,8 @@ def role_test(name, desc, hops, base, first, last, comments, sr=False, stacks=Fa
             s += "%s tping 100 30 %s vrf v1 sou lo1\n" % (src, d)
         s += "sleep 3000\n"
         s += plan.show_any(head, "p4lang p4 status | include .", head + "@conn2")
+        # DIAGNOSTIC ONLY (#99): the pot messages and answers of the new connection
+        s += plan.show_any(head, "logging | include pot", head + "@log")
     # the gate: the state before the measured phase, checked as r@pre
     pre = []
     s += snapshot(plan, [] if is_dp(hops[-1]) else [tail])
