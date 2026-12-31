@@ -840,13 +840,13 @@ def t14():
     t.pcap("r3", 1)
     t.pcap("r5", 1)
 
-    def step(name, conf, hop4, hop6):
+    def step(name, conf, hop4, hop6, wait=10000):
         if conf:
             t.cmd("r2 send conf t")
             for c in conf:
                 t.cmd("r2 send " + c)
             t.cmd("r2 send end")
-            t.cmd("sleep 10000")
+            t.cmd("sleep %d" % wait)
         t.show_install("r2", "r2@" + name) if name == "steady" else t.show_cmd("r2", "polka pot install | exclude %s" % name, "r2@" + name)
         for d in ("9.9.9.4", "9999::4", "2.2.2.4"):
             t.cmd("r1 tping 100 10 %s vrf v1 sou lo0" % d)
@@ -859,7 +859,10 @@ def t14():
 
     step("steady", None, "1.1.25.5", "1234:25::5")
     step("linkdown", ["interface ethernet3", "shutdown", "exit"], "1.1.23.3", "1234:23::3")
-    step("linkup", ["interface ethernet3", "no shutdown", "exit"], "1.1.25.5", "1234:25::5")
+    # after no shutdown lsrp must exchange hellos (5 s), sync and run the spf before the
+    # route moves back to r5: 30 s, two lsrp dead intervals, as the tester cannot wait for
+    # a show output (#98); a shutdown is seen at once
+    step("linkup", ["interface ethernet3", "no shutdown", "exit"], "1.1.25.5", "1234:25::5", 30000)
     t.blank()
     t.show("r4")
     t.expect("r4@steady corr pass>0 " + zero_prof())

@@ -424,7 +424,7 @@ r2 send interface ethernet3
 r2 send no shutdown
 r2 send exit
 r2 send end
-sleep 10000
+sleep 30000
 r2 output show polka pot install | exclude linkup
 r1 tping 100 10 9.9.9.4 vrf v1 sou lo0
 r1 tping 100 10 9999::4 vrf v1 sou lo0
