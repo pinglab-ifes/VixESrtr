@@ -45,6 +45,12 @@ control IngressControlRewrites(inout headers hdr, inout ingress_metadata_t ig_md
 
             if (ig_md.polka_remove == 1) {
                 hdr.polka.setInvalid();
+#ifdef HAVE_POLKA_POT
+                if (ig_md.pot_remove == 1) {
+                    hdr.pot.setInvalid();
+                    hdr.pot_body.setInvalid();
+                }
+#endif
             } else if (hdr.polka.isValid()) {
                 if (hdr.polka.ttl < 2) act_set_drop();
                 hdr.polka.ttl = hdr.polka.ttl - 1;

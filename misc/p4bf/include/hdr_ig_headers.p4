@@ -90,6 +90,10 @@ struct headers {
 #ifdef HAVE_POLKA
     polka_t polka;
 #endif
+#ifdef HAVE_POLKA_POT
+    pot_t pot;
+    pot_body_t pot_body;
+#endif
 #ifdef HAVE_SGT
     sgt_t sgt;
 #endif

@@ -1,0 +1,34 @@
+7.0.0-1024-azure
+ok   kill: p4xdp attached to both ports and sent its capabilities
+ok   kill: proof of transit offered over a bpf_link
+ok   kill: the user process exited
+ok   kill: the program is detached from both ports
+  | libbpf version: v1.6
+  | proof of transit enabled
+  | attaching iface 2, prog 32, flag 4...
+  | attached through bpf_link 34
+  | attaching iface 4, prog 32, flag 4...
+  | attached through bpf_link 35
+ok   close: p4xdp attached to both ports and sent its capabilities
+ok   close: proof of transit offered over a bpf_link
+ok   close: the user process exited
+ok   close: the program is detached from both ports
+  | libbpf version: v1.6
+  | proof of transit enabled
+  | attaching iface 2, prog 32, flag 4...
+  | attached through bpf_link 34
+  | attaching iface 4, prog 32, flag 4...
+  | attached through bpf_link 35
+  | command thread exited
+ok   netlink: p4xdp attached to both ports and sent its capabilities
+ok   netlink: no proof of transit offered over a netlink attachment
+ok   netlink: the user process exited
+ok   netlink: the program outlives the process (why the fallback refuses proof of transit)
+  | libbpf version: v1.6
+  | proof of transit enabled
+  | attaching iface 2, prog 32, flag 4...
+  | warning: bpf_link refused or disabled, attaching through netlink
+  | warning: proof of transit refused: the program would outlive this process
+  | attaching iface 4, prog 32, flag 4...
+  | warning: bpf_link refused or disabled, attaching through netlink
+p4xdp exit: 12 checks, 0 failed

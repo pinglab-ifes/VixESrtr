@@ -1,0 +1,23 @@
+== tbl_polka (transit and egress decode)
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x0 9 packets | Action entry: ig_ctl.ig_ctl_polka.act_route -
+== PolKA headend routes (IPv4 / IPv6 LPM)
+ig_ctl.ig_ctl_ipv4.tbl_ipv4_fib_lpm entry 0x14 3 packets | Action entry: ig_ctl.ig_ctl_ipv4.act_ipv4_polka_encap_set_nexthop - 00, 87f3
+ig_ctl.ig_ctl_ipv4.tbl_ipv4_fib_lpm entry 0x15 3 packets | Action entry: ig_ctl.ig_ctl_ipv4.act_ipv4_polka_encap_set_nexthop - 00, 40df
+ig_ctl.ig_ctl_ipv4.tbl_ipv4_fib_lpm entry 0x16 4 packets | Action entry: ig_ctl.ig_ctl_ipv4.act_ipv4_polka_encap_set_nexthop - 00, b66e
+ig_ctl.ig_ctl_ipv4.tbl_ipv4_fib_lpm entry 0x17 3 packets | Action entry: ig_ctl.ig_ctl_ipv4.act_ipv4_polka_encap_set_nexthop - 00, 7041
+ig_ctl.ig_ctl_ipv6.tbl_ipv6_fib_lpm entry 0x13 0 packets | Action entry: ig_ctl.ig_ctl_ipv6.act_ipv6_polka_encap_set_nexthop - 00, c680
+ig_ctl.ig_ctl_ipv6.tbl_ipv6_fib_lpm entry 0x14 0 packets | Action entry: ig_ctl.ig_ctl_ipv6.act_ipv6_polka_encap_set_nexthop - 00, 4aec
+ig_ctl.ig_ctl_ipv6.tbl_ipv6_fib_lpm entry 0x15 0 packets | Action entry: ig_ctl.ig_ctl_ipv6.act_ipv6_polka_encap_set_nexthop - 00, b8be
+ig_ctl.ig_ctl_ipv6.tbl_ipv6_fib_lpm entry 0x16 0 packets | Action entry: ig_ctl.ig_ctl_ipv6.act_ipv6_polka_encap_set_nexthop - 00, 67d4
+== PoT headend routes (potroute: IPv4 / IPv6, host and LPM)
+== PoT tables
+== PoT counters (cells not zero; port slot*8 + 0 transit 1 ttl 2 malformed 3 unsupported 4 unknown-profile;
+   profile slot*8 + 0 pass 1 fail 2 route-mismatch 3 stale-epoch 4 alg-mismatch; protected slot: missing)
+== PoT lease (deadline, BMv2 microseconds) and switch time
+RuntimeCmd: Error: Invalid register name (ig_ctl.ig_ctl_pot_lease.pot_lease)
+== interface packet counters (eth2 = CPU port 64, eth3..eth6 = ports 1..4)
+eth2 rx=2692 tx=2648
+eth3 rx=861 tx=853
+eth4 rx=909 tx=915
+eth5 rx=3145 tx=3157
+eth6 rx=3078 tx=3072

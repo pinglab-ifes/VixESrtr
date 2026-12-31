@@ -1,0 +1,6 @@
+1797967858.969817643 switch started pid 35
+1797967861.983079542 forwarder started --polka 
+1797967961.952026920 forwarder exited rc=137
+1797967982.652533362 forwarder started --polka 
+1797968003.809737694 forwarder exited rc=137
+1797968005.821135655 forwarder started --polka 

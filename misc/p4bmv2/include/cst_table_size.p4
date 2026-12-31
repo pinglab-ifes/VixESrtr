@@ -33,6 +33,8 @@
 #define NEXTHOP_TABLE_SIZE                     2048
 #define PPPOE_TABLE_SIZE                       2048
 #define POLKA_TABLE_SIZE                       2048
+#define POT_PORT_TABLE_SIZE                    256
+#define POT_PROF_TABLE_SIZE                    512
 #define NSH_TABLE_SIZE                         2048
 #define IPV4_TUNNEL_TABLE_SIZE                 2048
 #define IPV6_TUNNEL_TABLE_SIZE                 2048

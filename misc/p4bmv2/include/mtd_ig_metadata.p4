@@ -50,6 +50,11 @@ struct ingress_metadata_t {
     bit<16> vlan_size;
     bit<1>  sgt_remove;
     bit<1>  polka_remove;
+    bit<1>  pot_remove;     // egress of a pot packet: strip the pot headers too
+    bit<1>  pot_valid;      // the parser saw 0x88B5 (set before extraction: truncation is malformed)
+    bit<1>  pot_live;       // the controller lease is current (ADR-0006 section 12.3)
+    bit<1>  pot_punt;       // 0x88B5 on a port without potport: the java software path
+    bit<1>  pot_headend;    // a potroute encapsulated this packet
     bit<1>  nsh_remove;
     bit<1>  mpls0_remove;
     bit<1>  mpls1_remove;

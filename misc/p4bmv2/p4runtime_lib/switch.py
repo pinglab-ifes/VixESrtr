@@ -85,33 +85,47 @@ class SwitchConnection(object):
         else:
             self.client_stub.SetForwardingPipelineConfig(request)
 
-    def WriteTableEntry(self, table_entry, dry_run=False):
+    # The controller's add and mod are both "this entry must be so" (the C dataplanes put the
+    # entry either way): after a reconnection it sends some entries as add twice. An INSERT of
+    # an entry that exists, or a MODIFY of one that does not, is therefore done the other way;
+    # when that fails too, the first error is raised.
+    def _write_one(self, table_entry, utype):
         request = p4runtime_pb2.WriteRequest()
         request.device_id = self.device_id
         request.election_id.low = 1
         update = request.updates.add()
-        if table_entry.is_default_action:
-            update.type = p4runtime_pb2.Update.MODIFY
-        else:
-            update.type = p4runtime_pb2.Update.INSERT
+        update.type = utype
         update.entity.table_entry.CopyFrom(table_entry)
-        if dry_run:
-            print("P4Runtime Write:", request)
+        return request
+
+    def _write_either(self, table_entry, first, second):
+        try:
+            self.client_stub.Write(self._write_one(table_entry, first))
+        except grpc.RpcError as e:
+            try:
+                self.client_stub.Write(self._write_one(table_entry, second))
+            except grpc.RpcError:
+                raise e
+
+    def WriteTableEntry(self, table_entry, dry_run=False):
+        if table_entry.is_default_action:
+            utype = p4runtime_pb2.Update.MODIFY
         else:
-            self.client_stub.Write(request)
+            utype = p4runtime_pb2.Update.INSERT
+        if dry_run:
+            print("P4Runtime Write:", self._write_one(table_entry, utype))
+        elif table_entry.is_default_action:
+            self.client_stub.Write(self._write_one(table_entry, utype))
+        else:
+            self._write_either(table_entry, p4runtime_pb2.Update.INSERT, p4runtime_pb2.Update.MODIFY)
 
     def ModifyTableEntry(self, table_entry, dry_run=False):
-        request = p4runtime_pb2.WriteRequest()
-        request.device_id = self.device_id
-        request.election_id.low = 1
-        update = request.updates.add()
-        # Assign Modify Type for it
-        update.type = p4runtime_pb2.Update.MODIFY
-        update.entity.table_entry.CopyFrom(table_entry)
         if dry_run:
-            print("P4Runtime Modify: ", request)
+            print("P4Runtime Modify: ", self._write_one(table_entry, p4runtime_pb2.Update.MODIFY))
+        elif table_entry.is_default_action:
+            self.client_stub.Write(self._write_one(table_entry, p4runtime_pb2.Update.MODIFY))
         else:
-            self.client_stub.Write(request)
+            self._write_either(table_entry, p4runtime_pb2.Update.MODIFY, p4runtime_pb2.Update.INSERT)
 
     def DeleteTableEntry(self, table_entry, dry_run=False):
         request = p4runtime_pb2.WriteRequest()

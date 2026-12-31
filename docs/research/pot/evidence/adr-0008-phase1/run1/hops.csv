@@ -1,0 +1,254 @@
+test,kind,profile,sender,receiver,routeid,ttl,proof,expected,verdict,frames,captures
+p4lang-polkahet01,pot,101,r1,r2,000000000000841f6473f43f6ab34020,255,00000000,00000000,ok,35,p4lang-polkahet01-r1-eth1.pcap pcap-port1-rx.pcap
+p4lang-polkahet01,pot,101,r2,r4,000000000000841f6473f43f6ab34020,254,e7d5e38f,e7d5e38f,ok,50,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet01,pot,101,r4,r6,000000000000841f6473f43f6ab34020,253,9944875d,9944875d,ok,50,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet01,pot,101,r6,r8,000000000000841f6473f43f6ab34020,252,4f441687,4f441687,ok,50,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet01,pot,101,r8,r10,000000000000841f6473f43f6ab34020,251,c9235539,c9235539,ok,35,p4lang-polkahet01-r10-eth1.pcap xdp-port2-tx.pcap
+p4lang-polkahet01,pot,102,r1,r2,000000000000841f6473f43f6ab34020,255,00000000,00000000,ok,35,p4lang-polkahet01-r1-eth1.pcap pcap-port1-rx.pcap
+p4lang-polkahet01,pot,102,r2,r4,000000000000841f6473f43f6ab34020,254,e7d5e38f,e7d5e38f,ok,50,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet01,pot,102,r4,r6,000000000000841f6473f43f6ab34020,253,9944875d,9944875d,ok,50,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet01,pot,102,r6,r8,000000000000841f6473f43f6ab34020,252,4f441687,4f441687,ok,50,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet01,pot,102,r8,r10,000000000000841f6473f43f6ab34020,251,c9235539,c9235539,ok,35,p4lang-polkahet01-r10-eth1.pcap xdp-port2-tx.pcap
+p4lang-polkahet01,polka,0,r10,r8,0000000000007e35fdcf9b58b674aed6,255,-,-,ok,70,p4lang-polkahet01-r10-eth1.pcap xdp-port2-rx.pcap
+p4lang-polkahet01,polka,0,r8,r6,0000000000007e35fdcf9b58b674aed6,254,-,-,ok,100,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet01,polka,0,r6,r4,0000000000007e35fdcf9b58b674aed6,253,-,-,ok,100,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet01,polka,0,r4,r2,0000000000007e35fdcf9b58b674aed6,252,-,-,ok,100,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet01,polka,0,r2,r1,0000000000007e35fdcf9b58b674aed6,251,-,-,ok,70,p4lang-polkahet01-r1-eth1.pcap pcap-port1-tx.pcap
+p4lang-polkahet02,pot,201,r2,r4,00000000000000000000c667157be0b8,255,00000000,00000000,ok,20,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet02,pot,201,r2,r4,00000000000000000000c667157be0b8,254,00000000,00000000,ok,30,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet02,pot,201,r4,r6,00000000000000000000c667157be0b8,254,3a45718a,3a45718a,ok,20,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet02,pot,201,r4,r6,00000000000000000000c667157be0b8,253,3a45718a,3a45718a,ok,30,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet02,pot,201,r6,r8,00000000000000000000c667157be0b8,253,27ee2a78,27ee2a78,ok,20,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet02,pot,201,r6,r8,00000000000000000000c667157be0b8,252,27ee2a78,27ee2a78,ok,30,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet02,pot,202,r2,r4,00000000000000000000c667157be0b8,255,00000000,00000000,ok,20,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet02,pot,202,r2,r4,00000000000000000000c667157be0b8,254,00000000,00000000,ok,30,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet02,pot,202,r4,r6,00000000000000000000c667157be0b8,254,3a45718a,3a45718a,ok,20,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet02,pot,202,r4,r6,00000000000000000000c667157be0b8,253,3a45718a,3a45718a,ok,30,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet02,pot,202,r6,r8,00000000000000000000c667157be0b8,253,27ee2a78,27ee2a78,ok,20,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet02,pot,202,r6,r8,00000000000000000000c667157be0b8,252,27ee2a78,27ee2a78,ok,30,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet02,polka,0,r8,r6,00000000000000000000e005bfeaa029,255,-,-,ok,40,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet02,polka,0,r8,r6,00000000000000000000e005bfeaa029,254,-,-,ok,60,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet02,polka,0,r6,r4,00000000000000000000e005bfeaa029,254,-,-,ok,40,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet02,polka,0,r6,r4,00000000000000000000e005bfeaa029,253,-,-,ok,60,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet02,polka,0,r4,r2,00000000000000000000e005bfeaa029,253,-,-,ok,40,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet02,polka,0,r4,r2,00000000000000000000e005bfeaa029,252,-,-,ok,60,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet03,pot,301,r8,r6,00000000000000000000e005bfeaa029,255,00000000,00000000,ok,20,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet03,pot,301,r8,r6,00000000000000000000e005bfeaa029,254,00000000,00000000,ok,30,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet03,pot,301,r6,r4,00000000000000000000e005bfeaa029,254,79fe474c,79fe474c,ok,20,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet03,pot,301,r6,r4,00000000000000000000e005bfeaa029,253,79fe474c,79fe474c,ok,30,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet03,pot,301,r4,r2,00000000000000000000e005bfeaa029,253,a9c24796,a9c24796,ok,20,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet03,pot,301,r4,r2,00000000000000000000e005bfeaa029,252,a9c24796,a9c24796,ok,30,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet03,pot,302,r8,r6,00000000000000000000e005bfeaa029,255,00000000,00000000,ok,20,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet03,pot,302,r8,r6,00000000000000000000e005bfeaa029,254,00000000,00000000,ok,30,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet03,pot,302,r6,r4,00000000000000000000e005bfeaa029,254,79fe474c,79fe474c,ok,20,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet03,pot,302,r6,r4,00000000000000000000e005bfeaa029,253,79fe474c,79fe474c,ok,30,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet03,pot,302,r4,r2,00000000000000000000e005bfeaa029,253,a9c24796,a9c24796,ok,20,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet03,pot,302,r4,r2,00000000000000000000e005bfeaa029,252,a9c24796,a9c24796,ok,30,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet03,polka,0,r2,r4,00000000000000000000c667157be0b8,255,-,-,ok,40,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet03,polka,0,r2,r4,00000000000000000000c667157be0b8,254,-,-,ok,60,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet03,polka,0,r4,r6,00000000000000000000c667157be0b8,254,-,-,ok,40,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet03,polka,0,r4,r6,00000000000000000000c667157be0b8,253,-,-,ok,60,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet03,polka,0,r6,r8,00000000000000000000c667157be0b8,253,-,-,ok,40,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet03,polka,0,r6,r8,00000000000000000000c667157be0b8,252,-,-,ok,60,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet04,pot,401,r4,r6,000000000000000000008992b55df3bd,255,00000000,00000000,ok,20,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet04,pot,401,r4,r6,000000000000000000008992b55df3bd,253,00000000,00000000,ok,30,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet04,pot,401,r6,r8,000000000000000000008992b55df3bd,254,e99926a4,e99926a4,ok,20,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet04,pot,401,r6,r8,000000000000000000008992b55df3bd,252,e99926a4,e99926a4,ok,30,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet04,pot,401,r8,r10,000000000000000000008992b55df3bd,253,c46e77e7,c46e77e7,ok,10,xdp-port2-tx.pcap
+p4lang-polkahet04,pot,401,r8,r10,000000000000000000008992b55df3bd,251,c46e77e7,c46e77e7,ok,25,p4lang-polkahet04-r10-eth1.pcap xdp-port2-tx.pcap
+p4lang-polkahet04,pot,402,r4,r6,000000000000000000008992b55df3bd,255,00000000,00000000,ok,30,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet04,pot,402,r4,r6,000000000000000000008992b55df3bd,253,00000000,00000000,ok,30,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet04,pot,402,r6,r8,000000000000000000008992b55df3bd,254,e99926a4,e99926a4,ok,30,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet04,pot,402,r6,r8,000000000000000000008992b55df3bd,252,e99926a4,e99926a4,ok,30,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet04,pot,402,r8,r10,000000000000000000008992b55df3bd,253,c46e77e7,c46e77e7,ok,15,xdp-port2-tx.pcap
+p4lang-polkahet04,pot,402,r8,r10,000000000000000000008992b55df3bd,251,c46e77e7,c46e77e7,ok,25,p4lang-polkahet04-r10-eth1.pcap xdp-port2-tx.pcap
+p4lang-polkahet04,polka,0,r10,r8,000000000000000000002ccc955b203b,255,-,-,ok,72,p4lang-polkahet04-r10-eth1.pcap xdp-port2-rx.pcap
+p4lang-polkahet04,polka,0,r8,r6,000000000000000000002ccc955b203b,254,-,-,ok,104,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet04,polka,0,r6,r4,000000000000000000002ccc955b203b,253,-,-,ok,104,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet05,pot,501,r6,r4,00000000000000000000800380040007,255,00000000,00000000,ok,20,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet05,pot,501,r6,r4,00000000000000000000800380040007,253,00000000,00000000,ok,30,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet05,pot,501,r4,r2,00000000000000000000800380040007,254,aa221062,aa221062,ok,20,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet05,pot,501,r4,r2,00000000000000000000800380040007,252,aa221062,aa221062,ok,30,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet05,pot,501,r2,r1,00000000000000000000800380040007,253,4a421a09,4a421a09,ok,10,pcap-port1-tx.pcap
+p4lang-polkahet05,pot,501,r2,r1,00000000000000000000800380040007,251,4a421a09,4a421a09,ok,25,p4lang-polkahet05-r1-eth1.pcap pcap-port1-tx.pcap
+p4lang-polkahet05,pot,502,r6,r4,00000000000000000000800380040007,255,00000000,00000000,ok,20,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet05,pot,502,r6,r4,00000000000000000000800380040007,253,00000000,00000000,ok,30,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet05,pot,502,r4,r2,00000000000000000000800380040007,254,aa221062,aa221062,ok,20,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet05,pot,502,r4,r2,00000000000000000000800380040007,252,aa221062,aa221062,ok,30,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet05,pot,502,r2,r1,00000000000000000000800380040007,253,4a421a09,4a421a09,ok,10,pcap-port1-tx.pcap
+p4lang-polkahet05,pot,502,r2,r1,00000000000000000000800380040007,251,4a421a09,4a421a09,ok,25,p4lang-polkahet05-r1-eth1.pcap pcap-port1-tx.pcap
+p4lang-polkahet05,polka,0,r1,r2,000000000000000000004003fff0401c,255,-,-,ok,70,p4lang-polkahet05-r1-eth1.pcap pcap-port1-rx.pcap
+p4lang-polkahet05,polka,0,r2,r4,000000000000000000004003fff0401c,254,-,-,ok,100,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet05,polka,0,r4,r6,000000000000000000004003fff0401c,253,-,-,ok,100,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet06,pot,601,r1,r2,00000000000000000000000080038005,255,00000000,00000000,ok,35,p4lang-polkahet06-r1-eth1.pcap pcap-port1-rx.pcap
+p4lang-polkahet06,pot,601,r2,r4,00000000000000000000000080038005,254,e7d5e38f,e7d5e38f,ok,50,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet06,pot,602,r1,r2,00000000000000000000000080038005,255,00000000,00000000,ok,35,p4lang-polkahet06-r1-eth1.pcap pcap-port1-rx.pcap
+p4lang-polkahet06,pot,602,r2,r4,00000000000000000000000080038005,254,e7d5e38f,e7d5e38f,ok,50,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet06,polka,0,r4,r2,00000000000000000000000080018001,255,-,-,ok,40,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet06,polka,0,r4,r2,00000000000000000000000080018001,252,-,-,ok,60,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet06,polka,0,r2,r1,00000000000000000000000080018001,254,-,-,ok,20,pcap-port1-tx.pcap
+p4lang-polkahet06,polka,0,r2,r1,00000000000000000000000080018001,251,-,-,ok,50,p4lang-polkahet06-r1-eth1.pcap pcap-port1-tx.pcap
+p4lang-polkahet07,pot,701,r10,r8,000000000000000000000000fffc0023,255,00000000,00000000,ok,40,p4lang-polkahet07-r10-eth1.pcap xdp-port2-rx.pcap
+p4lang-polkahet07,pot,701,r8,r6,000000000000000000000000fffc0023,254,a46ed549,a46ed549,ok,60,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet07,pot,702,r10,r8,000000000000000000000000fffc0023,255,00000000,00000000,ok,35,p4lang-polkahet07-r10-eth1.pcap xdp-port2-rx.pcap
+p4lang-polkahet07,pot,702,r8,r6,000000000000000000000000fffc0023,254,a46ed549,a46ed549,ok,50,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet07,polka,0,r6,r8,00000000000000000000000055530036,255,-,-,ok,48,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet07,polka,0,r6,r8,00000000000000000000000055530036,252,-,-,ok,60,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet07,polka,0,r8,r10,00000000000000000000000055530036,254,-,-,ok,24,xdp-port2-tx.pcap
+p4lang-polkahet07,polka,0,r8,r10,00000000000000000000000055530036,251,-,-,ok,50,p4lang-polkahet07-r10-eth1.pcap xdp-port2-tx.pcap
+p4lang-polkahet08,pot,800,r10,r8,000000000000000085555037ef729177,255,00000000,00000000,ok,20,p4lang-polkahet08-r10-eth1.pcap xdp-port2-rx.pcap
+p4lang-polkahet08,pot,800,r8,r6,000000000000000085555037ef729177,254,a46ed549,a46ed549,ok,30,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet08,pot,800,r6,r4,000000000000000085555037ef729177,253,1768eab3,1768eab3,ok,30,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet08,pot,800,r4,r2,000000000000000085555037ef729177,252,247df109,247df109,ok,30,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet08,pot,801,r10,r8,000000000000000085555037ef729177,255,00000000,00000000,ok,10,p4lang-polkahet08-r10-eth1.pcap xdp-port2-rx.pcap
+p4lang-polkahet08,pot,801,r8,r6,000000000000000085555037ef729177,254,a46ed549,a46ed549,ok,10,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet08,pot,801,r6,r4,000000000000000085555037ef729177,253,1768eab3,1768eab3,ok,10,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet08,pot,801,r4,r2,000000000000000085555037ef729177,252,247df109,247df109,ok,10,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet08,pot,810,r1,r2,00000000000000000000000000000000,255,00000000,00000000,ok,20,p4lang-polkahet08-r1-eth1.pcap pcap-port1-rx.pcap
+p4lang-polkahet08,pot,811,r1,r2,00000000000000000000000000000000,255,00000000,00000000,ok,10,p4lang-polkahet08-r1-eth1.pcap pcap-port1-rx.pcap
+p4lang-polkahet08,inject bypass,800,r4,r2,000000000000000085555037ef729177,62,1768eab3,egress: drop fail,ok,2,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet08,inject corrupted,800,r4,r2,000000000000000085555037ef729177,61,247df108,egress: drop fail,ok,2,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet08,inject corrupted,810,r1,r2,00000000000000000000000000000000,64,00000001,egress: deliver fail,ok,2,p4lang-polkahet08-r1-eth1.pcap pcap-port1-rx.pcap
+p4lang-polkahet08,inject genuine,800,r4,r2,000000000000000085555037ef729177,61,247df109,egress: deliver pass,ok,2,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet08,inject genuine,810,r1,r2,00000000000000000000000000000000,64,00000000,egress: deliver pass,ok,2,p4lang-polkahet08-r1-eth1.pcap pcap-port1-rx.pcap
+p4lang-polkahet08,inject stripped,800,r4,r2,000000000000000085555037ef729177,61,-,egress: drop missing,ok,2,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet08,inject stripped,810,r1,r2,00000000000000000000000000000000,64,-,egress: deliver missing,ok,2,p4lang-polkahet08-r1-eth1.pcap pcap-port1-rx.pcap
+p4lang-polkahet08,polka,0,r10,r8,000000000000000085555037ef729177,255,-,-,ok,10,p4lang-polkahet08-r10-eth1.pcap xdp-port2-rx.pcap
+p4lang-polkahet08,polka,0,r8,r6,000000000000000085555037ef729177,254,-,-,ok,10,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet08,polka,0,r6,r4,000000000000000085555037ef729177,253,-,-,ok,10,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet08,polka,0,r4,r2,000000000000000085555037ef729177,252,-,-,ok,10,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet08,polka,0,r1,r2,00000000000000000000000000000000,255,-,-,ok,10,p4lang-polkahet08-r1-eth1.pcap pcap-port1-rx.pcap
+p4lang-polkahet09,pot,900,r10,r8,000000000000000000002ccc955b203b,255,00000000,00000000,ok,20,p4lang-polkahet09-r10-eth1.pcap xdp-port2-rx.pcap
+p4lang-polkahet09,pot,900,r8,r6,000000000000000000002ccc955b203b,254,a46ed549,a46ed549,ok,30,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet09,pot,900,r6,r4,000000000000000000002ccc955b203b,253,1768eab3,1768eab3,ok,30,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet09,pot,901,r10,r8,000000000000000000002ccc955b203b,255,00000000,00000000,ok,10,p4lang-polkahet09-r10-eth1.pcap xdp-port2-rx.pcap
+p4lang-polkahet09,pot,901,r8,r6,000000000000000000002ccc955b203b,254,a46ed549,a46ed549,ok,10,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet09,pot,901,r6,r4,000000000000000000002ccc955b203b,253,1768eab3,1768eab3,ok,10,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet09,pot,910,r1,r2,00000000000000000000000080038005,255,00000000,00000000,ok,20,p4lang-polkahet09-r1-eth1.pcap pcap-port1-rx.pcap
+p4lang-polkahet09,pot,910,r2,r4,00000000000000000000000080038005,254,e7d5e38f,e7d5e38f,ok,30,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet09,pot,911,r1,r2,00000000000000000000000080038005,255,00000000,00000000,ok,10,p4lang-polkahet09-r1-eth1.pcap pcap-port1-rx.pcap
+p4lang-polkahet09,pot,911,r2,r4,00000000000000000000000080038005,254,e7d5e38f,e7d5e38f,ok,10,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet09,inject bypass,900,r6,r4,000000000000000000002ccc955b203b,63,a46ed549,egress: drop fail,ok,2,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet09,inject bypass,910,r2,r4,00000000000000000000000080038005,64,00000000,egress: deliver fail,ok,2,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet09,inject corrupted,900,r6,r4,000000000000000000002ccc955b203b,62,1768eab2,egress: drop fail,ok,2,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet09,inject corrupted,910,r2,r4,00000000000000000000000080038005,63,e7d5e38e,egress: deliver fail,ok,2,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet09,inject genuine,900,r6,r4,000000000000000000002ccc955b203b,62,1768eab3,egress: deliver pass,ok,2,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet09,inject genuine,910,r2,r4,00000000000000000000000080038005,63,e7d5e38f,egress: deliver pass,ok,2,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet09,inject stripped,900,r6,r4,000000000000000000002ccc955b203b,62,-,egress: drop missing,ok,2,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet09,inject stripped,910,r2,r4,00000000000000000000000080038005,63,-,egress: deliver missing,ok,2,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet09,polka,0,r10,r8,000000000000000000002ccc955b203b,255,-,-,ok,10,p4lang-polkahet09-r10-eth1.pcap xdp-port2-rx.pcap
+p4lang-polkahet09,polka,0,r8,r6,000000000000000000002ccc955b203b,254,-,-,ok,10,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet09,polka,0,r6,r4,000000000000000000002ccc955b203b,253,-,-,ok,10,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet09,polka,0,r1,r2,00000000000000000000000080038005,255,-,-,ok,10,p4lang-polkahet09-r1-eth1.pcap pcap-port1-rx.pcap
+p4lang-polkahet09,polka,0,r2,r4,00000000000000000000000080038005,254,-,-,ok,10,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet10,pot,1000,r1,r2,000000000000000000004003fff0401c,255,00000000,00000000,ok,20,p4lang-polkahet10-r1-eth1.pcap pcap-port1-rx.pcap
+p4lang-polkahet10,pot,1000,r2,r4,000000000000000000004003fff0401c,254,e7d5e38f,e7d5e38f,ok,30,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet10,pot,1000,r4,r6,000000000000000000004003fff0401c,253,9944875d,9944875d,ok,30,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet10,pot,1001,r1,r2,000000000000000000004003fff0401c,255,00000000,00000000,ok,10,p4lang-polkahet10-r1-eth1.pcap pcap-port1-rx.pcap
+p4lang-polkahet10,pot,1001,r2,r4,000000000000000000004003fff0401c,254,e7d5e38f,e7d5e38f,ok,10,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet10,pot,1001,r4,r6,000000000000000000004003fff0401c,253,9944875d,9944875d,ok,10,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet10,pot,1010,r10,r8,000000000000000000000000fffc0023,255,00000000,00000000,ok,20,p4lang-polkahet10-r10-eth1.pcap xdp-port2-rx.pcap
+p4lang-polkahet10,pot,1010,r8,r6,000000000000000000000000fffc0023,254,a46ed549,a46ed549,ok,30,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet10,pot,1011,r10,r8,000000000000000000000000fffc0023,255,00000000,00000000,ok,10,p4lang-polkahet10-r10-eth1.pcap xdp-port2-rx.pcap
+p4lang-polkahet10,pot,1011,r8,r6,000000000000000000000000fffc0023,254,a46ed549,a46ed549,ok,10,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet10,inject bypass,1000,r4,r6,000000000000000000004003fff0401c,63,e7d5e38f,egress: drop fail,ok,2,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet10,inject bypass,1010,r8,r6,000000000000000000000000fffc0023,64,00000000,egress: deliver fail,ok,2,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet10,inject corrupted,1000,r4,r6,000000000000000000004003fff0401c,62,9944875c,egress: drop fail,ok,2,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet10,inject corrupted,1010,r8,r6,000000000000000000000000fffc0023,63,a46ed548,egress: deliver fail,ok,2,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet10,inject genuine,1000,r4,r6,000000000000000000004003fff0401c,62,9944875d,egress: deliver pass,ok,2,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet10,inject genuine,1010,r8,r6,000000000000000000000000fffc0023,63,a46ed549,egress: deliver pass,ok,2,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet10,inject stripped,1000,r4,r6,000000000000000000004003fff0401c,62,-,egress: drop missing,ok,2,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet10,inject stripped,1010,r8,r6,000000000000000000000000fffc0023,63,-,egress: deliver missing,ok,2,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet10,polka,0,r1,r2,000000000000000000004003fff0401c,255,-,-,ok,10,p4lang-polkahet10-r1-eth1.pcap pcap-port1-rx.pcap
+p4lang-polkahet10,polka,0,r2,r4,000000000000000000004003fff0401c,254,-,-,ok,10,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet10,polka,0,r4,r6,000000000000000000004003fff0401c,253,-,-,ok,10,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet10,polka,0,r10,r8,000000000000000000000000fffc0023,255,-,-,ok,10,p4lang-polkahet10-r10-eth1.pcap xdp-port2-rx.pcap
+p4lang-polkahet10,polka,0,r8,r6,000000000000000000000000fffc0023,254,-,-,ok,10,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet11,pot,1100,r1,r2,0000000000000000a222203b6a036125,255,00000000,00000000,ok,20,p4lang-polkahet11-r1-eth1.pcap pcap-port1-rx.pcap
+p4lang-polkahet11,pot,1100,r2,r4,0000000000000000a222203b6a036125,254,e7d5e38f,e7d5e38f,ok,30,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet11,pot,1100,r4,r6,0000000000000000a222203b6a036125,253,9944875d,9944875d,ok,30,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet11,pot,1100,r6,r8,0000000000000000a222203b6a036125,252,4f441687,4f441687,ok,30,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet11,pot,1101,r1,r2,0000000000000000a222203b6a036125,255,00000000,00000000,ok,10,p4lang-polkahet11-r1-eth1.pcap pcap-port1-rx.pcap
+p4lang-polkahet11,pot,1101,r2,r4,0000000000000000a222203b6a036125,254,e7d5e38f,e7d5e38f,ok,10,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet11,pot,1101,r4,r6,0000000000000000a222203b6a036125,253,9944875d,9944875d,ok,10,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet11,pot,1101,r6,r8,0000000000000000a222203b6a036125,252,4f441687,4f441687,ok,10,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet11,pot,1110,r10,r8,00000000000000000000000000000000,255,00000000,00000000,ok,20,p4lang-polkahet11-r10-eth1.pcap xdp-port2-rx.pcap
+p4lang-polkahet11,pot,1111,r10,r8,00000000000000000000000000000000,255,00000000,00000000,ok,10,p4lang-polkahet11-r10-eth1.pcap xdp-port2-rx.pcap
+p4lang-polkahet11,inject bypass,1100,r6,r8,0000000000000000a222203b6a036125,62,9944875d,egress: drop fail,ok,2,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet11,inject corrupted,1100,r6,r8,0000000000000000a222203b6a036125,61,4f441686,egress: drop fail,ok,2,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet11,inject corrupted,1110,r10,r8,00000000000000000000000000000000,64,00000001,egress: deliver fail,ok,2,p4lang-polkahet11-r10-eth1.pcap xdp-port2-rx.pcap
+p4lang-polkahet11,inject genuine,1100,r6,r8,0000000000000000a222203b6a036125,61,4f441687,egress: deliver pass,ok,2,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet11,inject genuine,1110,r10,r8,00000000000000000000000000000000,64,00000000,egress: deliver pass,ok,2,p4lang-polkahet11-r10-eth1.pcap xdp-port2-rx.pcap
+p4lang-polkahet11,inject stripped,1100,r6,r8,0000000000000000a222203b6a036125,61,-,egress: drop missing,ok,2,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet11,inject stripped,1110,r10,r8,00000000000000000000000000000000,64,-,egress: deliver missing,ok,2,p4lang-polkahet11-r10-eth1.pcap xdp-port2-rx.pcap
+p4lang-polkahet11,polka,0,r1,r2,0000000000000000a222203b6a036125,255,-,-,ok,10,p4lang-polkahet11-r1-eth1.pcap pcap-port1-rx.pcap
+p4lang-polkahet11,polka,0,r2,r4,0000000000000000a222203b6a036125,254,-,-,ok,10,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet11,polka,0,r4,r6,0000000000000000a222203b6a036125,253,-,-,ok,10,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet11,polka,0,r6,r8,0000000000000000a222203b6a036125,252,-,-,ok,10,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet11,polka,0,r10,r8,00000000000000000000000000000000,255,-,-,ok,10,p4lang-polkahet11-r10-eth1.pcap xdp-port2-rx.pcap
+p4lang-polkahet12,pot,1201,r2,r4,00000000000000000000c667157be0b8,255,00000000,00000000,ok,20,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet12,pot,1201,r2,r4,00000000000000000000c667157be0b8,254,00000000,00000000,ok,30,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet12,pot,1201,r4,r6,00000000000000000000c667157be0b8,254,3a45718a,3a45718a,ok,20,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet12,pot,1201,r4,r6,00000000000000000000c667157be0b8,253,3a45718a,3a45718a,ok,30,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet12,pot,1201,r6,r8,00000000000000000000c667157be0b8,253,27ee2a78,27ee2a78,ok,20,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet12,pot,1201,r6,r8,00000000000000000000c667157be0b8,252,27ee2a78,27ee2a78,ok,30,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet12,pot,1202,r2,r4,00000000000000000000c667157be0b8,255,00000000,00000000,ok,20,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet12,pot,1202,r2,r4,00000000000000000000c667157be0b8,254,00000000,00000000,ok,30,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet12,pot,1202,r4,r6,00000000000000000000c667157be0b8,254,3a45718a,3a45718a,ok,20,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet12,pot,1202,r4,r6,00000000000000000000c667157be0b8,253,3a45718a,3a45718a,ok,30,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet12,pot,1202,r6,r8,00000000000000000000c667157be0b8,253,27ee2a78,27ee2a78,ok,20,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet12,pot,1202,r6,r8,00000000000000000000c667157be0b8,252,27ee2a78,27ee2a78,ok,30,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet12,polka,0,r8,r6,00000000000000000000e005bfeaa029,255,-,-,ok,40,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet12,polka,0,r8,r6,00000000000000000000e005bfeaa029,254,-,-,ok,80,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet12,polka,0,r6,r4,00000000000000000000e005bfeaa029,254,-,-,ok,40,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet12,polka,0,r6,r4,00000000000000000000e005bfeaa029,253,-,-,ok,80,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet12,polka,0,r4,r2,00000000000000000000e005bfeaa029,253,-,-,ok,40,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet12,polka,0,r4,r2,00000000000000000000e005bfeaa029,252,-,-,ok,80,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet13,pot,1301,r4,r6,000000000000000000008992b55df3bd,255,00000000,00000000,ok,20,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet13,pot,1301,r4,r6,000000000000000000008992b55df3bd,253,00000000,00000000,ok,30,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet13,pot,1301,r6,r8,000000000000000000008992b55df3bd,254,e99926a4,e99926a4,ok,20,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet13,pot,1301,r6,r8,000000000000000000008992b55df3bd,252,e99926a4,e99926a4,ok,30,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet13,pot,1301,r8,r10,000000000000000000008992b55df3bd,253,c46e77e7,c46e77e7,ok,10,xdp-port2-tx.pcap
+p4lang-polkahet13,pot,1301,r8,r10,000000000000000000008992b55df3bd,251,c46e77e7,c46e77e7,ok,25,p4lang-polkahet13-r10-eth1.pcap xdp-port2-tx.pcap
+p4lang-polkahet13,pot,1302,r4,r6,000000000000000000008992b55df3bd,255,00000000,00000000,ok,30,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet13,pot,1302,r4,r6,000000000000000000008992b55df3bd,253,00000000,00000000,ok,30,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet13,pot,1302,r6,r8,000000000000000000008992b55df3bd,254,e99926a4,e99926a4,ok,30,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet13,pot,1302,r6,r8,000000000000000000008992b55df3bd,252,e99926a4,e99926a4,ok,30,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet13,pot,1302,r8,r10,000000000000000000008992b55df3bd,253,c46e77e7,c46e77e7,ok,15,xdp-port2-tx.pcap
+p4lang-polkahet13,pot,1302,r8,r10,000000000000000000008992b55df3bd,251,c46e77e7,c46e77e7,ok,25,p4lang-polkahet13-r10-eth1.pcap xdp-port2-tx.pcap
+p4lang-polkahet13,polka,0,r10,r8,000000000000000000002ccc955b203b,255,-,-,ok,92,p4lang-polkahet13-r10-eth1.pcap xdp-port2-rx.pcap
+p4lang-polkahet13,polka,0,r8,r6,000000000000000000002ccc955b203b,254,-,-,ok,124,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet13,polka,0,r6,r4,000000000000000000002ccc955b203b,253,-,-,ok,124,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet14,pot,1401,r6,r4,00000000000000000000800380040007,255,00000000,00000000,ok,20,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet14,pot,1401,r6,r4,00000000000000000000800380040007,253,00000000,00000000,ok,30,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet14,pot,1401,r4,r2,00000000000000000000800380040007,254,aa221062,aa221062,ok,20,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet14,pot,1401,r4,r2,00000000000000000000800380040007,252,aa221062,aa221062,ok,30,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet14,pot,1401,r2,r1,00000000000000000000800380040007,253,4a421a09,4a421a09,ok,10,pcap-port1-tx.pcap
+p4lang-polkahet14,pot,1401,r2,r1,00000000000000000000800380040007,251,4a421a09,4a421a09,ok,25,p4lang-polkahet14-r1-eth1.pcap pcap-port1-tx.pcap
+p4lang-polkahet14,pot,1402,r6,r4,00000000000000000000800380040007,255,00000000,00000000,ok,20,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet14,pot,1402,r6,r4,00000000000000000000800380040007,253,00000000,00000000,ok,30,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet14,pot,1402,r4,r2,00000000000000000000800380040007,254,aa221062,aa221062,ok,20,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet14,pot,1402,r4,r2,00000000000000000000800380040007,252,aa221062,aa221062,ok,30,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet14,pot,1402,r2,r1,00000000000000000000800380040007,253,4a421a09,4a421a09,ok,10,pcap-port1-tx.pcap
+p4lang-polkahet14,pot,1402,r2,r1,00000000000000000000800380040007,251,4a421a09,4a421a09,ok,25,p4lang-polkahet14-r1-eth1.pcap pcap-port1-tx.pcap
+p4lang-polkahet14,polka,0,r1,r2,000000000000000000004003fff0401c,255,-,-,ok,90,p4lang-polkahet14-r1-eth1.pcap pcap-port1-rx.pcap
+p4lang-polkahet14,polka,0,r2,r4,000000000000000000004003fff0401c,254,-,-,ok,120,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet14,polka,0,r4,r6,000000000000000000004003fff0401c,253,-,-,ok,120,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet15,pot,1501,r8,r6,00000000000000000000e005bfeaa029,255,00000000,00000000,ok,20,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet15,pot,1501,r8,r6,00000000000000000000e005bfeaa029,254,00000000,00000000,ok,30,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet15,pot,1501,r6,r4,00000000000000000000e005bfeaa029,254,79fe474c,79fe474c,ok,20,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet15,pot,1501,r6,r4,00000000000000000000e005bfeaa029,253,79fe474c,79fe474c,ok,30,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet15,pot,1501,r4,r2,00000000000000000000e005bfeaa029,253,a9c24796,a9c24796,ok,20,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet15,pot,1501,r4,r2,00000000000000000000e005bfeaa029,252,a9c24796,a9c24796,ok,30,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet15,pot,1502,r8,r6,00000000000000000000e005bfeaa029,255,00000000,00000000,ok,20,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet15,pot,1502,r8,r6,00000000000000000000e005bfeaa029,254,00000000,00000000,ok,30,xdp-port1-tx.pcap xsk-port2-rx.pcap
+p4lang-polkahet15,pot,1502,r6,r4,00000000000000000000e005bfeaa029,254,79fe474c,79fe474c,ok,20,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet15,pot,1502,r6,r4,00000000000000000000e005bfeaa029,253,79fe474c,79fe474c,ok,30,dpdk-port2-rx.pcap xsk-port1-tx.pcap
+p4lang-polkahet15,pot,1502,r4,r2,00000000000000000000e005bfeaa029,253,a9c24796,a9c24796,ok,20,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet15,pot,1502,r4,r2,00000000000000000000e005bfeaa029,252,a9c24796,a9c24796,ok,30,dpdk-port1-tx.pcap pcap-port2-rx.pcap
+p4lang-polkahet15,polka,0,r2,r4,00000000000000000000c667157be0b8,255,-,-,ok,40,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet15,polka,0,r2,r4,00000000000000000000c667157be0b8,254,-,-,ok,80,dpdk-port1-rx.pcap pcap-port2-tx.pcap
+p4lang-polkahet15,polka,0,r4,r6,00000000000000000000c667157be0b8,254,-,-,ok,40,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet15,polka,0,r4,r6,00000000000000000000c667157be0b8,253,-,-,ok,80,dpdk-port2-tx.pcap xsk-port1-rx.pcap
+p4lang-polkahet15,polka,0,r6,r8,00000000000000000000c667157be0b8,253,-,-,ok,40,xdp-port1-rx.pcap xsk-port2-tx.pcap
+p4lang-polkahet15,polka,0,r6,r8,00000000000000000000c667157be0b8,252,-,-,ok,80,xdp-port1-rx.pcap xsk-port2-tx.pcap

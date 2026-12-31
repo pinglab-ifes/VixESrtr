@@ -31,7 +31,7 @@ for fn in p4xdp_pass p4xdp_drop p4xdp_kern p4xdp_krno p4mnl_kern; do
   compileBpf $fn
 done
 
-for fn in p4xdp_user; do
+for fn in p4xdp_user p4xdpvec; do
   compileFile $fn "" "-lpthread -lbpf" ""
 done
 
@@ -51,7 +51,7 @@ for fn in p4dpdk; do
   compileLib $fn "-I =/usr/include/dpdk/ -I =/usr/include/$UM-linux-$AB/dpdk" $MF
 done
 
-for fn in p4bench p4udp p4min; do
+for fn in p4bench p4udp p4min p4potvec; do
   compileWith $fn "p4full" "-lcrypto" ""
 done
 

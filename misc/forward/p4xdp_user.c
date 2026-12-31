@@ -84,10 +84,12 @@ void doSockLoop() {
 
 
 void doStatLoop() {
-    FILE *commands = fdopen(commandSock, "w");
-    if (commands == NULL) err("failed to open file");
+    FILE *commands = commandTx;
     fprintf(commands, "platform p4xdp\r\n");
-    fprintf(commands, "capabilities punting route mpls bundle vlan pppoe eompls bridge vpls evpn hairpin sgt loconn pmtud vrfysrc gre l2tp l3tp gtp nsh polka%s gretap pppoetap l2tptap l3tptap pckoudp vxlan sreth pwhe pppwhe srv6\r\n", mpolkaTab_fd < 0 ? "" : " mpolka");
+    // proof of transit only from the program that has its maps (ADR-0006 section 3), mpolka likewise
+    fprintf(commands, "capabilities punting route mpls bundle vlan pppoe eompls bridge vpls evpn hairpin sgt loconn pmtud vrfysrc gre l2tp l3tp gtp nsh polka%s gretap pppoetap l2tptap l3tptap pckoudp vxlan sreth pwhe pppwhe srv6%s\r\n",
+            mpolkaTab_fd < 0 ? "" : " mpolka",
+            potEnabled ? " pot pot-v1 pot-verify pot-enforce pot-crc4ever-crc32c pot-crc4ever-crc32c-rb" : "");
     for (int i = 0; i < dataPorts; i++) fprintf(commands, "portname %i %s\r\n", i, ifaceName[i]);
     fprintf(commands, "cpuport %i\r\n", cpuPort);
     fprintf(commands, "dynrange 32768 1073741823\r\n");
@@ -239,6 +241,11 @@ int main(int argc, char **argv) {
     if (polidx_fd < 0) err("error finding table");
     nsh_fd = bpf_object__find_map_fd_by_name(bpf_obj, "nshs");
     if (nsh_fd < 0) err("error finding table");
+    potport_fd = bpf_object__find_map_fd_by_name(bpf_obj, "potports");
+    potprof_fd = bpf_object__find_map_fd_by_name(bpf_obj, "potprofs");
+    potprot_fd = bpf_object__find_map_fd_by_name(bpf_obj, "potprots");
+    potEnabled = (potport_fd >= 0) && (potprof_fd >= 0) && (potprot_fd >= 0);
+    printf("proof of transit %s\n", potEnabled ? "enabled" : "not in this program");
 
     txdevs_fd = bpf_object__find_map_fd_by_name(bpf_obj, "tx_devs");
     mpolidx_fd = bpf_object__find_map_fd_by_name(bpf_obj, "mpolidxs");
@@ -257,13 +264,35 @@ int main(int argc, char **argv) {
     }
     if ((txdevs_fd >= 0) && (setTxDev(txdevs_fd, maxPorts, ifaceId[cpuPort], -1) != 0)) err("error setting txdev");
 
+    // the program is attached through a bpf_link that this process owns (#84): the kernel
+    // detaches it when the last descriptor closes, that is when the process exits in any way
+    // (err(), the end of the control connection, kill -9, a crash), so no stale proof of
+    // transit state keeps working without a controller (ADR-0006 sections 10 and 12.3); the
+    // descriptors are never closed, and there is no fork or exec that could inherit them;
+    // a netlink attachment outlives the process, so proof of transit is refused when any
+    // interface falls back to one (no bpf_link in this libbpf, or the kernel refused it)
     for (int i = 0; i < dataPorts; i++) {
         printf("attaching iface %i, prog %i, flag %i...\n", ifaceId[i], prog_fd, bpf_flag);
 #if __LIBBPF_CURRENT_VERSION_GEQ(0, 7)
+        // a netlink attachment left by an earlier process would make the kernel refuse the link
+        bpf_xdp_detach(ifaceId[i], bpf_flag, NULL);
+        // p4xdpNETLINK forces the fallback, for its test (misc/pot/p4xdp-exit.sh)
+        if (getenv("p4xdpNETLINK") == NULL) {
+            LIBBPF_OPTS(bpf_link_create_opts, link_opts, .flags = bpf_flag);
+            int link_fd = bpf_link_create(prog_fd, ifaceId[i], BPF_XDP, &link_opts);
+            if (link_fd >= 0) {
+                printf("attached through bpf_link %i\n", link_fd);
+                continue;
+            }
+        }
+        warn("bpf_link refused or disabled, attaching through netlink");
         if (bpf_xdp_attach(ifaceId[i], prog_fd, bpf_flag, NULL) < 0) err("error attaching code");
 #else
+        warn("no bpf_link in this libbpf, attaching through netlink");
         if (bpf_set_link_xdp_fd(ifaceId[i], prog_fd, bpf_flag) < 0) err("error attaching code");
 #endif
+        if (potEnabled) warn("proof of transit refused: the program would outlive this process");
+        potEnabled = 0;
     }
 
     __u32 o = 0;
@@ -280,6 +309,8 @@ int main(int argc, char **argv) {
         if (bpf_map_update_elem(rx_ports_fd, &o, &ntry, BPF_ANY) != 0) err("error setting rxport");
     }
 
+    commandTx = fdopen(commandSock, "w");
+    if (commandTx == NULL) err("failed to open file");
     setgid(1);
     setuid(1);
     pthread_t threadSock;

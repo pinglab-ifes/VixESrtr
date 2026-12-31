@@ -44,6 +44,108 @@ Pre-existing Java findings while building the vectors, not fixed yet:
 - `ifcPolka.encodeRouteIdUni` throws when a routeID needs more than 16 bytes (8 or more hops with degree-16 node polynomials); `clntPolka` then keeps the tunnel down.
 - `ifcPolka.decodeRouteIdPoly` builds the routeID as a signed `BigInteger`, so routeIDs with the top bit set decode wrongly; it is used only by `show polka routeid` and the `tunnel checksum` self-check.
 
+## Status update (2026-12-21): M3, CRC4EVER on the dataplanes
+
+CRC4EVER now runs and is announced on six implementations. Each was validated alone, in CI and in two passes on the test VM, with its evidence in `evidence/`. Legacy PolKA passes on all of them: `p4lang-rout180`..`185` on the shared-engine backends; `180`/`181` on p4xdp, which has no mPolKA.
+
+| Dataplane | How | Validated in | Issue | Evidence |
+| --- | --- | --- | --- | --- |
+| Java | reference implementation | #33, #35, #36 | #12, #13 | Java self-tests `mpls-polkapot*`, golden vectors |
+| p4udp | shared C engine, UDP links | #45 | #14 | `evidence/engine-crc4ever/` |
+| p4pcap | shared C engine, libpcap | #46 | #14 | `evidence/p4pcap/` |
+| p4dpdk | shared C engine, DPDK (AF_PACKET PMD; no NIC) | #47 | #15 | `evidence/p4dpdk/` |
+| p4xsk | shared C engine, AF_XDP sockets | #49 | #16 | `evidence/p4xsk/` |
+| p4xdp | native eBPF program, its own port of CRC4EVER | #50 | #16 | `evidence/p4xdp/` |
+| Tofino | in progress (#17): T1 done, CRC4EVER in `misc/p4bf` behind `HAVE_POLKA_POT`. Profiles decided: Tofino 1 PolKA + CRC4EVER (12 of 12 stages), Tofino 2 PolKA + MPLS + mPolKA + CRC4EVER (18 of 20), the full Tofino 2 profile experimental (20 of 20). T2: controller `rare/api/pot.py`, lease clock from the packet generator; `tofino-model` tests 139 of 139 on both profiles, switch restart included (functional); TC-HET with the Tofino 2 profile next to pcap, dpdk, BMv2 and Java (polkahet26-31, two passes and CI); tokens announced since a28bf1f8cb (approved 2026-12-23). Functional on `tofino-model`; no ASIC (T3) | — | #17 | `evidence/tofino/` |
+| BMv2 | `router.p4` and `forwarder.py --pot` (opt-in), both algorithms. B1 CRC-32C on `crc32_custom`; B2 functional and stale-state tests; B3 end to end with Java in Containerlab, headend, transit and egress, IPv4 and IPv6, negatives, resilience, unchanged without `--pot`; B4 in TC-HET (`p4lang-polkahet20` to `25`). Validated at 493525b0dc, within the limitations of its evidence README | #64 (open, waiting for approval) | #61 | `evidence/bmv2/` |
+
+Found and fixed on the way:
+- **Fail closed:** a rejected potroute fell back to a covering route; it is now punted (#45).
+- **BMv2 message framing:** the forwarder refused Java's messages (trailing blank), so nothing was offloaded; found end to end in B3 and fixed (#64).
+- **DPDK headroom:** the mbuf headroom gap is closed by a guard (#47).
+- **AF_XDP frame bound:** p4xsk had an unbounded copy into an AF_XDP frame (#49).
+- **eBPF verifier:** p4xdp needed three changes to pass it. Its budget is monitored in CI (#50).
+
+Against the M3 acceptance criteria:
+- **Each backend reproduces the vectors:** done for p4udp, p4pcap, p4dpdk and p4xsk (`p4potvec`, the shared engine) and for p4xdp (`p4xdpvec`, the eBPF program itself). Tofino reproduces them on `tofino-model` for both profiles (#17, `evidence/tofino/t2/`).
+- **TC-CAP-gate:** done. Only validated backends announce the tokens (`control-plane.md`); `p4xdp_krno` refuses PoT, and a refused route is punted.
+- **`p4lang-rout19x` on p4lang2/4/5:** replaced. p4lang2 and p4lang4 boot VM images, which the testbed cannot run (no KVM). The `p4lang-polkapot0x` tests run instead on the veth profiles `p4lang-pcap`, `-dpdk`, `-xsk` and `-xdp` and on `p4lang5`, in CI and on the VM. *To be confirmed by the maintainers.*
+- **TC-HET:** done for Java, p4pcap, p4dpdk, p4xsk and p4xdp; merged in `integration/pot` with #53 (b0e90beb11), tracked in #51. BMv2 joined with #64 (polkahet20 to 25), Tofino with #17 (polkahet26 to 31, the Tofino 2 profile on `tofino-model`).
+  - **Tests:** `p4lang-polkahet01`–`11` in one chain. Every implementation is headend, transit and egress. Each dataplane egress also runs negatives in enforce and in monitor:
+    - stripped header;
+    - path deviation;
+    - corrupted proof;
+    - bypass of a node.
+  - **Checks:** every captured hop is checked against `potref.py`. The checks cover routeID, next hop, proof and TTL, plus the absence of punts, of software PoT and of unprotected measured traffic.
+  - **Results:** green in CI (job `selftest-heterogeneous`, not a required check). Two VM passes at 122c0217c7 both gave 11/11, 0 failed counter checks and 0 hop problems ([evidence/tc-het/](evidence/tc-het/README.md)).
+  - **Against the criterion:** the M3 criterion asks for "Java + p4emu + XDP". The run covers more than that: every role on every backend. *Whether it closes the criterion is for the maintainers to confirm.*
+- **DPDK multicore and benchmark (#15):** not done. Only the functional validation and the headroom part of #15 are done.
+
+Still open from M3 work:
+- **MTU, #34:** the behaviour above the tunnel MTU differs by I/O layer (silent drop with AF_PACKET; 4 bytes over the MTU with AF_XDP and XDP). The design decision is pending.
+- **Performance:** none of the backends is measured yet (M8). The p4xdp verifier count is a load-time cost, not a packet cost (`evidence/p4xdp/README.md`).
+- **Segment routing past a dataplane headend (found by TC-HET, #51):**
+  - **What happens:** a dataplane headend label-switches traffic that arrives with a segment-routing label, without the IP lookup that leads into its potroute. That traffic crosses the PoT path as plain MPLS.
+  - **In the tests:** they avoid it with unadvertised destinations and plain static routes.
+  - **Since then:** fixed for segment routing labels by [ADR-0008](../../adr/0008-pot-labelled-traffic-steering.md) phase 2 (#58); see the status update of 2026-12-22 below.
+- **Dataplane PoT counters are totals (found by TC-HET):**
+  - **What happens:** `clear polka pot counters` clears only the Java counters.
+  - **In the tests:** they check growth against a snapshot.
+  - **Still open:** making the clear reach the dataplanes would be a protocol change and is not decided.
+- **TC-HET as a required check:** whether `selftest-heterogeneous` becomes required on `integration/pot` is not decided.
+- **ADR-0007 (remote egress confirmation):** still pending, as decided.
+- **Tofino:** the PolKA work merged in `master` (#48) is not yet in `integration/pot`; it reaches it with the next `master` sync.
+
+## Status update (2026-12-22): ADR-0008, labelled traffic steered into PoT
+
+| Phase | State | Pull request | Evidence |
+| --- | --- | --- | --- |
+| 0: record, security model, #56 | merged | #55 | — |
+| 1: reproduce the bypass on Java and every dataplane | merged | #57 | `evidence/adr-0008-phase1/` |
+| 2: steer segment routing labels (lsrp, isis, ospf, bgp, pvrp global blocks) | merged into `integration/pot` at 5ae3595d1c | #58 | `evidence/adr-0008-phase2/` |
+| LDP labelled forwarding | not started, needs approval | — | #56 |
+| BGP labelled unicast | not started, needs approval | — | #56 |
+
+What phase 2 established:
+- **Tests:** `mpls-polkapot11` to `15` (Java) and `p4lang-polkahet12` to `19` (pcap, dpdk, xsk and xdp headends). They cover reconnection, reconvergence, two VRFs, label stacks and adjacency SIDs, profile removal and owner change.
+- **Results:** green in CI and in two VM passes with the real dataplanes, at 7fea6da6b2. Each pass gave 24 of 24 tests, and no unprotected frame in the measured phase apart from the 12 expected bypasses.
+- **Compatibility:** without PoT the exported label table is byte-identical to the base. 276 MPLS and segment routing self-tests pass.
+- **Remaining bypasses:** steering does not make all labelled traffic fail closed. The open cases are in [security-model.md](security-model.md):
+  - a stack whose top label is not steered;
+  - a steered label with further labels below it;
+  - the adjacency SID itself;
+  - LDP, BGP and other labels;
+  - opted-out VRFs;
+  - traffic that never reaches the headend.
+
+Next, each step waiting for the maintainer's approval:
+- **CRC4EVER on BMv2:** done in #64 (B1 to B4), merge waiting for the maintainer's approval.
+- **CRC4EVER on the Tofino model (#17):** T1 done; profiles decided; T2 functional on both profiles, switch restart included (139 of 139, `evidence/tofino/t2/`). TC-HET done (polkahet26-31, `evidence/tofino/het/`). Tokens announced since a28bf1f8cb. Remaining: hardware (T3), when an ASIC is available.
+- **Forwarder idle timeout on Java's `keepalive`:** proposed in #61 so that a partition with the connection still open closes PoT on BMv2; not implemented.
+- **LDP and BGP steering phases (#56):** not started.
+- **ADR-0007 (remote egress confirmation):** still pending, as decided.
+- **`master`:** unchanged at f1b4a22fb6. Nothing from `integration/pot` goes to `master` without its integration PR (section "Branch model").
+
+## Status update (2026-12-28): before the integration into `master`
+
+Everything below is merged into `integration/pot` (head 1a4d665ddd). The integration PR into `master` is #95; `master` is unchanged until the maintainer merges it.
+
+| Item | State | Pull requests |
+| --- | --- | --- |
+| CRC4EVER on BMv2 (#61) | merged, preliminary P4 checks only; idle timeout on Java's `keepalive` (#66) merged | #64, #68 |
+| CRC4EVER on Tofino (#17) | merged, Tofino 1 and 2 on `tofino-model`: functional validation only; hardware (T3) not run, no ASIC | #69, #93 |
+| ADR-0009, protected prefixes (#67) | phases 1 to 4 merged: reproduction, guard routes, ownership in every dataplane, covering-route TC-HET | #70, #71, #73, #77, #79, #80, #82, #85, #87 |
+| TC-HET | `p4lang-polkahet01` to `37`, BMv2 and Tofino 2 included | #53, #85, #91 |
+| p4xdp program lifetime (#84) | the program is attached through a `bpf_link` and goes with its process | #89, #90 |
+| PolKA index per VRF (#92) | one dataplane table for IPv4 and IPv6 indexes, as the Java forwarder; changes plain PolKA too | #94 |
+
+Still open, each waiting for the maintainer:
+- **ADR-0007 (remote egress confirmation):** pending (#40).
+- **ADR-0008, LDP and BGP steering (#56):** not started.
+- **Known issues:** #62, #65, #78, #34, #23.
+- **M4 and M5 (Shamir, PathSec):** not started.
+- **Issues #17, #61, #66, #67:** their work is merged into `integration/pot`; the issues are still open.
+
 ## Milestones, acceptance criteria and risks
 
 Work proceeds foundation-first: contracts and wire format (M1) before any backend, Java reference (M2) before C, P4 or eBPF, and CRC4EVER everywhere (M3) before the harder algorithms. No dates are proposed; staffing and hardware access decide them.

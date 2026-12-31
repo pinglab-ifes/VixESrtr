@@ -25,6 +25,7 @@ import org.freertr.cfg.cfgLin;
 import org.freertr.cfg.cfgMtrack;
 import org.freertr.cfg.cfgObjnet;
 import org.freertr.cfg.cfgObjprt;
+import org.freertr.cfg.cfgPotProf;
 import org.freertr.cfg.cfgPrcss;
 import org.freertr.cfg.cfgPrfxlst;
 import org.freertr.cfg.cfgRoump;
@@ -65,6 +66,7 @@ import org.freertr.pack.packHolder;
 import org.freertr.pack.packLdpMp;
 import org.freertr.pack.packLdpPwe;
 import org.freertr.pipe.pipeSetting;
+import org.freertr.pot.potCapability;
 import org.freertr.prt.prtRedun;
 import org.freertr.rtr.rtrBabelNeigh;
 import org.freertr.rtr.rtrBgpGroup;
@@ -2438,6 +2440,157 @@ public class userShow {
                     return null;
                 }
                 rdr.putStrTab(ifcPolka.getShow(ntry.polkaPack.coeffs));
+                return null;
+            }
+            if (a.equals("pot")) {
+                a = cmd.word();
+                if (a.equals("capabilities")) {
+                    userFormat lst = new userFormat("|", "server|platform|pot|profiles|enforce|verify|replay|limits");
+                    for (int i = 0; i < cfgAll.dmnP4lang.size(); i++) {
+                        lst.add(cfgAll.dmnP4lang.get(i).getPotCapabilities());
+                    }
+                    rdr.putStrTab(lst);
+                    return null;
+                }
+                if (a.equals("counters")) {
+                    userFormat lst = new userFormat("|", "profile|pass|fail|route-mismatch|stale-epoch|alg-mismatch|unresolved|disabled|missing");
+                    for (int i = 0; i < cfgAll.potProfs.size(); i++) {
+                        lst.add(cfgAll.potProfs.get(i).getShowCounters());
+                    }
+                    rdr.putStrTab(lst);
+                    lst = new userFormat("|", "interface|algorithms|transit|ttl-expired|malformed|unsupported|unknown-profile");
+                    for (int i = 0; i < cfgAll.ifaces.size(); i++) {
+                        cfgIfc ntry = cfgAll.ifaces.get(i);
+                        if (ntry.polkaPotPack == null) {
+                            continue;
+                        }
+                        lst.add(ntry.name + "|" + ntry.polkaPotPack.getAlgs() + "|" + ntry.polkaPotPack.getShow());
+                    }
+                    rdr.putStrTab(lst);
+                    return null;
+                }
+                if (a.equals("protect")) {
+                    userFormat lst = new userFormat("|", "protect|tunnel|profile|active|java|guard-drop");
+                    for (int i = 0; i < cfgAll.vrfs.size(); i++) {
+                        cfgVrf vrf = cfgAll.vrfs.get(i);
+                        if (vrf == null) {
+                            continue;
+                        }
+                        ipFwd[] fwds = new ipFwd[]{vrf.fwd4, vrf.fwd6};
+                        for (int f = 0; f < fwds.length; f++) {
+                            List<org.freertr.pot.potGuard.entry> gl = fwds[f].potGuarded;
+                            for (int o = 0; o < gl.size(); o++) {
+                                org.freertr.pot.potGuard.entry ge = gl.get(o);
+                                lst.add(vrf.name + ":" + fwds[f].ipVersion + ":" + addrPrefix.ip2str(ge.prefix) + "|" + ge.tunnel + "|" + ge.profile + "|" + ge.active + "|" + org.freertr.pot.potGuard.javaStateOf(fwds[f], ge.prefix) + "|" + org.freertr.pot.potGuard.getDrops(fwds[f], ge.prefix));
+                            }
+                        }
+                    }
+                    rdr.putStrTab(lst);
+                    List<String> own = new ArrayList<String>();
+                    for (int i = 0; i < cfgAll.dmnP4lang.size(); i++) {
+                        cfgAll.dmnP4lang.get(i).getPotOwn(own);
+                    }
+                    lst = new userFormat("|", "dpprotect|server|kind|reason");
+                    for (int i = 0; i < own.size(); i++) {
+                        String[] r = own.get(i).split(" ", 5);
+                        lst.add(r[3] + ":" + r[0] + ":" + r[1] + ":" + r[2] + "|" + r[3] + "|" + r[4].replaceFirst(" ", "|").replaceAll(" ", "-"));
+                    }
+                    rdr.putStrTab(lst);
+                    return null;
+                }
+                if (a.equals("install")) {
+                    userFormat lst = new userFormat("|", "entry|server|table|key|state|operation|reason");
+                    List<String> rows = new ArrayList<String>();
+                    for (int i = 0; i < cfgAll.dmnP4lang.size(); i++) {
+                        cfgAll.dmnP4lang.get(i).getPotInstall(rows);
+                    }
+                    for (int i = 0; i < rows.size(); i++) {
+                        String[] r = rows.get(i).split("\\|");
+                        lst.add(r[1] + ":" + r[2] + "|" + rows.get(i));
+                    }
+                    rdr.putStrTab(lst);
+                    lst = new userFormat("|", "answers|ok|fail|no-ack|stale|unknown|mismatch|invalid");
+                    for (int i = 0; i < cfgAll.dmnP4lang.size(); i++) {
+                        lst.add(cfgAll.dmnP4lang.get(i).getPotAnswers());
+                    }
+                    rdr.putStrTab(lst);
+                    List<String> fbk = new ArrayList<String>();
+                    for (int i = 0; i < cfgAll.dmnP4lang.size(); i++) {
+                        cfgAll.dmnP4lang.get(i).getPotFallback(fbk);
+                    }
+                    lst = new userFormat("|", "fallback|server|outcome|operation|reason");
+                    for (int i = 0; i < fbk.size(); i++) {
+                        lst.add(fbk.get(i));
+                    }
+                    rdr.putStrTab(lst);
+                    List<String> prt = new ArrayList<String>();
+                    List<String> prf = new ArrayList<String>();
+                    for (int i = 0; i < cfgAll.dmnP4lang.size(); i++) {
+                        cfgAll.dmnP4lang.get(i).getPotDataplaneCounters(prt, prf);
+                    }
+                    lst = new userFormat("|", "steer|vrf|afi|prefixes|previous|next-hop|out-label|dataplanes");
+                    userFormat exp = new userFormat("|", "steering-disabled|exposed-prefixes");
+                    for (int i = 0; i < cfgAll.vrfs.size(); i++) {
+                        cfgVrf vrf = cfgAll.vrfs.get(i);
+                        if (vrf == null) {
+                            continue;
+                        }
+                        ipFwd[] fwds = new ipFwd[]{vrf.fwd4, vrf.fwd6};
+                        for (int f = 0; f < fwds.length; f++) {
+                            List<String> stl = fwds[f].potSteerRows;
+                            for (int o = 0; o < stl.size(); o++) {
+                                String[] r = stl.get(o).split("\\|");
+                                String dps = "";
+                                for (int d = 0; d < cfgAll.dmnP4lang.size(); d++) {
+                                    String st = cfgAll.dmnP4lang.get(d).getPotSteer(bits.str2num(r[0]), fwds[f]);
+                                    if (st != null) {
+                                        dps += " " + st;
+                                    }
+                                }
+                                lst.add(r[0] + "|" + vrf.name + "|" + fwds[f].ipVersion + "|" + r[1] + "|" + r[2] + "|" + r[3] + "|" + r[4] + "|" + (dps.length() < 1 ? "java" : dps.trim()));
+                            }
+                            if (fwds[f].potSteerOff) {
+                                String e = "";
+                                List<String> exl = fwds[f].potSteerExposed;
+                                for (int o = 0; o < exl.size(); o++) {
+                                    e += " " + exl.get(o);
+                                }
+                                exp.add(vrf.name + ":" + fwds[f].ipVersion + "|" + (e.length() < 1 ? "-" : e.trim()));
+                            }
+                        }
+                    }
+                    rdr.putStrTab(lst);
+                    rdr.putStrTab(exp);
+                    lst = new userFormat("|", "dpport|server|transit|ttl-expired|malformed|unsupported|unknown-profile");
+                    for (int i = 0; i < prt.size(); i++) {
+                        lst.add(prt.get(i));
+                    }
+                    rdr.putStrTab(lst);
+                    lst = new userFormat("|", "dpprof|server|pass|fail|route-mismatch|stale-epoch|alg-mismatch|missing|disabled");
+                    for (int i = 0; i < prf.size(); i++) {
+                        lst.add(prf.get(i));
+                    }
+                    rdr.putStrTab(lst);
+                    return null;
+                }
+                if (a.equals("enforceability")) {
+                    userFormat lst = new userFormat("|", "egress|policy|state|reason|dataplanes");
+                    for (int i = 0; i < cfgAll.potProfs.size(); i++) {
+                        cfgPotProf prf = cfgAll.potProfs.get(i);
+                        lst.add(prf.name + "|" + potCapability.policy2string(prf.policy) + "|" + potEgress(prf));
+                    }
+                    rdr.putStrTab(lst);
+                    return null;
+                }
+                if (a.equals("profiles")) {
+                    userFormat lst = new userFormat("|", "profile|id|algorithm|policy|epoch|vrf|path|indexes|routeid|reference");
+                    for (int i = 0; i < cfgAll.potProfs.size(); i++) {
+                        lst.add(cfgAll.potProfs.get(i).getShow());
+                    }
+                    rdr.putStrTab(lst);
+                    return null;
+                }
+                cmd.badCmd();
                 return null;
             }
             return null;
@@ -6564,6 +6717,44 @@ public class userShow {
             lst = userFilter.getSection(lst, userReader.filter2reg(a));
         }
         rdr.putStrArr(lst);
+    }
+
+
+    /**
+     * egress state of a profile on this node (ADR-0007 section 4): from the
+     * dataplanes that forward its vrf, or from the java dataplane when none
+     * does; local information only, never a statement about another node
+     *
+     * @param prf profile
+     * @return state, reason, dataplanes
+     */
+    private static String potEgress(cfgPotProf prf) {
+        if (prf.policy == potCapability.polOff) {
+            return "off|policy off|-";
+        }
+        if (!prf.refresh()) {
+            return "unenforceable|" + (prf.expConflict ? "routeid-conflict" : "unresolved: " + prf.expError) + "|-";
+        }
+        String dps = "";
+        String bad = null;
+        for (int i = 0; i < cfgAll.dmnP4lang.size(); i++) {
+            servP4lang srv = cfgAll.dmnP4lang.get(i);
+            String st = srv.potEgressState(prf);
+            if (st == null) {
+                continue;
+            }
+            dps += " " + srv.srvName + "=" + st;
+            if (!st.equals("enforceable") && (bad == null)) {
+                bad = srv.srvName + " " + st;
+            }
+        }
+        if (dps.length() < 1) {
+            return "enforceable|java dataplane|-";
+        }
+        if (bad != null) {
+            return "unenforceable|" + bad + "|" + dps.trim();
+        }
+        return "enforceable|dataplane installed|" + dps.trim();
     }
 
 }

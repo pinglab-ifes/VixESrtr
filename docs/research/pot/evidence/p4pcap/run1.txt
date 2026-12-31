@@ -1,0 +1,11 @@
+ * ../cfg/p4lang-rout180.tst;p4lang-rout180.tst;success;p4lang: polka
+ * ../cfg/p4lang-rout181.tst;p4lang-rout181.tst;success;p4lang: vlan polka
+ * ../cfg/p4lang-rout182.tst;p4lang-rout182.tst;success;p4lang: mpolka core
+ * ../cfg/p4lang-rout183.tst;p4lang-rout183.tst;success;p4lang: mpolka vlan core
+ * ../cfg/p4lang-rout184.tst;p4lang-rout184.tst;success;p4lang: mpolka edge
+ * ../cfg/p4lang-rout185.tst;p4lang-rout185.tst;success;p4lang: mpolka vlan edge
+ - summary: 2026-12-20 23:08:05, took 00:02:45, with 1 workers, on 6 cases, 0 failed, 0 traces, 0 retries
+ * ../cfg/p4lang-polkapot01.tst;p4lang-polkapot01.tst;success;p4lang: polka proof of transit tunnels are offloaded only as verified potroute
+ * ../cfg/p4lang-polkapot02.tst;p4lang-polkapot02.tst;success;p4lang: polka proof of transit is verified and forwarded by the dataplane
+ * ../cfg/p4lang-polkapot03.tst;p4lang-polkapot03.tst;success;p4lang: a polka proof of transit route the dataplane does not install is punted, never left to a covering route
+ - summary: 2026-12-20 23:09:40, took 00:01:33, with 1 workers, on 3 cases, 0 failed, 0 traces, 0 retries

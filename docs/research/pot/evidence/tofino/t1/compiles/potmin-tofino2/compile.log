@@ -1,0 +1,13 @@
+p4c 1.2.5.4 (SHA: 17ade03c1 BUILD: Release)
+include/ig_ctl_pot.p4(63): [--Wwarn=uninitialized_use] warning: seq may be uninitialized
+            if (value.seq != seq) {
+                             ^^^
+include/ig_ctl_pot.p4(64): [--Wwarn=uninitialized_use] warning: seq may be uninitialized
+                value.seq = seq;
+                            ^^^
+include/ig_ctl_pot.p4(65): [--Wwarn=uninitialized_use] warning: now may be uninitialized
+                value.deadline = now + 32w45776;
+                                 ^^^
+
+0 errors, 3 warnings generated.
+

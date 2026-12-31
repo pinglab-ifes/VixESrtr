@@ -1,0 +1,23 @@
+plan polkapot02-t6-rb, algorithm 02, measured from 1797994451.221089
+kind     ports      profile  alg  routeid                            in proof  out proof expected  ttl      frames  ok
+egress   eth3>      111      02   00000000000000000000000000000000   b1d0a534  -         -         255      3326    ok
+egress   eth3>      113      02   00000000000000000000000000000000   6c887dd8  -         -         255      10      ok
+egress   eth4>      111      02   00000000000000000000000000000000   b1d0a534  -         -         255      8247    ok
+egress   eth5>      111      02   00000000000000000000000000000000   b1d0a534  -         -         255      2428    ok
+headend  >eth3      101      02   00000000000000000000000000000000   -         fae71290  fae71290  251      10      ok
+headend  >eth3      101      02   00000000000000000000000000000000   -         fae71290  fae71290  254      3255    ok
+headend  >eth3      102      02   00000000000000000000000000000000   -         1aca7671  1aca7671  251      10      ok
+headend  >eth3      102      02   00000000000000000000000000000000   -         1aca7671  1aca7671  254      3247    ok
+java     cpu>eth3   101      02   00000000000000000000000000000000   -         fae71290  fae71290  255      13      ok
+java     cpu>eth3   102      02   00000000000000000000000000000000   -         1aca7671  1aca7671  255      19      ok
+transit  eth3>eth4  201      02   00000000000000000000000080048000   e7112c5f  de46c6a7  de46c6a7  255>254  1613    ok
+transit  eth3>eth4  202      02   00000000000000000000000080048000   073c48be  cda2d882  cda2d882  255>254  1613    ok
+measured phase (inner ipv4/ipv6): headend 20/20, transit 10/10, egress 35/30
+measured phase: polka/pot frames on the CPU port 0; pot frames built by Java and sent on by BMv2 0
+whole run: packets to protected destinations sent on a data port without proof of transit 0
+outage agent-kill    15.3 s: 25 packets to protected destinations given to BMv2, 0 sent on
+outage ctl-clear     15.3 s: 25 packets to protected destinations given to BMv2, 0 sent on
+outage switch-kill   15.2 s: 25 packets to protected destinations given to BMv2, 0 sent on
+outage partition     15.3 s: 25 packets to protected destinations given to BMv2, 0 sent on
+before the timeout, partition      0.3 s: 35 packets to protected destinations given to BMv2, 30 sent on with proof of transit, 0 without
+RESULT: ok

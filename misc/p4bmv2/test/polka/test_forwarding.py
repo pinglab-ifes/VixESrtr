@@ -170,6 +170,14 @@ out, cpu = exchange(polka(RID3, 40, 0x0800, inner4))
 fwd = any(parse_polka(p) for p in out)
 check('old 0x0003 routeID now decodes to %d: forwarded=%s as expected' % (new, expect), fwd == expect)
 
+print('== the same entries sent as add again (Java does so after a reconnection, issue #61 B3)')
+send_cp('polroute4_add 10.9.9.0/24 4100 10.0.2.2 1 ' + HEAD_RID.hex(),
+        'polkaidx_add %d 1 4100' % IDX5, 'nhop2port_add 4100 2 2')
+check('duplicate add: forwarder still running', fw.poll() is None)
+out, cpu = exchange(Ether(dst=R1, src=N1) / IP(src='10.0.1.2', dst='10.9.9.9', ttl=64) / payload)
+check('duplicate add: headend IPv4 still one PolKA packet on port 2',
+      len([p for p in out if parse_polka(p)]) == 1, 'seen=%d cpu=%d' % (len(out), len(cpu)))
+
 conn.close(); fw.terminate(); sw.terminate()
 log = open('/w/forwarder.log').read()
 if 'Traceback' in log:

@@ -198,6 +198,13 @@ public class tabLabelEntry implements Comparable<tabLabelEntry> {
     public boolean needLocal;
 
     /**
+     * proof of transit steering (ADR-0008): when set, a label that covers a
+     * protected prefix terminates here and the packet is looked up in this
+     * vrf, so it takes the pot route; the owner's forwarding stays untouched
+     */
+    public ipFwd potSteer;
+
+    /**
      * created
      */
     public long created;
@@ -328,6 +335,7 @@ public class tabLabelEntry implements Comparable<tabLabelEntry> {
             n.bier = bier.copyBytes();
         }
         n.needLocal = needLocal;
+        n.potSteer = potSteer;
         n.cntr = cntr;
         n.created = created;
         n.pweIfc = pweIfc;
@@ -353,6 +361,9 @@ public class tabLabelEntry implements Comparable<tabLabelEntry> {
             return true;
         }
         if (forwarder != o.forwarder) {
+            return true;
+        }
+        if (potSteer != o.potSteer) {
             return true;
         }
         if (iface != o.iface) {
@@ -591,6 +602,9 @@ public class tabLabelEntry implements Comparable<tabLabelEntry> {
         if (pweIfc != null) {
             s += " pwe";
         }
+        if (potSteer != null) {
+            s += " pot-steer";
+        }
         String a = "";
         if (hwCntr != null) {
             a = "+" + hwCntr.byteRx;
@@ -640,6 +654,9 @@ public class tabLabelEntry implements Comparable<tabLabelEntry> {
     public void setFwdDrop(owner ky) {
         if (key != ky) {
             return;
+        }
+        if (forwarder != null) {
+            forwarder.potSteerKick();
         }
         forwarder = null;
         iface = null;
@@ -697,10 +714,22 @@ public class tabLabelEntry implements Comparable<tabLabelEntry> {
         if (key != ky) {
             return;
         }
+        boolean chg = (forwarder != fwd) || (iface != ifc) || (nextHop == null) || (nextHop.compareTo(hop) != 0) || tabRouteUtil.diffIntList(remoteLab, lab);
+        ipFwd old = forwarder;
         forwarder = fwd;
         iface = ifc;
         nextHop = hop.copyBytes();
         remoteLab = smalist.copyLabels(lab);
+        if (!chg) {
+            return;
+        }
+        // ADR-0008: the steering of a vrf with pot routes follows its labels
+        if (old != null) {
+            old.potSteerKick();
+        }
+        if ((fwd != null) && (fwd != old)) {
+            fwd.potSteerKick();
+        }
     }
 
     /**

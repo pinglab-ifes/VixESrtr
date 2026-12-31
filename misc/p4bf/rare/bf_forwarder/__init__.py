@@ -1,4 +1,5 @@
 from ..bf_gbl_env.var_env import *
+import threading
 from ..api import RareApi
 
 
@@ -13,6 +14,7 @@ class BfForwarder(Thread, RareApi):
         sckr_file,
         sckw_file,
         no_log_keepalive,
+        pot_idle=100,
     ):
         self.class_name = type(self).__name__
         Thread.__init__(self)
@@ -36,6 +38,10 @@ class BfForwarder(Thread, RareApi):
         ## List of physical ports that have been successfully added by
         ## the ports_add API call
         self.active_ports = {}
+        # proof of transit (issue #17): only in a program compiled with HAVE_POLKA_POT
+        self.pot = None
+        self.pot_idle = pot_idle
+        self.send_lock = threading.Lock()
         self._clearTable()
 
     from .message_loop import run
@@ -181,6 +187,7 @@ class BfForwarder(Thread, RareApi):
 
         self._getDataplaneCapability()
         self._setDataplaneCapability()
+        self._startPot()
 
         pltfm = "platform tna/%s\n" % self.class_name.lower()
         self.file_w.write(pltfm)
@@ -190,9 +197,42 @@ class BfForwarder(Thread, RareApi):
         for capability in self.dp_capabilities.keys():
             if self.dp_capabilities[capability] == True:
                 data = data + capability + " "
+        if self.pot is not None:
+            # announced only when ready and validated (ADR-0006 section 3)
+            data = data + self.pot.tokens().strip() + " "
         self.file_w.write(data + "\n")
         self.file_w.flush()
         logger.debug("tx: %s" % data)
+
+    def potSend(self, line):
+        with self.send_lock:
+            self.file_w.write(line)
+            self.file_w.flush()
+
+    def _startPot(self):
+        if "ig_ctl.ig_ctl_polka.tbl_pot_port" not in self.bfgc.bfrt_info.table_dict.keys():
+            return
+        from ..api.pot import PotState
+        self.pot = PotState(self.bfgc, self.potSend, self.pot_idle)
+        if not self.pot.start():
+            print("pot: proof of transit not available")
+            self.pot.ready = False
+
+    def polkaNodeConfirmed(self, poly):
+        """the PolKA hash as the switch reports it: exactly the node polynomial of polkapoly,
+        init 0, final xor 0, not reflected, 16 bits, no seed (ifcPolka.decodeRouteIdCrc)"""
+        from ..api.pot import hash_matches
+        try:
+            tbl = self.bfgc.bfrt_info.table_get("ig_ctl.ig_ctl_polka.hash.algorithm")
+            for data, _ in tbl.default_entry_get(self.bfgc.target):
+                d = data.to_dict()
+                ok = hash_matches(d, {"polynomial": poly & 0xffff, "init": 0, "final_xor": 0, "reverse": False})
+                if not ok:
+                    print("pot: PolKA hash not confirmed for %d:" % poly, d)
+                return ok
+        except Exception as e:
+            print("pot: PolKA polynomial cannot be read back:", e)
+        return False
 
     def _getDataplaneCapability(self):
         capabilities = {

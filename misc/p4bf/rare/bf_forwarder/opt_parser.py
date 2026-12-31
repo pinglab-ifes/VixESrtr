@@ -109,6 +109,17 @@ def get_opt_parser():
         required=False,
         default=False,
     )
+    parser.add_argument(
+        "--pot-idle",
+        help="proof of transit: seconds without any line from the control plane after "
+        "which it is removed and the forwarder exits (issue #66); at least 5",
+        type=int,
+        action="store",
+        required=False,
+        default=100,
+    )
     args = parser.parse_args()
+    if args.pot_idle < 5:
+        parser.error("--pot-idle must be at least 5 s")
 
     return args

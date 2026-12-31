@@ -156,6 +156,30 @@ control IngressControlIPv6(inout headers hdr,
         ig_md.nexthop_id = nexthop_id;
     }
 
+    // proof of transit headend (potroute, ADR-0006): PolKA, the PoT common header and the
+    // body Java computed (CRC4EVER: the seed); dropped in ig_ctl when the lease has expired
+    action act_ipv6_pot_encap_set_nexthop(polka_route_t routeid, NextHopId_t nexthop_id, bit<32> profile, bit<8> alg, bit<8> epoch, bit<32> body) {
+        hdr.polka.setValid();
+        hdr.polka.version = 0;
+        hdr.polka.ttl = hdr.ipv6.hop_limit;
+        hdr.polka.routeid = routeid;
+        hdr.polka.proto = ETHERTYPE_IPV6;
+        hdr.pot.setValid();
+        hdr.pot.version = 1;
+        hdr.pot.reserved = 0;
+        hdr.pot.alg = alg;
+        hdr.pot.len = 4;
+        hdr.pot.epoch = epoch;
+        hdr.pot.profile = profile;
+        hdr.pot_body.setValid();
+        hdr.pot_body.proof = body;
+        ig_md.ethertype = ETHERTYPE_POLKA_POT;
+        ig_md.polka_remove = 0;
+        ig_md.pot_remove = 0;
+        ig_md.pot_headend = 1;
+        ig_md.nexthop_id = nexthop_id;
+    }
+
     table tbl_ipv6_fib_host {
         key = {
             /*
@@ -173,6 +197,7 @@ ig_md.vrf:
             act_ipv6_mpls2_encap_set_nexthop;
             act_ipv6_srv_encap_set_nexthop;
             act_ipv6_polka_encap_set_nexthop;
+            act_ipv6_pot_encap_set_nexthop;
             act_srv_decap_ipv4;
             act_srv_decap_ipv6;
             act_srv_decap_evpn;
@@ -200,6 +225,7 @@ ig_md.vrf:
             act_ipv6_mpls2_encap_set_nexthop;
             act_ipv6_srv_encap_set_nexthop;
             act_ipv6_polka_encap_set_nexthop;
+            act_ipv6_pot_encap_set_nexthop;
             act_ipv6_fib_discard;
             @defaultonly NoAction;
         }

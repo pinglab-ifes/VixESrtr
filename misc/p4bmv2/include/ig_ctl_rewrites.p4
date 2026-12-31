@@ -47,6 +47,10 @@ control IngressControlRewrites(inout headers hdr,
         if (ig_md.polka_remove == 1) {
             hdr.polka.setInvalid();
         }
+        if (ig_md.pot_remove == 1) {
+            hdr.pot.setInvalid();
+            hdr.pot_body.setInvalid();
+        }
 
         if (ig_md.mpls1_remove == 1) {
             hdr.mpls1.setInvalid();

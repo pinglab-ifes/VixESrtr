@@ -6,6 +6,7 @@ import java.util.List;
 import org.freertr.addr.addrEmpty;
 import org.freertr.addr.addrIP;
 import org.freertr.addr.addrType;
+import org.freertr.cfg.cfgPotProf;
 import org.freertr.cry.cryHashCrcPoly;
 import org.freertr.ifc.ifcDn;
 import org.freertr.ifc.ifcNull;
@@ -16,6 +17,8 @@ import org.freertr.ip.ipFwdIface;
 import org.freertr.ip.ipFwdTab;
 import org.freertr.ip.ipMpls;
 import org.freertr.pack.packHolder;
+import org.freertr.pot.potCapability;
+import org.freertr.pot.potHeader;
 import org.freertr.tab.tabLabel;
 import org.freertr.tab.tabRouteEntry;
 import org.freertr.user.userFormat;
@@ -70,6 +73,11 @@ public class clntPolka implements Runnable, ifcDn {
      * verify encoding
      */
     public boolean verify = false;
+
+    /**
+     * proof of transit profile, null if none
+     */
+    public cfgPotProf potProf;
 
     /**
      * counter
@@ -192,7 +200,26 @@ public class clntPolka implements Runnable, ifcDn {
             pck.NSHttl = pck.IPttl;
         }
         pck.NSHmdt = 0;
-        nextIfc.lower.sendPolka(pck, nextHop);
+        cfgPotProf prf = potProf;
+        if ((prf == null) || (prf.policy == potCapability.polOff)) {
+            nextIfc.lower.sendPolka(pck, nextHop);
+            return;
+        }
+        if (potHeader.prepareHeadend(pck, prf.algorithm, prf.epoch, prf.id, routeid)) {
+            cntr.drop(pck, counter.reasons.notUp);
+            return;
+        }
+        nextIfc.lower.sendPolkaPot(pck, nextHop);
+    }
+
+    /**
+     * check if proof of transit is active on this tunnel
+     *
+     * @return true if packets get a proof of transit header
+     */
+    public boolean potActive() {
+        cfgPotProf prf = potProf;
+        return (prf != null) && (prf.policy != potCapability.polOff);
     }
 
     /**

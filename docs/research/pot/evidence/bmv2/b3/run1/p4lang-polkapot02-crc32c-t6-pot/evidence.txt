@@ -1,0 +1,70 @@
+== tbl_polka (transit and egress decode)
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x0 2612 packets | Action entry: ig_ctl.ig_ctl_polka.act_route -
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x1 0 packets | Action entry: ig_ctl.ig_ctl_polka.act_forward - 5b46
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x2 2302 packets | Action entry: ig_ctl.ig_ctl_polka.act_forward - 315c
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x3 30 packets | Action entry: ig_ctl.ig_ctl_polka.act_forward - 60f0
+ig_ctl.ig_ctl_polka.tbl_polka entry 0x4 0 packets | Action entry: ig_ctl.ig_ctl_polka.act_forward - 624f
+== PolKA headend routes (IPv4 / IPv6 LPM)
+ig_ctl.ig_ctl_ipv4.tbl_ipv4_fib_lpm entry 0x15 20 packets | Action entry: ig_ctl.ig_ctl_ipv4.act_ipv4_polka_encap_set_nexthop - 00, 7bce
+ig_ctl.ig_ctl_ipv4.tbl_ipv4_fib_lpm entry 0x1a 40 packets | Action entry: ig_ctl.ig_ctl_ipv4.act_ipv4_polka_encap_set_nexthop - 00, 60f0
+ig_ctl.ig_ctl_ipv4.tbl_ipv4_fib_lpm entry 0x1d 1141 packets | Action entry: ig_ctl.ig_ctl_ipv4.act_ipv4_polka_encap_set_nexthop - 00, ec80
+ig_ctl.ig_ctl_ipv6.tbl_ipv6_fib_lpm entry 0xf 20 packets | Action entry: ig_ctl.ig_ctl_ipv6.act_ipv6_polka_encap_set_nexthop - 00, 315c
+ig_ctl.ig_ctl_ipv6.tbl_ipv6_fib_lpm entry 0x18 40 packets | Action entry: ig_ctl.ig_ctl_ipv6.act_ipv6_polka_encap_set_nexthop - 00, 95cf
+ig_ctl.ig_ctl_ipv6.tbl_ipv6_fib_lpm entry 0x1b 1141 packets | Action entry: ig_ctl.ig_ctl_ipv6.act_ipv6_polka_encap_set_nexthop - 00, 624f
+== PoT headend routes (potroute: IPv4 / IPv6, host and LPM)
+ig_ctl.ig_ctl_ipv4.tbl_ipv4_fib_lpm entry 0x11 55 packets | Action entry: ig_ctl.ig_ctl_ipv4.act_ipv4_pot_encap_set_nexthop - 00, ec8a, 65, 01, 00, 00
+ig_ctl.ig_ctl_ipv6.tbl_ipv6_fib_lpm entry 0x15 55 packets | Action entry: ig_ctl.ig_ctl_ipv6.act_ipv6_pot_encap_set_nexthop - 00, 5b46, 66, 01, 00, 00
+== PoT tables
+tbl_pot_port: Dumping entry 0x0
+tbl_pot_port: Match key:
+tbl_pot_port: * scalars.ingress_metadata_t.ingress_id: EXACT     0001
+tbl_pot_port: Action entry: ig_ctl.ig_ctl_polka.act_pot_port - 01, 00, 010001, 00
+tbl_pot_port: Dumping entry 0x1
+tbl_pot_port: Match key:
+tbl_pot_port: * scalars.ingress_metadata_t.ingress_id: EXACT     0002
+tbl_pot_port: Action entry: ig_ctl.ig_ctl_polka.act_pot_port - 01, 00, 010001, 01
+tbl_pot_port: Dumping entry 0x2
+tbl_pot_port: Match key:
+tbl_pot_port: * scalars.ingress_metadata_t.ingress_id: EXACT     0003
+tbl_pot_port: Action entry: ig_ctl.ig_ctl_polka.act_pot_port - 01, 00, 010001, 02
+tbl_pot_port: Dumping entry 0x3
+tbl_pot_port: Match key:
+tbl_pot_port: * scalars.ingress_metadata_t.ingress_id: EXACT     0004
+tbl_pot_port: Action entry: ig_ctl.ig_ctl_polka.act_pot_port - 01, 00, 010001, 03
+tbl_pot_port: Action entry: NoAction - 
+tbl_pot_prof: Dumping entry 0x0
+tbl_pot_prof: Match key:
+tbl_pot_prof: * scalars.ingress_metadata_t.vrf: EXACT     0001
+tbl_pot_prof: * pot.profile                   : EXACT     0000006f
+tbl_pot_prof: Action entry: ig_ctl.ig_ctl_polka.act_pot_prof - 01, 00, 01, 00, 00, 00
+tbl_pot_prof: Dumping entry 0x1
+tbl_pot_prof: Match key:
+tbl_pot_prof: * scalars.ingress_metadata_t.vrf: EXACT     0001
+tbl_pot_prof: * pot.profile                   : EXACT     00000071
+tbl_pot_prof: Action entry: ig_ctl.ig_ctl_polka.act_pot_prof - 01, 00, 01, edb3edb3, 7c3a0455, 01
+tbl_pot_prof: Action entry: NoAction - 
+tbl_pot_prot: Dumping entry 0x0
+tbl_pot_prot: Match key:
+tbl_pot_prot: * scalars.ingress_metadata_t.vrf: EXACT     0001
+tbl_pot_prot: * polka.routeid                 : EXACT     00000000000000000000000000000000
+tbl_pot_prot: Action entry: ig_ctl.ig_ctl_polka.act_pot_prot - 01, 00
+tbl_pot_prot: Dumping entry 0x1
+tbl_pot_prot: Match key:
+tbl_pot_prot: * scalars.ingress_metadata_t.vrf: EXACT     0001
+tbl_pot_prot: * polka.routeid                 : EXACT     000000000000000000000000edb3edb3
+tbl_pot_prot: Action entry: ig_ctl.ig_ctl_polka.act_pot_prot - 01, 01
+tbl_pot_prot: Action entry: NoAction - 
+== PoT counters (cells not zero; port slot*8 + 0 transit 1 ttl 2 malformed 3 unsupported 4 unknown-profile;
+   profile slot*8 + 0 pass 1 fail 2 route-mismatch 3 stale-epoch 4 alg-mismatch; protected slot: missing)
+ig_ctl.ig_ctl_polka.pot_port_stats[0]= (17340 bytes, 30 packets)
+ig_ctl.ig_ctl_polka.pot_prof_stats[0]= (2654036 bytes, 2595 packets)
+ig_ctl.ig_ctl_polka.pot_prof_stats[10]= (1100 bytes, 10 packets)
+ig_ctl.ig_ctl_polka.pot_prot_stats[0]= (980 bytes, 10 packets)
+== PoT lease (deadline, BMv2 microseconds) and switch time
+RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 135823557
+== interface packet counters (eth2 = CPU port 64, eth3..eth6 = ports 1..4)
+eth2 rx=1182 tx=1165
+eth3 rx=546 tx=524
+eth4 rx=528 tx=523
+eth5 rx=2763 tx=2761
+eth6 rx=2688 tx=2688

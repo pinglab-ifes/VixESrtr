@@ -424,6 +424,44 @@ public class ipFwd implements Runnable, Comparable<ipFwd> {
     public boolean mplsPropTtl = true;
 
     /**
+     * proof of transit label steering disabled in this vrf (ADR-0008)
+     */
+    public boolean potSteerOff;
+
+    /**
+     * proof of transit steered labels: label, prefixes, previous action, its
+     * next hop and outgoing label
+     */
+    public List<String> potSteerRows = new ArrayList<String>();
+
+    /**
+     * protected prefixes whose labels are not steered, steering disabled
+     */
+    public List<String> potSteerExposed = new ArrayList<String>();
+
+    /**
+     * this vrf has pot routes, so a label change may change the steering
+     */
+    public boolean potSteerWatch;
+
+    /**
+     * proof of transit protected prefixes of this vrf, from its static
+     * routes, recomputed with the table (ADR-0009 section 1)
+     */
+    public List<org.freertr.pot.potGuard.entry> potGuarded = new ArrayList<org.freertr.pot.potGuard.entry>();
+
+    /**
+     * a label of this vrf changed its forwarding: recompute the steering
+     * (ADR-0008) even when no route of the vrf changed
+     */
+    public void potSteerKick() {
+        if (!potSteerWatch) {
+            return;
+        }
+        triggerUpdate.wakeup();
+    }
+
+    /**
      * mpls extended report
      */
     public boolean mplsExtRep = true;
@@ -2130,6 +2168,12 @@ public class ipFwd implements Runnable, Comparable<ipFwd> {
                 cntrT.drop(pck, counter.reasons.noRoute);
                 return;
             }
+            if (org.freertr.pot.potGuard.isGuard(prf)) {
+                // a protected prefix without a usable proof of transit route (ADR-0009 section 5)
+                org.freertr.pot.potGuard.countDrop(fwd, prf.prefix);
+                cntrT.drop(pck, counter.reasons.noIface);
+                return;
+            }
             if (prf.best.rouTab != null) {
                 prf = prf.best.rouTab.actualU.route(prf.best.nextHop);
                 if (prf == null) {
@@ -2472,6 +2516,10 @@ public class ipFwd implements Runnable, Comparable<ipFwd> {
             return;
         }
         if (prf.best.iface == null) {
+            if (org.freertr.pot.potGuard.isGuard(prf)) {
+                // a protected prefix without a usable proof of transit route (ADR-0009 section 5)
+                org.freertr.pot.potGuard.countDrop(this, prf.prefix);
+            }
             doDrop(pck, rxIfc, counter.reasons.noIface, 0);
             return;
         }

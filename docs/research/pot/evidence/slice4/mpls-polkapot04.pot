@@ -1,0 +1,65 @@
+pot-test mpls-polkapot04
+pot-expect r4 corr pass=0 fail>0 route-mismatch=0 stale-epoch=0 alg-mismatch=0 unresolved=0 disabled=0 missing=0
+pot-expect r4 ctl pass>0 fail=0 route-mismatch=0 stale-epoch=0 alg-mismatch=0 unresolved=0 disabled=0 missing=0
+pot-expect r2 ethernet1 transit=0
+pot-expect r2 ethernet2 transit=0
+pot-expect r2 ethernet3 transit=0
+pot-expect r3 ethernet3 transit>0 ttl-expired=0 malformed=0 unsupported=0 unknown-profile=0
+pot-router r2
+r2#
+r2#
+r2#show polka pot counters
+r2#show polka pot counters
+2026-12-20 05:51:18.707
+ |~~~~~~~~~|~~~~~~|~~~~~~|~~~~~~~~~~~~~~~~|~~~~~~~~~~~~~|~~~~~~~~~~~~~~|~~~~~~~~~~~~|~~~~~~~~~~|~~~~~~~~~|
+ | profile | pass | fail | route-mismatch | stale-epoch | alg-mismatch | unresolved | disabled | missing |
+ |---------|------|------|----------------|-------------|--------------|------------|----------|---------|
+ |_________|______|______|________________|_____________|______________|____________|__________|_________|
+ |~~~~~~~~~~~|~~~~~~~~~~~~~~~~~|~~~~~~~~~|~~~~~~~~~~~~~|~~~~~~~~~~~|~~~~~~~~~~~~~|~~~~~~~~~~~~~~~~~|
+ | interface | algorithms      | transit | ttl-expired | malformed | unsupported | unknown-profile |
+ |-----------|-----------------|---------|-------------|-----------|-------------|-----------------|
+ | ethernet1 | crc4ever-crc32c | 0       | 0           | 0         | 0           | 0               |
+ | ethernet2 | crc4ever-crc32c | 0       | 0           | 0         | 0           | 0               |
+ | ethernet3 | crc4ever-crc32c | 0       | 0           | 0         | 0           | 0               |
+ |___________|_________________|_________|_____________|___________|_____________|_________________|
+r2#
+r2#
+pot-router r3
+r3#
+r3#
+r3#show polka pot counters
+r3#show polka pot counters
+2026-12-20 05:51:18.727
+ |~~~~~~~~~|~~~~~~|~~~~~~|~~~~~~~~~~~~~~~~|~~~~~~~~~~~~~|~~~~~~~~~~~~~~|~~~~~~~~~~~~|~~~~~~~~~~|~~~~~~~~~|
+ | profile | pass | fail | route-mismatch | stale-epoch | alg-mismatch | unresolved | disabled | missing |
+ |---------|------|------|----------------|-------------|--------------|------------|----------|---------|
+ |_________|______|______|________________|_____________|______________|____________|__________|_________|
+ |~~~~~~~~~~~|~~~~~~~~~~~~~~~~~|~~~~~~~~~|~~~~~~~~~~~~~|~~~~~~~~~~~|~~~~~~~~~~~~~|~~~~~~~~~~~~~~~~~|
+ | interface | algorithms      | transit | ttl-expired | malformed | unsupported | unknown-profile |
+ |-----------|-----------------|---------|-------------|-----------|-------------|-----------------|
+ | ethernet1 | crc4ever-crc32c | 0       | 0           | 0         | 0           | 0               |
+ | ethernet2 | crc4ever-crc32c | 0       | 0           | 0         | 0           | 0               |
+ | ethernet3 | crc4ever-crc32c | 15      | 0           | 0         | 0           | 0               |
+ |___________|_________________|_________|_____________|___________|_____________|_________________|
+r3#
+r3#
+pot-router r4
+r4#
+r4#
+r4#show polka pot counters
+r4#show polka pot counters
+2026-12-20 05:51:18.747
+ |~~~~~~~~~|~~~~~~|~~~~~~|~~~~~~~~~~~~~~~~|~~~~~~~~~~~~~|~~~~~~~~~~~~~~|~~~~~~~~~~~~|~~~~~~~~~~|~~~~~~~~~|
+ | profile | pass | fail | route-mismatch | stale-epoch | alg-mismatch | unresolved | disabled | missing |
+ |---------|------|------|----------------|-------------|--------------|------------|----------|---------|
+ | corr    | 0    | 5    | 0              | 0           | 0            | 0          | 0        | 0       |
+ | ctl     | 10   | 0    | 0              | 0           | 0            | 0          | 0        | 0       |
+ |_________|______|______|________________|_____________|______________|____________|__________|_________|
+ |~~~~~~~~~~~|~~~~~~~~~~~~~~~~~|~~~~~~~~~|~~~~~~~~~~~~~|~~~~~~~~~~~|~~~~~~~~~~~~~|~~~~~~~~~~~~~~~~~|
+ | interface | algorithms      | transit | ttl-expired | malformed | unsupported | unknown-profile |
+ |-----------|-----------------|---------|-------------|-----------|-------------|-----------------|
+ | ethernet1 | crc4ever-crc32c | 0       | 0           | 0         | 0           | 0               |
+ | ethernet2 | crc4ever-crc32c | 0       | 0           | 0         | 0           | 0               |
+ |___________|_________________|_________|_____________|___________|_____________|_________________|
+r4#
+r4#

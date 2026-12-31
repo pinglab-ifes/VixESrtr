@@ -1,0 +1,10 @@
+== ../binTmp/p4lang-potreconn01-r3-eth1.pcap: 814 frames
+     10  type 8847 labels 712628         4321::101 > 4321::103
+     10  type 8847 labels 986833         2.2.2.101 > 2.2.2.103
+    175  type 88b5 labels -              2.2.2.204 > 2.2.2.203
+     85  type 88b5 labels -              4321::204 > 4321::203
+  ok   type=88b5 src=2.2.2.204 dst=2.2.2.203 min=10: 175 frames
+  ok   type=88b5 src=4321::204 dst=4321::203 min=10: 85 frames
+  ok   type=0800 src=2.2.2.204 dst=2.2.2.203 min=0: 0 frames
+  ok   type=86dd src=4321::204 dst=4321::203 min=0: 0 frames
+mpls checks: ok

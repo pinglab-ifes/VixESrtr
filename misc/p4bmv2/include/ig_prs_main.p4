@@ -68,6 +68,8 @@ ETHERTYPE_PPPOE_DATA :
             prs_pppoeData;
 ETHERTYPE_POLKA :
             prs_polka;
+ETHERTYPE_POLKA_POT :
+            prs_polka_pot;
 ETHERTYPE_NSH :
             prs_nsh;
 ETHERTYPE_MPLS_UCAST :
@@ -106,6 +108,8 @@ ETHERTYPE_PPPOE_DATA :
             prs_pppoeData;
 ETHERTYPE_POLKA :
             prs_polka;
+ETHERTYPE_POLKA_POT :
+            prs_polka_pot;
 ETHERTYPE_NSH :
             prs_nsh;
 ETHERTYPE_MPLS_UCAST :
@@ -143,6 +147,8 @@ ETHERTYPE_PPPOE_DATA :
             prs_pppoeData;
 ETHERTYPE_POLKA :
             prs_polka;
+ETHERTYPE_POLKA_POT :
+            prs_polka_pot;
 ETHERTYPE_NSH :
             prs_nsh;
 ETHERTYPE_MPLS_UCAST :
@@ -243,6 +249,31 @@ ETHERTYPE_MPLS_UCAST:
             prs_mpls0;
 ETHERTYPE_NSH:
             prs_nsh;
+ETHERTYPE_IPV4:
+            prs_ipv4;
+ETHERTYPE_IPV6:
+            prs_ipv6;
+        default:
+            accept;
+        }
+    }
+
+    state prs_polka_pot {
+        // set first: a frame too short for the headers is still a pot frame, malformed
+        ig_md.pot_valid = 1;
+        pkt.extract(hdr.polka);
+        pkt.extract(hdr.pot);
+        transition select(hdr.pot.version, hdr.pot.reserved, hdr.pot.len) {
+            (4w1, 4w0, 8w4): prs_pot_body;
+            default: accept;     // the ingress counts it as malformed and drops it
+        }
+    }
+
+    state prs_pot_body {
+        pkt.extract(hdr.pot_body);
+        transition select(hdr.polka.proto) {
+ETHERTYPE_MPLS_UCAST:
+            prs_mpls0;
 ETHERTYPE_IPV4:
             prs_ipv4;
 ETHERTYPE_IPV6:

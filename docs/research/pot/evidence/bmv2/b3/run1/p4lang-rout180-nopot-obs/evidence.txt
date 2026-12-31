@@ -1,0 +1,17 @@
+== tbl_polka (transit and egress decode)
+== PolKA headend routes (IPv4 / IPv6 LPM)
+== PoT headend routes (potroute: IPv4 / IPv6, host and LPM)
+== PoT tables
+tbl_pot_port: Action entry: NoAction - 
+tbl_pot_prof: Action entry: NoAction - 
+tbl_pot_prot: Action entry: NoAction - 
+== PoT counters (cells not zero; port slot*8 + 0 transit 1 ttl 2 malformed 3 unsupported 4 unknown-profile;
+   profile slot*8 + 0 pass 1 fail 2 route-mismatch 3 stale-epoch 4 alg-mismatch; protected slot: missing)
+== PoT lease (deadline, BMv2 microseconds) and switch time
+RuntimeCmd: ig_ctl.ig_ctl_pot_lease.pot_lease[0]= 0
+== interface packet counters (eth2 = CPU port 64, eth3..eth6 = ports 1..4)
+eth2 rx=1716 tx=1684
+eth3 rx=1652 tx=1653
+eth4 rx=1649 tx=1656
+eth5 rx=3930 tx=3940
+eth6 rx=3877 tx=3888

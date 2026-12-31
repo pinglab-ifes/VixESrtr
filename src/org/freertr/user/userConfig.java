@@ -33,6 +33,7 @@ import org.freertr.cfg.cfgObjnet;
 import org.freertr.cfg.cfgObjprt;
 import org.freertr.cfg.cfgPlymp;
 import org.freertr.cfg.cfgPool;
+import org.freertr.cfg.cfgPotProf;
 import org.freertr.cfg.cfgPrcss;
 import org.freertr.cfg.cfgPrfxlst;
 import org.freertr.cfg.cfgProxy;
@@ -792,6 +793,8 @@ public class userConfig {
         l.add(null, false, 2, new int[]{-1}, "<name:vpd>", "name of client");
         l.add(null, false, 1, new int[]{2}, "proxy-profile", "proxy profile parameters");
         l.add(null, false, 2, new int[]{-1}, "<name:prx>", "name of profile");
+        l.add(null, false, 1, new int[]{2}, "pot-profile", "proof of transit profile parameters");
+        l.add(null, false, 2, new int[]{-1}, "<name:ptp>", "name of profile");
         l.add(null, false, 1, new int[]{2}, "time-map", "time map parameters");
         l.add(null, false, 2, new int[]{-1}, "<name:tm>", "name of profile");
         l.add(null, false, 1, new int[]{2}, "crypto", "cryptographic configuration");
@@ -1189,6 +1192,14 @@ public class userConfig {
             submode = cfgAll.proxyFind(cmd.word(), commits == null);
             if (submode == null) {
                 cmd.error("bad proxy name");
+                return;
+            }
+            return;
+        }
+        if (a.equals("pot-profile")) {
+            submode = cfgAll.potProfFind(cmd.word(), commits == null);
+            if (submode == null) {
+                cmd.error("bad profile name");
                 return;
             }
             return;
@@ -1934,6 +1945,14 @@ public class userConfig {
         }
         if (a.equals("proxy-profile")) {
             cfgProxy prf = cfgAll.proxyDel(cmd.word());
+            if (prf == null) {
+                cmd.error("no such profile");
+                return;
+            }
+            return;
+        }
+        if (a.equals("pot-profile")) {
+            cfgPotProf prf = cfgAll.potProfDel(cmd.word());
             if (prf == null) {
                 cmd.error("no such profile");
                 return;

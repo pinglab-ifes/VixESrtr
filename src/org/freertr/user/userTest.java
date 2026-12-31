@@ -107,6 +107,8 @@ import org.freertr.pack.packTls;
 import org.freertr.pipe.pipeLine;
 import org.freertr.pipe.pipeSide;
 import org.freertr.pipe.pipeWindow;
+import org.freertr.pot.potTest;
+import org.freertr.pot.potVectors;
 import org.freertr.sec.secSsh;
 import org.freertr.sec.secTls;
 import org.freertr.tab.tabRoute;
@@ -656,6 +658,81 @@ public class userTest {
             syncInt cnt = new syncInt(0);
             doTestRouting(msk, new userTestCnt(cnt), new tabRoute<userTestCnt>("test"), add, fnd, idx, dmp);
             cmd.error(cnt.get() + " compares");
+            return null;
+        }
+        if (a.equals("pot")) {
+            a = cmd.word();
+            if (a.equals("header")) {
+                List<String> res = potTest.testHeader();
+                for (int i = 0; i < res.size(); i++) {
+                    cmd.error(res.get(i));
+                }
+                return null;
+            }
+            if (a.equals("capability")) {
+                List<String> res = potTest.testCapability();
+                for (int i = 0; i < res.size(); i++) {
+                    cmd.error(res.get(i));
+                }
+                return null;
+            }
+            if (a.equals("crc4ever")) {
+                List<String> res = potTest.testCrc4ever();
+                for (int i = 0; i < res.size(); i++) {
+                    cmd.error(res.get(i));
+                }
+                return null;
+            }
+            if (a.equals("golden")) {
+                List<String> res = potTest.testGolden();
+                for (int i = 0; i < res.size(); i++) {
+                    cmd.error(res.get(i));
+                }
+                return null;
+            }
+            if (a.equals("message")) {
+                List<String> res = potTest.testMessage();
+                for (int i = 0; i < res.size(); i++) {
+                    cmd.error(res.get(i));
+                }
+                return null;
+            }
+            if (a.equals("kat")) {
+                List<String> res = potTest.testKat(cmd.word());
+                for (int i = 0; i < res.size(); i++) {
+                    cmd.error(res.get(i));
+                }
+                return null;
+            }
+            if (a.equals("vectors")) {
+                a = cmd.word();
+                List<String> res = potVectors.generate(a);
+                if (res == null) {
+                    cmd.error("unknown or not implemented: " + a);
+                    return null;
+                }
+                a = cmd.word();
+                if (a.length() < 1) {
+                    for (int i = 0; i < res.size(); i++) {
+                        cmd.pipe.linePut(res.get(i));
+                    }
+                    return null;
+                }
+                if (bits.buf2txt(true, res, a)) {
+                    cmd.error("error writing " + a);
+                    return null;
+                }
+                cmd.error(res.size() + " lines written to " + a);
+                return null;
+            }
+            if (a.equals("profile")) {
+                List<String> res = potTest.testProfile();
+                for (int i = 0; i < res.size(); i++) {
+                    cmd.error(res.get(i));
+                }
+                return null;
+            }
+            cmd.badCmd();
             return null;
         }
         if (a.equals("pipeline")) {

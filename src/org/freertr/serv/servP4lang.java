@@ -3,13 +3,17 @@ package org.freertr.serv;
 import java.util.ArrayList;
 import org.freertr.util.keyword;
 import java.util.List;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import org.freertr.addr.addrIP;
 import org.freertr.addr.addrMac;
+import org.freertr.clnt.clntPolka;
 import org.freertr.cfg.cfgAceslst;
 import org.freertr.cfg.cfgAll;
 import org.freertr.cfg.cfgBndl;
 import org.freertr.cfg.cfgBrdg;
 import org.freertr.cfg.cfgIfc;
+import org.freertr.cfg.cfgPotProf;
 import org.freertr.cfg.cfgPrfxlst;
 import org.freertr.cfg.cfgRoump;
 import org.freertr.cfg.cfgRouplc;
@@ -30,6 +34,11 @@ import org.freertr.ip.ipMpls;
 import org.freertr.pack.packHolder;
 import org.freertr.pipe.pipeLine;
 import org.freertr.pipe.pipeSide;
+import org.freertr.pot.potAlgorithm;
+import org.freertr.pot.potCapability;
+import org.freertr.pot.potHeader;
+import org.freertr.pot.potInstall;
+import org.freertr.pot.potMsg;
 import org.freertr.prt.prtGenConn;
 import org.freertr.prt.prtServS;
 import org.freertr.tab.tabGen;
@@ -167,6 +176,16 @@ public class servP4lang extends servGeneric implements prtServS, servGenFwdr, if
      * last capability
      */
     protected String capability = null;
+
+    /**
+     * last capability, split into tokens
+     */
+    protected TreeSet<String> capTokens = new TreeSet<String>();
+
+    /**
+     * last pot limits: profiles, shares, keys; null if not announced
+     */
+    protected int[] potLimits = null;
 
     /**
      * last platform
@@ -1162,6 +1181,410 @@ public class servP4lang extends servGeneric implements prtServS, servGenFwdr, if
     }
 
     /**
+     * check a capability token of the dataplane
+     *
+     * @param tok token
+     * @return true if announced
+     */
+    public boolean hasCapability(String tok) {
+        return capTokens.contains(tok);
+    }
+
+    /**
+     * proof of transit installation state; kept across connections so
+     * operation numbers keep increasing, cleared at each new connection
+     */
+    protected final potInstall potInst = new potInstall();
+
+    /**
+     * proof of transit entries sent on this connection: identity to table,
+     * full key and arguments
+     */
+    protected final TreeMap<String, String[]> potSent = new TreeMap<String, String[]>();
+
+    /**
+     * proof of transit counters reported by the dataplane
+     */
+    protected final TreeMap<String, String> potCounters = new TreeMap<String, String>();
+
+    /**
+     * route attribute marking a proof of transit route that is not offloaded:
+     * it goes to the dataplane as a punt (myaddr), so the java software path
+     * keeps the proof and no less specific route forwards it as plain ip
+     * (ADR-0006 section 4); not an ethertype, so never a real attribute
+     */
+    public final static int potPunt = 0x188b5;
+
+    /**
+     * prefixes of proof of transit routes punted to the java software path:
+     * table vrf prefix to operation (0 when never offloaded) and reason
+     */
+    protected final TreeMap<String, String[]> potFallback = new TreeMap<String, String[]>();
+
+    /**
+     * owner of the dataplane key of each protected prefix (ADR-0009 section
+     * 3): afi vrf prefix to kind (pot, punt), reason, and for a potroute the
+     * table, the key and the arguments after the operation of its deletion
+     */
+    protected final TreeMap<String, String[]> potOwn = new TreeMap<String, String[]>();
+
+    /**
+     * the forwarder of a dataplane vrf
+     *
+     * @param afi 4 or 6
+     * @param vrf dataplane vrf
+     * @return forwarder, null if not exported
+     */
+    protected org.freertr.ip.ipFwd potVrfFwd(String afi, int vrf) {
+        for (int i = 0; i < expVrf.size(); i++) {
+            servP4langVrf v = expVrf.get(i);
+            if ((v == null) || (v.id != vrf) || (v.vrf == null)) {
+                continue;
+            }
+            return afi.equals("4") ? v.vrf.fwd4 : v.vrf.fwd6;
+        }
+        return null;
+    }
+
+    /**
+     * get the owners of the protected keys of this dataplane
+     *
+     * @param lst list to append to: afi vrf prefix, server, kind, reason
+     */
+    public void getPotOwn(List<String> lst) {
+        for (java.util.Map.Entry<String, String[]> m : potOwn.entrySet()) {
+            String[] v = m.getValue();
+            lst.add(m.getKey() + " " + srvName + " " + v[0] + " " + v[1]);
+        }
+    }
+
+    /**
+     * invalid potstate lines received
+     */
+    protected long potBadState;
+
+    /**
+     * milliseconds to wait for a potstate answer
+     */
+    public final static int potTimeout = 5000;
+
+    /**
+     * milliseconds before an entry left without answer is sent again
+     */
+    public final static int potRetry = 30000;
+
+    /**
+     * check if the dataplane speaks the proof of transit messages
+     *
+     * @return true if pot-v1 and the framework were announced
+     */
+    public boolean potReady() {
+        return hasCapability(potMsg.tokVersion) && hasCapability(potCapability.tokFramework);
+    }
+
+    /**
+     * check if the dataplane may encapsulate for a profile at the headend
+     *
+     * @param alg algorithm
+     * @param policy policy
+     * @return true if every token needed was announced
+     */
+    public boolean potCanEncap(int alg, int policy) {
+        if (!potReady()) {
+            return false;
+        }
+        String tok = potCapability.algToken(alg);
+        if ((tok == null) || !hasCapability(tok)) {
+            return false;
+        }
+        if (policy == potCapability.polEnforce) {
+            return hasCapability(potCapability.tokEnforce);
+        }
+        return policy == potCapability.polMonitor;
+    }
+
+    /**
+     * check if an interface is a polka tunnel with proof of transit
+     *
+     * @param ifc interface of a route
+     * @return true if it is
+     */
+    protected static boolean potTunnel(tabRouteIface ifc) {
+        if (ifc == null) {
+            return false;
+        }
+        for (int i = 0; i < cfgAll.ifaces.size(); i++) {
+            cfgIfc c = cfgAll.ifaces.get(i);
+            if ((c == null) || (c.tunPolka == null)) {
+                continue;
+            }
+            if ((c.fwdIf4 != ifc) && (c.fwdIf6 != ifc)) {
+                continue;
+            }
+            return c.tunPolka.potActive();
+        }
+        return false;
+    }
+
+    /**
+     * the punt route of a proof of transit route that is not offloaded
+     *
+     * @param rou route
+     * @return route marked potPunt
+     */
+    protected static tabRouteEntry<addrIP> potPuntRoute(tabRouteEntry<addrIP> rou) {
+        rou.best.attribAs = potPunt;
+        return rou;
+    }
+
+    /**
+     * record that a prefix went to the java software path
+     *
+     * @param afi 4 or 6
+     * @param vrf dataplane vrf
+     * @param pfx prefix as sent
+     * @param op operation of the potroute it replaces, 0 if none
+     * @param reason why
+     */
+    protected void potFallbackSet(String afi, int vrf, String pfx, long op, String reason) {
+        potFallback.put("potroute" + afi + " " + vrf + " " + pfx, new String[]{"" + op, reason});
+    }
+
+    /**
+     * forget a punted prefix
+     *
+     * @param afi 4 or 6
+     * @param vrf dataplane vrf
+     * @param pfx prefix as sent
+     */
+    protected void potFallbackDel(String afi, int vrf, String pfx) {
+        potFallback.remove("potroute" + afi + " " + vrf + " " + pfx);
+    }
+
+    /**
+     * get the punted proof of transit prefixes
+     *
+     * @param lst list to append to: entry, server, outcome, operation, reason
+     */
+    public void getPotFallback(List<String> lst) {
+        for (java.util.Map.Entry<String, String[]> m : potFallback.entrySet()) {
+            String[] v = m.getValue();
+            lst.add(m.getKey().replaceAll(" ", ":") + "|" + srvName + "|software|" + v[0] + "|" + v[1]);
+        }
+    }
+
+    /**
+     * the route of a proof of transit tunnel for the dataplane: a potroute
+     * when the dataplane can encapsulate for the profile, otherwise null and
+     * the caller punts it to the java dataplane; never a polroute
+     *
+     * @param tun tunnel
+     * @param rou route
+     * @return route with the pot fields after the routeid, null to keep it in
+     * software
+     */
+    protected tabRouteEntry<addrIP> potResultRoute(clntPolka tun, tabRouteEntry<addrIP> rou) {
+        cfgPotProf prf = tun.potProf;
+        if (prf == null) {
+            return null;
+        }
+        if (!potCanEncap(prf.algorithm, prf.policy)) {
+            return null;
+        }
+        rou.best.attribAs = potHeader.type;
+        tabRouteEntry<addrIP> res = tun.getResultRoute(rou);
+        if (res == null) {
+            return null;
+        }
+        byte[] rid = res.best.attribVal;
+        if ((rid == null) || (rid.length != 16)) {
+            return null;
+        }
+        byte[] body = potAlgorithm.headendBody(prf.algorithm, prf.id, rid);
+        if ((body == null) || (potMsg.encodeRouteTail(prf.id, prf.algorithm, prf.epoch, body) == null)) {
+            return null;
+        }
+        byte[] val = new byte[rid.length + 6 + body.length];
+        bits.byteCopy(rid, 0, val, 0, rid.length);
+        bits.msbPutD(val, 16, prf.id);
+        val[20] = (byte) prf.algorithm;
+        val[21] = (byte) prf.epoch;
+        bits.byteCopy(body, 0, val, 22, body.length);
+        res.best.attribVal = val;
+        return res;
+    }
+
+    /**
+     * check if the dataplane may verify a profile
+     *
+     * @param alg algorithm
+     * @param policy policy
+     * @return true if every token needed was announced
+     */
+    public boolean potCanVerify(int alg, int policy) {
+        if (!potReady()) {
+            return false;
+        }
+        String tok = potCapability.algToken(alg);
+        if ((tok == null) || !hasCapability(tok) || !hasCapability(potCapability.tokVerify)) {
+            return false;
+        }
+        if (policy == potCapability.polEnforce) {
+            return hasCapability(potCapability.tokEnforce);
+        }
+        return policy == potCapability.polMonitor;
+    }
+
+    /**
+     * find the exported vrf of a configured vrf
+     *
+     * @param v vrf
+     * @return exported vrf id, -1 if not exported
+     */
+    public int potFindVrf(cfgVrf v) {
+        if (v == null) {
+            return -1;
+        }
+        for (int i = 0; i < expVrf.size(); i++) {
+            servP4langVrf ntry = expVrf.get(i);
+            if (ntry.vrf == v) {
+                return ntry.id;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * egress state of a profile on this dataplane (ADR-0007 section 4)
+     *
+     * @param prf profile, resolved
+     * @return null if this dataplane does not forward the profile's vrf,
+     * enforceable, or the reason it is not
+     */
+    public String potEgressState(cfgPotProf prf) {
+        int vrf = potFindVrf(prf.vrf);
+        if (vrf < 0) {
+            return null;
+        }
+        if (!potReady()) {
+            return "not-ready";
+        }
+        if (!potCanVerify(prf.algorithm, prf.policy)) {
+            return "not-ready";
+        }
+        String key = potMsg.key(potMsg.tabProf, 0, vrf, prf.id, prf.algorithm, prf.epoch);
+        if (potInst.installed(potMsg.tabProf, key)) {
+            return "enforceable";
+        }
+        potInstall.entry e = potInst.get(potMsg.tabProf, key);
+        if ((e == null) || !key.equals(e.key)) {
+            return "not-installed";
+        }
+        return potInstall.state2string(e.state);
+    }
+
+    /**
+     * get the proof of transit installation rows
+     *
+     * @param lst list to append to: server, table, key, state, operation,
+     * reason
+     */
+    public void getPotInstall(List<String> lst) {
+        List<String[]> l = potInst.list();
+        for (int i = 0; i < l.size(); i++) {
+            String[] r = l.get(i);
+            lst.add(srvName + "|" + r[0] + "|" + r[1].replaceAll(" ", ":") + "|" + r[2] + "|" + r[3] + "|" + r[4]);
+        }
+    }
+
+    /**
+     * get the state of a steered label in this dataplane (ADR-0008)
+     *
+     * @param label label
+     * @param fwd vrf of the label
+     * @return server and state: mylabel when sent as the vrf's own label,
+     * pending when not yet, null when the vrf is not exported here
+     */
+    public String getPotSteer(int label, ipFwd fwd) {
+        servP4langConn c = conn;
+        if (c == null) {
+            return null;
+        }
+        if (findVrf(fwd) == null) {
+            return null;
+        }
+        tabLabelEntry ntry = c.labels.find(new tabLabelEntry(label));
+        if (ntry == null) {
+            return srvName + ":pending";
+        }
+        if ((ntry.potSteer != null) && (ntry.nextHop == null)) {
+            return srvName + ":mylabel";
+        }
+        return srvName + ":pending";
+    }
+
+    /**
+     * get the proof of transit counters reported by the dataplane
+     *
+     * @param ports list to append port rows to: port, server, transit,
+     * ttl-expired, malformed, unsupported, unknown-profile
+     * @param profs list to append profile rows to: profile, server, pass,
+     * fail, route-mismatch, stale-epoch, alg-mismatch, missing, disabled
+     */
+    public void getPotDataplaneCounters(List<String> ports, List<String> profs) {
+        for (java.util.Map.Entry<String, String> m : potCounters.entrySet()) {
+            String[] k = m.getKey().split(" ");
+            String v = m.getValue().trim().replaceAll(" +", "|");
+            if (k[0].equals(potMsg.tabPort + "_cnt") && (k.length > 1)) {
+                ports.add("port:" + k[1] + "|" + srvName + "|" + v);
+                continue;
+            }
+            if (k[0].equals(potMsg.tabProf + "_cnt") && (k.length > 2)) {
+                profs.add("prof:" + k[1] + ":" + k[2] + "|" + srvName + "|" + v);
+            }
+        }
+    }
+
+    /**
+     * get the proof of transit answer counters
+     *
+     * @return server, ok, fail, no-ack, stale, unknown, mismatch, invalid
+     */
+    public String getPotAnswers() {
+        return srvName + "|" + potInst.getCounters() + "|" + potBadState;
+    }
+
+    /**
+     * get the proof of transit capabilities
+     *
+     * @return one row: server, platform, framework, profiles, enforce,
+     * verify, replay, limits
+     */
+    public String getPotCapabilities() {
+        String prof = "";
+        for (String s : capTokens) {
+            if (!s.startsWith(potCapability.tokFramework + "-")) {
+                continue;
+            }
+            if (s.equals(potCapability.tokEnforce) || s.equals(potCapability.tokVerify) || s.equals(potCapability.tokReplay) || s.equals(potMsg.tokVersion)) {
+                continue;
+            }
+            prof += " " + s.substring(potCapability.tokFramework.length() + 1);
+        }
+        prof = prof.trim();
+        if (prof.length() < 1) {
+            prof = "-";
+        }
+        String lim = "-";
+        if (potLimits != null) {
+            lim = potLimits[0] + "/" + potLimits[1] + "/" + potLimits[2];
+        }
+        return srvName + "|" + platform + "|" + hasCapability(potCapability.tokFramework) + "|" + prof + "|"
+                + hasCapability(potCapability.tokEnforce) + "|" + hasCapability(potCapability.tokVerify) + "|"
+                + hasCapability(potCapability.tokReplay) + "|" + lim;
+    }
+
+    /**
      * get generic show
      *
      * @return show
@@ -2092,6 +2515,10 @@ public class servP4lang extends servGeneric implements prtServS, servGenFwdr, if
         }
         servP4langIfc ifc = findIfc(rou.best.iface);
         if (ifc == null) {
+            if (potTunnel(rou.best.iface)) {
+                // a pot tunnel the dataplane does not know: punted, never left to a covering route
+                return potPuntRoute(rou);
+            }
             return rou;
         }
         if (ifc.ifc.type != tabRouteIface.ifaceType.tunnel) {
@@ -2119,6 +2546,15 @@ public class servP4lang extends servGeneric implements prtServS, servGenFwdr, if
             case polka:
                 if (ifc.ifc.tunPolka == null) {
                     return null;
+                }
+                if (ifc.ifc.tunPolka.potActive()) {
+                    // never offload a proof of transit tunnel as plain polka, and never leave it to
+                    // a less specific route: offloaded as potroute or punted (ADR-0006 section 4)
+                    tabRouteEntry<addrIP> res = potResultRoute(ifc.ifc.tunPolka, rou.copyBytes(tabRoute.addType.notyet));
+                    if (res != null) {
+                        return res;
+                    }
+                    return potPuntRoute(rou);
                 }
                 rou.best.attribAs = ifcPolka.type;
                 return ifc.ifc.tunPolka.getResultRoute(rou);

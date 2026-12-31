@@ -26,6 +26,7 @@ jobs:
       java: ${{ steps.diff.outputs.java }}
       native: ${{ steps.diff.outputs.native }}
       bmv2: ${{ steps.diff.outputs.bmv2 }}
+      tofino: ${{ steps.diff.outputs.tofino }}
     steps:
     - name: Checkout repository
       uses: actions/checkout@v6
@@ -48,6 +49,7 @@ jobs:
           echo "java=true" >> "$GITHUB_OUTPUT"
           echo "native=true" >> "$GITHUB_OUTPUT"
           echo "bmv2=true" >> "$GITHUB_OUTPUT"
+          echo "tofino=true" >> "$GITHUB_OUTPUT"
           exit 0
         fi
         files=$(git diff --name-only "$base" HEAD)
@@ -55,13 +57,16 @@ jobs:
         echo "$files"
         java=false
         native=false
-        if echo "$files" | grep -qE '^(src/|cfg/|\.github/workflows/vixesrtr-ci\.yml$)'; then java=true; fi
+        if echo "$files" | grep -qE '^(src/|cfg/|misc/pot/|misc/forward/pot_|\.github/scripts/pot-expect\.py$|\.github/workflows/vixesrtr-ci\.yml$)'; then java=true; fi
         if echo "$files" | grep -qE '^(misc/(forward|iface|native|utils|serial)/|cfg/p4lang|\.github/workflows/vixesrtr-ci\.yml$)'; then native=true; fi
         bmv2=false
-        if echo "$files" | grep -qE '^(misc/p4bmv2/|cfg/p4lang1\.ini$|\.github/workflows/vixesrtr-ci\.yml$)'; then bmv2=true; fi
+        if echo "$files" | grep -qE '^(misc/p4bmv2/|cfg/p4lang1\.ini$|misc/pot/potref\.py$|misc/forward/pot_vectors_crc4ever\.txt$|\.github/workflows/vixesrtr-ci\.yml$)'; then bmv2=true; fi
         echo "java=$java" >> "$GITHUB_OUTPUT"
         echo "native=$native" >> "$GITHUB_OUTPUT"
         echo "bmv2=$bmv2" >> "$GITHUB_OUTPUT"
+        tofino=false
+        if echo "$files" | grep -qE '^(misc/p4bf/|tools/tofino-model-test/|\.github/workflows/vixesrtr-ci\.yml$)'; then tofino=true; fi
+        echo "tofino=$tofino" >> "$GITHUB_OUTPUT"
 
   java-build:
     name: Java build
@@ -112,10 +117,123 @@ jobs:
     - name: Run mpls-polka self-tests
       working-directory: src
       run: |
+        # mpls-polka* also selects the proof of transit tests mpls-polkapot*.
         # The router console closes its output when stdin reaches EOF, so keep stdin open
         # with a process substitution (bash does not wait for it once java exits).
         java -Xmx1024m -jar rtr.jar test tester mpls-polka retry 3 < <(sleep 86400) 2>&1 | tee tester.log
         ../.github/scripts/tester-result.sh tester.log
+
+    - name: Run proof of transit message tests with the test dataplane
+      working-directory: src
+      run: |
+        # misc/pot/potmockdp.py announces pot-v1 and answers potstate by profile id (ADR-0006)
+        java -Xmx1024m -jar rtr.jar test tester p4lang-potmock other p4lang-potmock.ini retry 3 < <(sleep 86400) 2>&1 | tee tester-mock.log
+        ../.github/scripts/tester-result.sh tester-mock.log
+        python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-potmock*.tst
+
+    - name: Check proof of transit counters
+      working-directory: src
+      run: |
+        # without pipefail the tee would hide a failed check (bash -e only, #86); both checks
+        # run and the summary is written before the step fails
+        set -o pipefail
+        rc=0
+        # every mpls-polkapot test writes its counters and expectations to ../binTmp/<test>.pot
+        python3 ../.github/scripts/pot-expect.py --base . ../cfg/mpls-polkapot*.tst | tee pot-expect.log || rc=1
+        # label stacks in the captures of the label steering tests (ADR-0008): which labelled
+        # packets entered proof of transit at the headend and which stayed mpls
+        python3 ../misc/pot/mplscheck.py --base . ../cfg/mpls-polkapot*.tst | tee mplscheck.log || rc=1
+        echo '```' >> "$GITHUB_STEP_SUMMARY"
+        grep -E '^(ok|FAIL)|^pot counters' pot-expect.log >> "$GITHUB_STEP_SUMMARY" || true
+        grep -E '^mpls checks' mplscheck.log >> "$GITHUB_STEP_SUMMARY" || true
+        echo '```' >> "$GITHUB_STEP_SUMMARY"
+        exit $rc
+
+    - name: Keep proof of transit evidence
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: pot-selftest-evidence
+        path: |
+          binTmp/*.pot
+          binTmp/*.pcap
+          src/tester.log
+          src/pot-expect.log
+          src/mplscheck.log
+        if-no-files-found: ignore
+        retention-days: 30
+
+  pot-unit:
+    name: PoT unit tests (Java)
+    needs: [ changes ]
+    if: needs.changes.outputs.java == 'true'
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v6
+
+    - name: Setup java
+      uses: actions/setup-java@v5
+      with:
+        distribution: 'temurin'
+        java-version: '25'
+
+    - name: Build router
+      working-directory: src
+      run: |
+        ./d.sh
+        ./cj.sh
+        ./cp.sh
+
+    - name: Run PoT unit tests
+      working-directory: src
+      run: |
+        rc=0
+        for t in header capability crc4ever profile golden message; do
+          # keep stdin open: the router console closes its output on EOF
+          java -Xmx1024m -jar rtr.jar test pot $t < <(sleep 120) 2>&1 | tr -d '\r' | tee pot-$t.log
+          line=$(grep -E "pot $t: [0-9]+ checks, [0-9]+ failed" pot-$t.log | tail -n 1)
+          echo "PoT $t: ${line#*pot $t: }" >> "$GITHUB_STEP_SUMMARY"
+          echo "$line" | grep -qE "pot $t: [1-9][0-9]* checks, 0 failed" || rc=1
+        done
+        exit $rc
+
+    - name: Check golden vectors are up to date
+      working-directory: src
+      run: |
+        # the java dataplane is the reference: any change in its behaviour changes the vectors.
+        # rtr.jar ends a test command with exit code 18 (finished); accept only 0 or 18, start
+        # from no file so a stale one cannot pass, and require the confirmation line.
+        out="$RUNNER_TEMP/pot_vectors_crc4ever.txt"
+        rm -f "$out"
+        rc=0
+        java -Xmx1024m -jar rtr.jar test pot vectors crc4ever "$out" < <(sleep 120) > vectors.log 2>&1 || rc=$?
+        cat vectors.log
+        if [ "$rc" != "0" ] && [ "$rc" != "18" ]; then echo "rtr.jar exited with $rc"; exit 1; fi
+        grep -qE "[0-9]+ lines written to $out" vectors.log
+        test -s "$out"
+        diff -u ../misc/forward/pot_vectors_crc4ever.txt "$out"
+
+    - name: Check vectors against the independent reference
+      run: |
+        # misc/pot/potref.py shares no code with java: it recomputes every java vector,
+        # and java checks the vectors it computes independently (both directions)
+        python3 -I misc/pot/potref.py selftest
+        python3 -I misc/pot/potref.py check misc/forward/pot_vectors_crc4ever.txt
+        python3 -I misc/pot/potref.py kat > "$RUNNER_TEMP/pot_kat_crc4ever.txt"
+        diff -u misc/forward/pot_kat_crc4ever.txt "$RUNNER_TEMP/pot_kat_crc4ever.txt"
+        cd src
+        java -Xmx1024m -jar rtr.jar test pot kat ../misc/forward/pot_kat_crc4ever.txt < <(sleep 120) 2>&1 | tr -d '\r' | tee kat.log
+        grep -qE "pot kat: [1-9][0-9]* checks, 0 failed" kat.log
+        echo "PoT kat: $(grep -oE '[0-9]+ checks, [0-9]+ failed' kat.log | tail -n 1)" >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Check generated self-tests are up to date
+      run: |
+        mkdir -p "$RUNNER_TEMP/polkapot"
+        python3 misc/pot/gentests.py "$RUNNER_TEMP/polkapot"
+        for f in "$RUNNER_TEMP"/polkapot/*.tst; do
+          diff -u "cfg/$(basename "$f")" "$f"
+        done
 
   native-build:
     name: Native dataplane build
@@ -180,6 +298,12 @@ jobs:
         cd ../misc/forward
         ./c.sh
         test -s ../../binTmp/p4udp.bin
+        test -s ../../binTmp/p4potvec.bin
+
+    - name: Check the p4emu proof of transit engine against the golden vectors
+      run: |
+        # every forward vector must match byte for byte, every verdict and drop reason too
+        ./binTmp/p4potvec.bin misc/forward/pot_vectors_crc4ever.txt
 
     - name: Run p4lang PolKA self-tests over p4emu (UDP)
       working-directory: src
@@ -189,6 +313,537 @@ jobs:
         # with a process substitution (bash does not wait for it once java exits).
         java -Xmx1024m -jar rtr.jar test tester p4lang-rout18 other p4lang5.ini discard 'p4lang-rout18[6-9]\.tst' retry 3 < <(sleep 86400) 2>&1 | tee tester.log
         ../.github/scripts/tester-result.sh tester.log
+        # #92: one family withdraws a polka index the other still uses; the dataplane keeps it
+        java -Xmx1024m -jar rtr.jar test tester p4lang-polkaidx other p4lang5.ini retry 3 < <(sleep 86400) 2>&1 | tee tester-idx.log
+        ../.github/scripts/tester-result.sh tester-idx.log
+
+    - name: Run proof of transit offload tests over p4emu (UDP)
+      working-directory: src
+      run: |
+        # p4udp announces crc4ever: polkapot01 has the dataplane encapsulate (potroute),
+        # polkapot02 has it update the proof in transit and verify it at the egress.
+        java -Xmx1024m -jar rtr.jar test tester p4lang-polkapot other p4lang5.ini retry 3 < <(sleep 86400) 2>&1 | tee tester-pot.log
+        ../.github/scripts/tester-result.sh tester-pot.log
+        python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-polkapot*.tst
+        # ADR-0009 tests 1, 2 and 8: the captures on r3, no plain ip to the protected prefixes while the
+        # tunnels are shut or the routes move (the guard punts them; phase 1 recorded them leaving by the
+        # covering route), and plain ip after the operator removed the routes (polkapot05)
+        python3 ../misc/pot/mplscheck.py --base . ../cfg/p4lang-polkapot0[4-8].tst
+
+    - name: ADR-0009 over p4emu (UDP), reconnection and ownership
+      working-directory: src
+      run: |
+        # regression tests 3 and 4: the controller clears its connection; misc/pot/respawn.sh
+        # (p4lang5r.ini) starts the engine again (a restart with empty tables), and the engine's
+        # log keeps the order of what java sends it: the guards first, no plain ip on r3's link
+        RESPAWN_LOG=$PWD/../binTmp/p4lang-potreconn01-engine.log \
+          java -Xmx1024m -jar rtr.jar test tester p4lang-potreconn01 other p4lang5r.ini retry 3 < <(sleep 86400) 2>&1 | tee tester-reconn.log
+        ../.github/scripts/tester-result.sh tester-reconn.log
+        python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-potreconn01.tst
+        python3 ../misc/pot/mplscheck.py --base . ../cfg/p4lang-potreconn01.tst
+        python3 ../misc/pot/guardorder.py ../binTmp/p4lang-potreconn01-engine.log
+        # regression test 5: deletes of another kind on a protected key (a scripted controller);
+        # since ADR-0009 phase 3 the engine refuses them, the entry stays and ownership-refused grows
+        # (p4xdp: p4xdpvec.bin, "pot ownership"); java never sends one, so no engine log of the
+        # tests above may contain ownership-refused
+        if grep -l ownership-refused ../binTmp/p4lang-potreconn01-engine.log; then echo "::error::an engine refused a delete of java"; exit 1; fi
+        python3 -I ../misc/pot/ownership.py ../binTmp/p4udp.bin ../binTmp/ownership-engine.log
+
+    - name: Keep p4emu proof of transit evidence
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: pot-p4emu-evidence
+        path: |
+          binTmp/p4lang-polkapot*.pot
+          binTmp/p4lang-polkapot*.pcap
+          binTmp/p4lang-potreconn01*
+          binTmp/ownership-engine.log
+          src/tester-pot.log
+          src/tester-reconn.log
+        if-no-files-found: ignore
+        retention-days: 30
+
+  selftest-p4pcap:
+    name: PolKA dataplane self-tests (p4pcap)
+    needs: [ changes ]
+    if: needs.changes.outputs.java == 'true' || needs.changes.outputs.native == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v6
+
+    - name: Setup java
+      uses: actions/setup-java@v5
+      with:
+        distribution: 'temurin'
+        java-version: '25'
+
+    - name: Install native dependencies
+      run: |
+        sudo apt-get -y update
+        sudo apt-get -y install clang llvm libpcap-dev libssl-dev iproute2
+
+    - name: Build router, p4pcap and pcapInt
+      run: |
+        cd src
+        ./d.sh
+        ./cj.sh
+        ./cp.sh
+        cd ../misc/forward
+        ./c.sh
+        cd ../iface
+        ./c.sh || true
+        test -s ../../binTmp/p4emu.bin
+        test -s ../../binTmp/pcapInt.bin
+
+    - name: Allow unprivileged user namespaces
+      run: |
+        # Ubuntu restricts them through AppArmor; the tests run in a user and network
+        # namespace (misc/pot/netns-tester.sh), so the runner's own network is not touched
+        sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+        misc/pot/netns-tester.sh ip -br link
+
+    - name: Run p4lang PolKA self-tests over p4pcap (veth)
+      working-directory: src
+      run: |
+        # p4emu.bin is the libpcap shell; misc/pot/p4veth.sh puts each tester link on a veth pair
+        ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-rout18 other p4lang-pcap.ini discard 'p4lang-rout18[6-9]\.tst' retry 3 < <(sleep 86400) 2>&1 | tee tester-pcap.log
+        ../.github/scripts/tester-result.sh tester-pcap.log
+
+    - name: Run proof of transit tests over p4pcap (veth)
+      working-directory: src
+      run: |
+        ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-polkapot other p4lang-pcap.ini retry 3 < <(sleep 86400) 2>&1 | tee tester-pcap-pot.log
+        ../.github/scripts/tester-result.sh tester-pcap-pot.log
+        python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-polkapot*.tst
+        python3 ../misc/pot/mplscheck.py --base . ../cfg/p4lang-polkapot0[4-8].tst
+
+    - name: Measure the MTU limits through the dataplane (issue #34, not a gate)
+      run: |
+        misc/pot/mtu/run.sh p4lang-pcap | tee src/mtu-p4pcap.txt
+        { echo '### MTU limits over p4pcap (issue #34)'; echo '```'; cat src/mtu-p4pcap.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Keep p4pcap proof of transit evidence
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: pot-p4pcap-evidence
+        path: |
+          binTmp/p4lang-polkapot*.pot
+          binTmp/p4lang-polkapot*.pcap
+          src/tester-pcap*.log
+          src/mtu-p4pcap.txt
+        if-no-files-found: ignore
+        retention-days: 30
+
+  selftest-p4dpdk:
+    name: PolKA dataplane self-tests (p4dpdk)
+    needs: [ changes ]
+    if: needs.changes.outputs.java == 'true' || needs.changes.outputs.native == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v6
+
+    - name: Setup java
+      uses: actions/setup-java@v5
+      with:
+        distribution: 'temurin'
+        java-version: '25'
+
+    - name: Install native dependencies
+      run: |
+        sudo apt-get -y update
+        sudo apt-get -y install clang llvm libpcap-dev libssl-dev iproute2 dpdk-dev
+
+    - name: Build router, p4dpdk and pcapInt
+      run: |
+        cd src
+        ./d.sh
+        ./cj.sh
+        ./cp.sh
+        cd ../misc/forward
+        ./c.sh
+        cd ../iface
+        ./c.sh || true
+        test -s ../../binTmp/p4dpdk.bin
+        test -s ../../binTmp/pcapInt.bin
+
+    - name: Allow unprivileged user namespaces
+      run: |
+        # Ubuntu restricts them through AppArmor; the tests run in a user and network
+        # namespace (misc/pot/netns-tester.sh), so the runner's own network is not touched
+        sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+        misc/pot/netns-tester.sh ip -br link
+
+    - name: Run p4lang PolKA self-tests over p4dpdk (af_packet on veth)
+      working-directory: src
+      run: |
+        # p4dpdk.bin with the af_packet poll mode driver on veth pairs (misc/pot/p4veth.sh dpdk), --no-pci:
+        # no host nic is touched; without free hugepages it runs with --no-huge
+        ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-rout18 other p4lang-dpdk.ini discard 'p4lang-rout18[6-9]\.tst' retry 3 < <(sleep 86400) 2>&1 | tee tester-dpdk.log
+        ../.github/scripts/tester-result.sh tester-dpdk.log
+
+    - name: Run proof of transit tests over p4dpdk (af_packet on veth)
+      working-directory: src
+      run: |
+        ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-polkapot other p4lang-dpdk.ini retry 3 < <(sleep 86400) 2>&1 | tee tester-dpdk-pot.log
+        ../.github/scripts/tester-result.sh tester-dpdk-pot.log
+        python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-polkapot*.tst
+        python3 ../misc/pot/mplscheck.py --base . ../cfg/p4lang-polkapot0[4-8].tst
+
+    - name: Measure the MTU limits through the dataplane (issue #34, not a gate)
+      run: |
+        misc/pot/mtu/run.sh p4lang-dpdk | tee src/mtu-p4dpdk.txt
+        { echo '### MTU limits over p4dpdk (issue #34)'; echo '```'; cat src/mtu-p4dpdk.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Keep p4dpdk proof of transit evidence
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: pot-p4dpdk-evidence
+        path: |
+          binTmp/p4lang-polkapot*.pot
+          binTmp/p4lang-polkapot*.pcap
+          src/tester-dpdk*.log
+          src/mtu-p4dpdk.txt
+        if-no-files-found: ignore
+        retention-days: 30
+
+  selftest-p4xsk:
+    name: PolKA dataplane self-tests (p4xsk)
+    needs: [ changes ]
+    if: needs.changes.outputs.java == 'true' || needs.changes.outputs.native == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v6
+
+    - name: Setup java
+      uses: actions/setup-java@v5
+      with:
+        distribution: 'temurin'
+        java-version: '25'
+
+    - name: Install native dependencies
+      run: |
+        sudo apt-get -y update
+        sudo apt-get -y install clang llvm libpcap-dev libssl-dev iproute2 libbpf-dev libxdp-dev
+
+    - name: Build router, p4xsk and pcapInt
+      run: |
+        cd src
+        ./d.sh
+        ./cj.sh
+        ./cp.sh
+        cd ../misc/forward
+        ./c.sh
+        cd ../iface
+        ./c.sh || true
+        test -s ../../binTmp/p4xsk.bin
+        test -s ../../binTmp/pcapInt.bin
+
+    - name: Check the namespace
+      run: |
+        # af_xdp loads an xdp program, which needs root: the tests run as root in a network
+        # namespace (misc/pot/netns-tester.sh), so the runner's own network is not touched
+        sudo misc/pot/netns-tester.sh ip -br link
+
+    - name: Run p4lang PolKA self-tests over p4xsk (af_xdp on veth)
+      working-directory: src
+      run: |
+        # p4xsk.bin with af_xdp sockets on veth pairs in native xdp mode (misc/pot/p4veth.sh xsk)
+        sudo env "PATH=$PATH" ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-rout18 other p4lang-xsk.ini discard 'p4lang-rout18[6-9]\.tst' retry 3 < <(sleep 86400) 2>&1 | tee tester-xsk.log
+        ../.github/scripts/tester-result.sh tester-xsk.log
+
+    - name: Run proof of transit tests over p4xsk (af_xdp on veth)
+      working-directory: src
+      run: |
+        sudo env "PATH=$PATH" ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-polkapot other p4lang-xsk.ini retry 3 < <(sleep 86400) 2>&1 | tee tester-xsk-pot.log
+        ../.github/scripts/tester-result.sh tester-xsk-pot.log
+        python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-polkapot*.tst
+        python3 ../misc/pot/mplscheck.py --base . ../cfg/p4lang-polkapot0[4-8].tst
+
+    - name: Measure the MTU limits through the dataplane (issue #34, not a gate)
+      run: |
+        sudo env "PATH=$PATH" misc/pot/mtu/run.sh p4lang-xsk | tee src/mtu-p4xsk.txt
+        { echo '### MTU limits over p4xsk (issue #34)'; echo '```'; cat src/mtu-p4xsk.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Keep p4xsk proof of transit evidence
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: pot-p4xsk-evidence
+        path: |
+          binTmp/p4lang-polkapot*.pot
+          binTmp/p4lang-polkapot*.pcap
+          src/tester-xsk*.log
+          src/mtu-p4xsk.txt
+        if-no-files-found: ignore
+        retention-days: 30
+
+  selftest-p4xdp:
+    name: PolKA dataplane self-tests (p4xdp)
+    needs: [ changes ]
+    if: needs.changes.outputs.java == 'true' || needs.changes.outputs.native == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v6
+
+    - name: Setup java
+      uses: actions/setup-java@v5
+      with:
+        distribution: 'temurin'
+        java-version: '25'
+
+    - name: Install native dependencies
+      run: |
+        sudo apt-get -y update
+        sudo apt-get -y install clang llvm libpcap-dev libssl-dev iproute2 libbpf-dev libxdp-dev
+
+    - name: Build router, p4xdp and pcapInt
+      run: |
+        cd src
+        ./d.sh
+        ./cj.sh
+        ./cp.sh
+        cd ../misc/forward
+        ./c.sh
+        cd ../iface
+        ./c.sh || true
+        test -s ../../binTmp/p4xdp_kern.bin
+        test -s ../../binTmp/p4xdp_user.bin
+        test -s ../../binTmp/p4xdpvec.bin
+        test -s ../../binTmp/pcapInt.bin
+
+    - name: Check the namespace
+      run: |
+        # loading the ebpf program needs root: the tests run as root in a network namespace
+        # (misc/pot/netns-tester.sh), so the runner's own network is not touched
+        sudo misc/pot/netns-tester.sh ip -br link
+
+    - name: Verifier statistics (upstream program and this one)
+      run: |
+        # instructions the kernel's verifier processes, limit 1000000: the upstream p4xdp
+        # program, then this one with proof of transit (evidence for the xdp target)
+        cd misc/forward
+        mkdir -p /tmp/vd
+        git fetch -q --depth=1 origin integration/pot
+        git show FETCH_HEAD:misc/forward/p4xdp_kern.c > /tmp/vd/upstream.c
+        cp p4xdp_kern.c /tmp/vd/pot.c
+        for v in upstream pot; do clang -O3 -target bpf -Wall -c -g -I . -I /usr/include/x86_64-linux-gnu -o /tmp/vd/$v.o /tmp/vd/$v.c; done
+        cat > /tmp/vd/ld.c <<'EOF2'
+        #include <stdio.h>
+        #include <string.h>
+        #include <bpf/libbpf.h>
+        // one log per program: the object has more than one since mpolka (xdp_router, mpolka_egress)
+        #define maxProgs 16
+        static char buf[maxProgs][1 << 22];
+        int main(int c, char **v) {
+            for (int i = 1; i < c; i++) {
+                struct bpf_object *o = bpf_object__open_file(v[i], NULL);
+                struct bpf_program *p;
+                int n = 0;
+                bpf_object__for_each_program(p, o) {
+                    if (n >= maxProgs) break;
+                    bpf_program__set_type(p, BPF_PROG_TYPE_XDP);
+                    bpf_program__set_log_level(p, 4);
+                    buf[n][0] = 0;
+                    bpf_program__set_log_buf(p, buf[n], sizeof(buf[n]));
+                    n++;
+                }
+                int r = bpf_object__load(o);
+                n = 0;
+                bpf_object__for_each_program(p, o) {
+                    if (n >= maxProgs) break;
+                    char *s = strstr(buf[n], "processed");
+                    printf("%s %s: %s; %.*s\n", v[i], bpf_program__name(p), r ? "refused" : "loaded", s ? (int)strcspn(s, "\n") : 0, s ? s : "");
+                    n++;
+                }
+                bpf_object__close(o);
+            }
+            return 0;
+        }
+        EOF2
+        clang -O2 -o /tmp/vd/ld /tmp/vd/ld.c -lbpf
+        uname -r > ../../src/verifier.txt
+        sudo /tmp/vd/ld /tmp/vd/upstream.o /tmp/vd/pot.o 2>&1 | grep -v "^libbpf" | tee -a ../../src/verifier.txt "$GITHUB_STEP_SUMMARY"
+        # the limit holds per program; the router uses most of it: warn early, before a change
+        # pushes it over the limit (the router's main body and its global functions add up)
+        n=$(grep '^/tmp/vd/pot.o xdp_router' ../../src/verifier.txt | grep -oE 'processed [0-9+]+' | grep -oE '[0-9]+' | awk '{s += $1} END {print s + 0}')
+        echo "verifier: $n instructions processed for xdp_router with proof of transit (limit 1000000)"
+        grep -q '^/tmp/vd/pot.o xdp_router: loaded' ../../src/verifier.txt
+        if [ "${n:-0}" -gt 850000 ]; then echo "::warning title=p4xdp verifier budget::$n of 1000000 instructions (over 85%)"; fi
+
+    - name: Run the golden vectors through the verified ebpf program
+      run: |
+        # BPF_PROG_TEST_RUN on binTmp/p4xdp_kern.bin, configured with the controller's messages;
+        # p4xdp_krno.bin (older kernels) must refuse proof of transit
+        uname -r
+        sudo binTmp/p4xdpvec.bin misc/forward/pot_vectors_crc4ever.txt binTmp/p4xdp_kern.bin binTmp/p4xdp_krno.bin | tee src/p4xdpvec.txt
+        grep -q '^pot conformance (ebpf): [0-9]* vectors, 0 failed' src/p4xdpvec.txt
+        grep -q '^pot fallback: ok' src/p4xdpvec.txt
+        grep -q '^pot ownership: ok' src/p4xdpvec.txt
+
+    - name: Check that p4xdp leaves no program behind when its process exits (#84)
+      run: |
+        # kill -9 and the end of the control connection must detach the program (bpf_link);
+        # the netlink fallback must not offer proof of transit (misc/pot/p4xdp-exit.sh)
+        set -o pipefail
+        sudo misc/pot/netns-tester.sh misc/pot/p4xdp-exit.sh binTmp | tee src/p4xdp-exit.txt
+        grep -q '^p4xdp exit: [0-9]* checks, 0 failed' src/p4xdp-exit.txt
+
+    - name: Run p4lang PolKA self-tests over p4xdp (ebpf on veth)
+      working-directory: src
+      run: |
+        # p4xdp_kern.bin on veth pairs in native xdp mode (misc/pot/p4veth.sh xdp)
+        # rout184 and rout185 (mpolka edge) are excluded: they fail on xdp on master too, the edge traffic
+        # reaches the controller (issue #62); they still run on p4pcap, p4dpdk and p4xsk. Remove with #62.
+        sudo env "PATH=$PATH" ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-rout18 other p4lang-xdp.ini discard 'p4lang-rout18[4-9]\.tst' retry 3 < <(sleep 86400) 2>&1 | tee tester-xdp.log
+        ../.github/scripts/tester-result.sh tester-xdp.log
+
+    - name: Run proof of transit tests over p4xdp (ebpf on veth)
+      working-directory: src
+      run: |
+        sudo env "PATH=$PATH" ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester p4lang-polkapot other p4lang-xdp.ini retry 3 < <(sleep 86400) 2>&1 | tee tester-xdp-pot.log
+        ../.github/scripts/tester-result.sh tester-xdp-pot.log
+        python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-polkapot*.tst
+        python3 ../misc/pot/mplscheck.py --base . ../cfg/p4lang-polkapot0[4-8].tst
+
+    - name: Measure the MTU limits through the dataplane (issue #34, not a gate)
+      run: |
+        sudo env "PATH=$PATH" misc/pot/mtu/run.sh p4lang-xdp | tee src/mtu-p4xdp.txt
+        { echo '### MTU limits over p4xdp (issue #34)'; echo '```'; cat src/mtu-p4xdp.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Keep p4xdp proof of transit evidence
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: pot-p4xdp-evidence
+        path: |
+          binTmp/p4lang-polkapot*.pot
+          binTmp/p4lang-polkapot*.pcap
+          src/tester-xdp*.log
+          src/mtu-p4xdp.txt
+          src/p4xdpvec.txt
+          src/p4xdp-exit.txt
+          src/verifier.txt
+        if-no-files-found: ignore
+        retention-days: 30
+
+  selftest-heterogeneous:
+    name: PoT interoperability across dataplanes (TC-HET)
+    needs: [ changes ]
+    if: needs.changes.outputs.java == 'true' || needs.changes.outputs.native == 'true' || needs.changes.outputs.bmv2 == 'true' || needs.changes.outputs.tofino == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v6
+
+    - name: Setup java
+      uses: actions/setup-java@v5
+      with:
+        distribution: 'temurin'
+        java-version: '25'
+
+    - name: Install native dependencies
+      run: |
+        sudo apt-get -y update
+        sudo apt-get -y install clang llvm libpcap-dev libssl-dev iproute2 dpdk-dev libbpf-dev libxdp-dev tcpdump
+
+    - name: Build router and every dataplane
+      run: |
+        cd src
+        ./d.sh
+        ./cj.sh
+        ./cp.sh
+        cd ../misc/forward
+        ./c.sh
+        cd ../iface
+        ./c.sh || true
+        for b in p4emu p4dpdk p4xsk p4xdp_user p4xdp_kern p4xdp_pass pcapInt; do test -s ../../binTmp/$b.bin; done
+
+    - name: Prepare the BMv2 dataplane (issue #61, B4)
+      run: |
+        # polkahet20-25 put BMv2 at the node of xsk: the bmv2v shell of misc/pot/p4veth.sh runs
+        # simple_switch_grpc and forwarder.py --polka --pot of this checkout in the test image
+        cd misc/p4bmv2
+        docker run --rm -u $(id -u):$(id -g) -v "$PWD:/p4" -w /p4 p4lang/p4c \
+          p4c-bm2-ss --Wwarn --std p4-16 --target bmv2 --arch v1model --p4runtime-files router.txtpb -o router.json router.p4
+        docker build -q -t vixesrtr/bmv2-polka-test test/polka > /dev/null
+
+    - name: Prepare the Tofino dataplane (issue #17)
+      run: |
+        # polkahet26-31 put tofino-model with the Tofino 2 proof of transit profile at node 4
+        # and BMv2 at node 5: the tof2v shell of misc/pot/p4veth.sh runs tofino-model,
+        # bf_switchd and bf_forwarder.py of this checkout in the open-p4studio image, with the
+        # program compiled here; bf_switchd needs 2M huge pages (dpdk takes some too)
+        docker pull -q fihle/open-p4studio > /dev/null
+        sudo sysctl -w vm.nr_hugepages=512
+        tools/tofino-model-test/build_tofv.sh
+
+    - name: Check the generated tests
+      run: |
+        # cfg/p4lang-polkahet*.tst come from misc/pot/genhet.py and must not be edited by hand
+        mkdir -p /tmp/het && python3 misc/pot/genhet.py /tmp/het
+        for f in /tmp/het/*.tst; do diff -u "cfg/$(basename "$f")" "$f"; done
+        test "$(ls /tmp/het/*.tst | wc -l)" -eq "$(ls cfg/p4lang-polkahet*.tst | wc -l)"
+        python3 misc/pot/potref.py selftest
+
+    - name: Run the heterogeneous proof of transit tests
+      working-directory: src
+      run: |
+        # one chain java - pcap - dpdk - xsk - xdp - java (misc/pot/genhet.py; polkahet20-25 with
+        # bmv2 in place of xsk; polkahet26-31 with tofino and bmv2 in place of xsk and xdp, where
+        # bmv2 takes thrift 9091 since bf_switchd binds 9090); every image in one
+        # run, as root in a network namespace, because p4xsk and p4xdp load xdp programs; one
+        # tester run per test, so that the captures of every dataplane port (P4VETH_PCAP) and of
+        # the java ends are kept per test, for misc/pot/pothop.py; a dataplane whose controller
+        # closes the connection starts again (P4VETH_RESTART: polkahet16-19, ADR-0008)
+        cap=$PWD/../binTmp/het-capture
+        mkdir -p "$cap"
+        for t in $(cd ../cfg && ls p4lang-polkahet*.tst | sed 's/\.tst$//'); do
+          mkdir -p "$cap/$t"
+          sudo env "PATH=$PATH" P4VETH_BMV2_THRIFT=9091 P4VETH_PCAP="$cap/$t" P4VETH_RESTART=3 ../misc/pot/netns-tester.sh java -Xmx1024m -jar rtr.jar test tester $t other p4lang-pcap.ini other p4lang-dpdk.ini other p4lang-xsk.ini other p4lang-xdp.ini other p4lang-bmv2.ini other p4lang-tofino2.ini retry 3 < <(sleep 86400 2>/dev/null) > "$cap/$t/tester.log" 2>&1 || true
+          cp ../binTmp/$t-r1-eth1.pcap ../binTmp/$t-r10-eth1.pcap ../binTmp/$t.pot "$cap/$t/" || true
+          ../.github/scripts/tester-result.sh "$cap/$t/tester.log"
+          grep -aoE "found 1 images for features [a-z0-9]+ polka" "$cap/$t/tester.log" | sort | uniq -c
+        done
+        # without pipefail the tee would hide a failed expectation (bash -e only)
+        set -o pipefail
+        python3 ../.github/scripts/pot-expect.py --base . ../cfg/p4lang-polkahet*.tst | tee "$cap/pot-expect.txt"
+        # every test must have run: a missing image would make one not applicable
+        ran=$(cat "$cap"/*/tester.log | grep -aoE ';p4lang-polkahet[0-9]+\.tst;success;' | sort -u | wc -l)
+        echo "heterogeneous tests that ran and passed: $ran"
+        test "$ran" -eq "$(ls ../cfg/p4lang-polkahet*.tst | wc -l)"
+
+    - name: Check every hop against the independent reference
+      working-directory: src
+      run: |
+        # routeid, next hop, proof and ttl of every captured polka and pot frame, recomputed with
+        # misc/pot/potref.py; no plain ip across a protected region, no punt or software pot
+        cap=$PWD/../binTmp/het-capture
+        rc=0
+        python3 ../misc/pot/pothop.py --csv "$cap/hops.csv" "$cap"/p4lang-polkahet* > "$cap/pothop.txt" || rc=$?
+        grep -E "^(== |ok  |FAIL)|BAD|cpu ports|traced|hop by hop" "$cap/pothop.txt"
+        exit $rc
+
+    - name: Keep the heterogeneous evidence
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: pot-heterogeneous-evidence
+        path: |
+          binTmp/het-capture
+        if-no-files-found: ignore
+        retention-days: 30
 
   bmv2-compile:
     name: BMv2 P4 compile
@@ -219,8 +874,126 @@ jobs:
         calcs = [c["name"] for c in prog.get("calculations", []) if c.get("algo") == "crc16_custom"]
         assert len(calcs) == 1, calcs
         print("crc16_custom calculation:", calcs[0])
+        # and the CRC4EVER hop on the only crc32_custom calculation (issue #61)
+        calcs = [c["name"] for c in prog.get("calculations", []) if c.get("algo") == "crc32_custom"]
+        assert len(calcs) == 1, calcs
+        print("crc32_custom calculation:", calcs[0])
+        regs = [r["name"] for r in prog.get("register_arrays", []) if r["name"].endswith(".pot_lease")]
+        assert len(regs) == 1, regs
+        print("pot lease register:", regs[0])
         info = open("router.txtpb").read()
-        for name in ("act_ipv4_polka_encap_set_nexthop", "act_ipv6_polka_encap_set_nexthop", "ig_ctl_polka.tbl_polka"):
+        for name in ("act_ipv4_polka_encap_set_nexthop", "act_ipv6_polka_encap_set_nexthop", "ig_ctl_polka.tbl_polka",
+                     "act_ipv4_pot_encap_set_nexthop", "act_ipv6_pot_encap_set_nexthop",
+                     "ig_ctl_polka.tbl_pot_port", "ig_ctl_polka.tbl_pot_prof", "ig_ctl_polka.tbl_pot_prot"):
             assert name in info, name
             print("found", name)
         PYEOF
+
+    - name: Run the CRC4EVER vectors through BMv2 crc32_custom (issue #61, B1)
+      working-directory: misc/p4bmv2/test/polka
+      run: |
+        # pot_hash.p4 has the two CRC-32C calculations of CRC4EVER (hop and 0x02 seed); the runner
+        # checks the Java golden vectors and potref.py vectors, and five wrong-parameter controls
+        docker run --rm -u $(id -u):$(id -g) -v "$PWD:/p4" -w /p4 p4lang/p4c \
+          p4c-bm2-ss --Wwarn --std p4-16 -o pot_hash.json pot_hash.p4
+        sudo apt-get install -y -qq python3-scapy > /dev/null
+        img=p4lang/behavioral-model@sha256:e3a58e833414934c9254b45ab8f0b8036789cda11f44360cf9bfe22022b290fd
+        docker pull --quiet "$img"
+        python3 run_pot_vectors.py ../../../forward/pot_vectors_crc4ever.txt pot_hash.json "$img" | tee pot-vectors.txt
+        grep -q '^RESULT: [0-9]* vectors, 0 mismatches, controls ok' pot-vectors.txt
+
+    - name: PolKA forwarding through router.p4 on BMv2 (legacy, without proof of transit)
+      working-directory: misc/p4bmv2/test/polka
+      run: |
+        # forwarder.py --polka without --pot: headend, transit, egress, polynomial change
+        ./run_forwarding.sh | tee forwarding.txt
+        grep -q '^RESULT: [0-9]* checks, 0 failed' forwarding.txt
+
+    - name: Proof of transit through router.p4 on BMv2 (issue #61, B2)
+      working-directory: misc/p4bmv2/test/polka
+      run: |
+        # forwarder.py --polka --pot: message validation, the golden vectors (headend, transit,
+        # egress, every reason), epoch change, legacy PolKA next to PoT, and the stale state
+        # scenarios of ADR-0006 section 12.3 (silent forwarder, kill -9, connection closed,
+        # forwarder and switch restart, CRC programming failure)
+        ./run_pot.sh | tee pot-b2.txt
+        grep -q '^RESULT: [0-9]* checks, 0 failed' pot-b2.txt
+
+  bmv2-e2e:
+    name: BMv2 end to end with Java (${{ matrix.set }})
+    needs: [ changes ]
+    if: needs.changes.outputs.bmv2 == 'true' || needs.changes.outputs.java == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        # issue #61, B3: freeRtr p4lang tests in Containerlab with the BMv2 node (forwarder.py),
+        # both CRC4EVER algorithms, headend (polkapot01), transit and egress with negatives
+        # (polkapot02; +t6 adds an IPv6 transit tunnel), punt fallback (polkapot03), controller
+        # loss, controller disconnection and
+        # switch restart (res); legacy PolKA with and without --pot, and the tests without --pot
+        # (polkapot02 must give the outcomes of before B2: e2e/nopot-baseline)
+        # ADR-0009: polkapot04, the protected prefixes never leave as plain ip while the pot tunnels
+        # are shut, with covering routes present, nor through the controller loss, disconnection and
+        # switch restart phases (res: regression tests 3 and 4 on BMv2; a lost controller leaves each
+        # potroute key as a drop, ADR-0009 phase 3; pote2e.py plan polkapot04)
+        - set: crc32c
+          cases: p4lang-polkapot01:crc32c:pot:res p4lang-polkapot02:crc32c:pot:res p4lang-polkapot02:crc32c+t6:pot p4lang-polkapot03:crc32c:pot p4lang-polkapot04:crc32c:pot:res
+        - set: rb
+          cases: p4lang-polkapot01:rb:pot:res p4lang-polkapot02:rb+t6:pot:res p4lang-polkapot03:rb:pot
+        - set: legacy
+          cases: p4lang-rout180:-:pot:res p4lang-rout181:-:pot p4lang-rout180:-:nopot:obs p4lang-rout181:-:nopot p4lang-polkapot01:crc32c:nopot p4lang-polkapot02:crc32c:nopot p4lang-polkapot03:crc32c:nopot
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v6
+
+    - name: Setup java
+      uses: actions/setup-java@v5
+      with:
+        distribution: 'temurin'
+        java-version: '25'
+
+    - name: Build the router
+      working-directory: src
+      run: |
+        ./d.sh
+        ./cj.sh
+        ./cp.sh
+        test -s rtr.jar
+
+    - name: Compile router.p4 with p4c
+      working-directory: misc/p4bmv2
+      run: |
+        docker run --rm -u $(id -u):$(id -g) -v "$PWD:/p4" -w /p4 p4lang/p4c \
+          p4c-bm2-ss --Wwarn --std p4-16 --target bmv2 --arch v1model --p4runtime-files router.txtpb -o router.json router.p4
+
+    - name: Install containerlab (pinned release, checksum checked)
+      run: |
+        # the version the VM evidence was taken with; checksum from the release's checksums.txt
+        deb=containerlab_0.83.0_linux_amd64.deb
+        curl -sSfL -o "$RUNNER_TEMP/$deb" "https://github.com/srl-labs/containerlab/releases/download/v0.83.0/$deb"
+        echo "679bce04e29f9f96784b6415d04675bb57ab52ffac3a63277f6157ee3635b998  $RUNNER_TEMP/$deb" | sha256sum -c -
+        sudo apt-get install -y -qq "$RUNNER_TEMP/$deb" tcpdump > /dev/null
+        sudo usermod -aG clab_admins "$USER" || true
+        containerlab version | head -3
+
+    - name: End to end on BMv2 (${{ matrix.set }})
+      env:
+        CASES: ${{ matrix.cases }}
+      run: |
+        # containerlab (setuid) runs for members of clab_admins, a group new in this session: sg
+        rc=0
+        sg clab_admins -c "sh misc/p4bmv2/test/polka/e2e/run_pot_e2e.sh '$RUNNER_TEMP/b3' $CASES" || rc=$?
+        cat "$RUNNER_TEMP/b3/summary.txt"
+        exit $rc
+
+    - name: Keep the end-to-end evidence
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: bmv2-e2e-evidence-${{ matrix.set }}
+        path: ${{ runner.temp }}/b3
+        if-no-files-found: ignore
+        retention-days: 30

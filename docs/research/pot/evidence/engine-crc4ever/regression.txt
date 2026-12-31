@@ -1,0 +1,50 @@
+ * ../cfg/p4lang-potmock01.tst;p4lang-potmock01.tst;success;p4lang: pot entries and their acknowledgements from a test dataplane
+ * ../cfg/p4lang-potmock02.tst;p4lang-potmock02.tst;success;p4lang: dataplane reconnection and capability withdrawal
+ - summary: 2026-12-20 21:14:54, took 00:00:59, with 1 workers, on 2 cases, 0 failed, 0 traces, 0 retries
+ * ../cfg/mpls-polka01.tst;mpls-polka01.tst;success;polka over ethernet
+ * ../cfg/mpls-polka02.tst;mpls-polka02.tst;success;polka over ethernet vlan
+ * ../cfg/mpls-polka03.tst;mpls-polka03.tst;success;polka over ethernet bridge
+ * ../cfg/mpls-polka04.tst;mpls-polka04.tst;success;polka over hdlc
+ * ../cfg/mpls-polka05.tst;mpls-polka05.tst;success;polka over ppp
+ * ../cfg/mpls-polka06.tst;mpls-polka06.tst;success;polka over framerelay
+ * ../cfg/mpls-polka07.tst;mpls-polka07.tst;success;polka over atmdxi
+ * ../cfg/mpls-polka08.tst;mpls-polka08.tst;success;polka over gre
+ * ../cfg/mpls-polka09.tst;mpls-polka09.tst;success;polka over broadcast subnet
+ * ../cfg/mpls-polka10.tst;mpls-polka10.tst;success;polka over ethernet chain
+ * ../cfg/mpls-polka11.tst;mpls-polka11.tst;success;pwe over polka
+ * ../cfg/mpls-polka12.tst;mpls-polka12.tst;success;bgp vpns over polka
+ * ../cfg/mpls-polka13.tst;mpls-polka13.tst;success;mpolka over ethernet
+ * ../cfg/mpls-polka14.tst;mpls-polka14.tst;success;mpolka over ethernet vlan
+ * ../cfg/mpls-polka15.tst;mpls-polka15.tst;success;mpolka over ethernet bridge
+ * ../cfg/mpls-polka16.tst;mpls-polka16.tst;success;mpolka over hdlc
+ * ../cfg/mpls-polka17.tst;mpls-polka17.tst;success;mpolka over ppp
+ * ../cfg/mpls-polka18.tst;mpls-polka18.tst;success;mpolka over framerelay
+ * ../cfg/mpls-polka19.tst;mpls-polka19.tst;success;mpolka over atmdxi
+ * ../cfg/mpls-polka20.tst;mpls-polka20.tst;success;mpolka over gre
+ * ../cfg/mpls-polka21.tst;mpls-polka21.tst;success;mpolka over bridge
+ * ../cfg/mpls-polkapot01.tst;mpls-polkapot01.tst;success;polka proof of transit: correct paths, both directions, ipv4 ipv6 mpls inner, ipv6 underlay
+ * ../cfg/mpls-polkapot02.tst;mpls-polkapot02.tst;success;polka proof of transit: skipped, added and reordered nodes, policy enforce
+ * ../cfg/mpls-polkapot03.tst;mpls-polkapot03.tst;success;polka proof of transit: skipped, added and reordered nodes, policy monitor
+ * ../cfg/mpls-polkapot04.tst;mpls-polkapot04.tst;success;polka proof of transit: detour with an intact routeid
+ * ../cfg/mpls-polkapot05.tst;mpls-polkapot05.tst;success;polka proof of transit: corrupted metadata and modified routeid
+ * ../cfg/mpls-polkapot06.tst;mpls-polkapot06.tst;success;polka proof of transit: missing header, unknown profile, epoch, unresolved, algorithm, disabled, policy enforce
+ * ../cfg/mpls-polkapot07.tst;mpls-polkapot07.tst;success;polka proof of transit: missing header, unknown profile, epoch, unresolved, algorithm, disabled, policy monitor
+ * ../cfg/mpls-polkapot08.tst;mpls-polkapot08.tst;success;polka proof of transit: legacy polka compatibility and a node without polka pot
+ * ../cfg/mpls-polkapot09.tst;mpls-polkapot09.tst;success;polka proof of transit: a non-participating node is invisible
+ * ../cfg/mpls-polkapot10.tst;mpls-polkapot10.tst;success;polka proof of transit: two different paths with the same routeid fail closed
+ - summary: 2026-12-20 21:08:50, took 00:16:22, with 1 workers, on 31 cases, 0 failed, 0 traces, 0 retries
+ * ../cfg/p4lang-polkapot01.tst;p4lang-polkapot01.tst;success;p4lang: polka proof of transit tunnels are offloaded only as verified potroute
+ * ../cfg/p4lang-polkapot02.tst;p4lang-polkapot02.tst;success;p4lang: polka proof of transit is verified and forwarded by the dataplane
+ * ../cfg/p4lang-polkapot03.tst;p4lang-polkapot03.tst;success;p4lang: a polka proof of transit route the dataplane does not install is punted, never left to a covering route
+ - summary: 2026-12-20 21:13:53, took 00:01:27, with 1 workers, on 3 cases, 0 failed, 0 traces, 0 retries
+ * ../cfg/p4lang-rout312.tst;p4lang-rout312.tst;success;p4lang: polka over backplane
+ - summary: 2026-12-20 21:11:58, took 00:00:22, with 1 workers, on 1 cases, 0 failed, 0 traces, 0 retries
+ * ../cfg/p4lang-rout357.tst;p4lang-rout357.tst;success;p4lang: qinq polka
+ - summary: 2026-12-20 21:12:23, took 00:00:23, with 1 workers, on 1 cases, 0 failed, 0 traces, 0 retries
+ * ../cfg/p4lang-rout180.tst;p4lang-rout180.tst;success;p4lang: polka
+ * ../cfg/p4lang-rout181.tst;p4lang-rout181.tst;success;p4lang: vlan polka
+ * ../cfg/p4lang-rout182.tst;p4lang-rout182.tst;success;p4lang: mpolka core
+ * ../cfg/p4lang-rout183.tst;p4lang-rout183.tst;success;p4lang: mpolka vlan core
+ * ../cfg/p4lang-rout184.tst;p4lang-rout184.tst;success;p4lang: mpolka edge
+ * ../cfg/p4lang-rout185.tst;p4lang-rout185.tst;success;p4lang: mpolka vlan edge
+ - summary: 2026-12-20 21:11:34, took 00:02:41, with 1 workers, on 6 cases, 0 failed, 0 traces, 0 retries

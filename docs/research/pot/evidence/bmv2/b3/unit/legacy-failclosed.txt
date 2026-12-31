@@ -1,0 +1,25 @@
+== A: normal lifecycle
+capability polka advertised = True                         entries=True expected=True PASS
+A1 entries before any polynomial (must stay uninstalled)   entries=0 expected=0 PASS
+A2 polynomial 65539 on ifc 1                               entries=2 expected=2 PASS
+A3 same polynomial on ifc 3 (no conflict)                  entries=2 expected=2 PASS
+A4 conflicting polynomial 65541 on ifc 2                   entries=0 expected=0 PASS
+A5 conflict removed                                        entries=2 expected=2 PASS
+A6 entry deleted                                           entries=1 expected=1 PASS
+A7 polynomial deleted on all ifcs                          entries=0 expected=0 PASS
+   log: polkapoly: set_crc16_parameters calc_0 0x0003 0x0 0x0 false false -> ok Obtaining JSON from switch... | Done | Control utility for runtime P4 table ma
+   log: polka: conflicting node polynomials [65539, 65541]; BMv2 supports one, PolKA decode disabled
+   log: polkapoly: set_crc16_parameters calc_0 0x0003 0x0 0x0 false false -> ok Obtaining JSON from switch... | Done | Control utility for runtime P4 table ma
+== B: programming fails (wrong thrift port)
+capability polka advertised = True                         entries=True expected=True PASS
+B1 entries + polynomial, CLI cannot reach switch           entries=0 expected=0 PASS
+   log: polkapoly: set_crc16_parameters calc_0 0x0003 0x0 0x0 false false -> FAILED Could not connect to thrift client on port 9999 | Make sure the switch is 
+   log: polka: polynomial programming failed, PolKA decode disabled
+== C: experimental option off
+capability polka advertised = False                        entries=False expected=False PASS
+C1 PolKA messages ignored                                  entries=0 expected=0 PASS
+== D: CLI rejects the command but exits 0
+D1 entries + polynomial, CLI prints Error with exit 0      entries=0 expected=0 PASS
+   log: polkapoly: set_crc16_parameters calc_0 0x0003 0x0 0x0 false false -> FAILED Obtaining JSON from switch... | Done | RuntimeCmd: Error: Invalid crc16_cu
+   log: polka: polynomial programming failed, PolKA decode disabled
+RESULT: 13 checks, 0 failed

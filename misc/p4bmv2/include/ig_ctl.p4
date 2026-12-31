@@ -39,6 +39,7 @@ control ig_ctl(inout headers hdr,
     IngressControlARP() ig_ctl_arp;
     IngressControlPPPOE() ig_ctl_pppoe;
     IngressControlNSH() ig_ctl_nsh;
+    IngressControlPotLease() ig_ctl_pot_lease;
     IngressControlPOLKA() ig_ctl_polka;
     IngressControlMPLS() ig_ctl_mpls;
     IngressControlBridge() ig_ctl_bridge;
@@ -129,7 +130,20 @@ control ig_ctl(inout headers hdr,
         }
         ig_ctl_arp.apply(hdr,ig_md,ig_intr_md);
         ig_ctl_llc.apply(hdr,ig_md,ig_intr_md);
+        ig_ctl_pot_lease.apply(hdr,ig_md,ig_intr_md);
         ig_ctl_polka.apply(hdr,ig_md,ig_intr_md);
+        if (ig_md.dropping == 1) {
+            mark_to_drop(ig_intr_md);
+            return;
+        }
+        if (ig_md.pot_punt == 1) {
+            // 0x88B5 on a port without potport: to the java software path (ADR-0006 section 4)
+            hdr.cpu.setValid();
+            hdr.cpu.port = ig_md.ingress_id;
+            ig_intr_md.egress_spec = CPU_PORT;
+            ig_md.punting = 1;
+            return;
+        }
         ig_ctl_nsh.apply(hdr,ig_md,ig_intr_md);
         ig_ctl_mpls.apply(hdr,ig_md,ig_intr_md);
         if (ig_md.need_clone == 1) {
@@ -174,6 +188,11 @@ control ig_ctl(inout headers hdr,
         }
         ig_ctl_ipv4.apply(hdr,ig_md,ig_intr_md);
         ig_ctl_ipv6.apply(hdr,ig_md,ig_intr_md);
+        if ((ig_md.pot_headend == 1) && (ig_md.pot_live == 0)) {
+            // potroute without a current controller lease: never forwarded, never plain
+            mark_to_drop(ig_intr_md);
+            return;
+        }
         ig_ctl_bridge.apply(hdr,ig_md,ig_intr_md);
         ig_ctl_ipv4b.apply(hdr,ig_md,ig_intr_md);
         ig_ctl_ipv6b.apply(hdr,ig_md,ig_intr_md);

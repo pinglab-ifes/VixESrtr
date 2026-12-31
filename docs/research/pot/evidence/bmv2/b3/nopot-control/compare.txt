@@ -1,0 +1,5 @@
+p4lang-polkapot01-crc32c-nopot control pass=152 fail=0 branch pass=152 fail=0 ping-outcomes=same pot-expect-failures=same
+p4lang-polkapot02-crc32c-nopot control pass=104 fail=50 branch pass=104 fail=50 ping-outcomes=same pot-expect-failures=same
+p4lang-polkapot03-crc32c-nopot control pass=148 fail=0 branch pass=148 fail=0 ping-outcomes=same pot-expect-failures=same
+p4lang-rout180-nopot-obs control pass=142 fail=0 branch pass=142 fail=0 ping-outcomes=same pot-expect-failures=same
+p4lang-rout181-nopot control pass=142 fail=0 branch pass=142 fail=0 ping-outcomes=same pot-expect-failures=same

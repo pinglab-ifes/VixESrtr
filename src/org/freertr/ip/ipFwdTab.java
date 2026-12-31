@@ -20,6 +20,7 @@ import org.freertr.pack.packEsp;
 import org.freertr.pack.packHolder;
 import org.freertr.pack.packL2tp3;
 import org.freertr.pack.packRsvp;
+import org.freertr.pot.potGuard;
 import org.freertr.prt.prtDccp;
 import org.freertr.prt.prtGre;
 import org.freertr.prt.prtIpcomp;
@@ -715,6 +716,10 @@ public class ipFwdTab {
         if (ntry.recur != mode) {
             return;
         }
+        if ((lower != null) && potGuard.suppressed(lower, ntry)) {
+            // into a tunnel whose proof of transit is off: its guard holds the prefix (ADR-0009 section 4)
+            return;
+        }
         tabRouteEntry<addrIP> imp = ntry.getPrefix();
         if (imp == null) {
             return;
@@ -1111,6 +1116,13 @@ public class ipFwdTab {
         for (int i = 0; i < lower.staticM.size(); i++) {
             static2table(lower.staticM.get(i), tabM, 0, lower, tabC);
         }
+        // the guard routes of the protected prefixes (ADR-0009 section 2): right after their
+        // static route in preference, so they hold the prefix exactly while it has no usable
+        // proof of transit route, and no covering or other route carries it as plain ip
+        List<potGuard.entry> guarded = potGuard.compute(lower);
+        for (int i = 0; i < guarded.size(); i++) {
+            tabL.add(tabRoute.addType.better, potGuard.route(guarded.get(i)), false, true);
+        }
         for (int i = 0; i < lower.leaks.size(); i++) {
             ipFwdLeak red = lower.leaks.get(i);
             leaks2table(red, tabL, true);
@@ -1472,6 +1484,22 @@ public class ipFwdTab {
         lower.labeldR = tabL;
         lower.actualU = tabU;
         lower.actualM = tabM;
+        lower.potGuarded = guarded;
+        for (int i = 0; i < guarded.size(); i++) {
+            tabRouteEntry<addrIP> cur = tabU.find(guarded.get(i).prefix);
+            String st;
+            if (cur == null) {
+                st = "none";
+            } else if (potGuard.isGuard(cur)) {
+                st = "guard";
+            } else if (cur.best.rouTyp == tabRouteAttr.routeType.staticRoute) {
+                st = "pot";
+            } else {
+                st = "other-" + cur.best.rouTyp;
+            }
+            potGuard.javaState(lower, guarded.get(i).prefix, st);
+        }
+        potGuard.javaForget(lower, guarded);
         lower.actualF = tabF;
         lower.actualIU = tabIU;
         lower.actualIC = tabIC;
@@ -2014,6 +2042,190 @@ public class ipFwdTab {
     }
 
     /**
+     * recompute the proof of transit label steering of every vrf, after a
+     * change that moves no route: a tunnel's pot profile, a profile's policy
+     */
+    public static void potSteerTrigger() {
+        for (int i = 0; i < cfgAll.vrfs.size(); i++) {
+            cfgVrf ntry = cfgAll.vrfs.get(i);
+            if (ntry == null) {
+                continue;
+            }
+            ntry.fwd4.routerStaticChg();
+            ntry.fwd6.routerStaticChg();
+        }
+    }
+
+    private final static tabLabelEntry.owner[] potSteerKeys = {
+        tabLabelEntry.owner.lsrpSrgb,
+        tabLabelEntry.owner.isisSrgb,
+        tabLabelEntry.owner.ospf4srgb,
+        tabLabelEntry.owner.ospf6srgb,
+        tabLabelEntry.owner.bgpSrgb,
+        tabLabelEntry.owner.pvrpSrgb
+    };
+
+    private static boolean potSteerOwner(tabLabelEntry ntry) {
+        for (int i = 0; i < potSteerKeys.length; i++) {
+            if (ntry.checkOwner(potSteerKeys[i])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * proof of transit label steering (ADR-0008): a segment routing label of
+     * this vrf whose forwarding equivalence class covers a prefix routed into
+     * a pot tunnel terminates here, so the labelled traffic takes the pot
+     * route too; without such a route nothing changes
+     *
+     * @param lower forwarder
+     */
+    protected static void updateTablePotSteer(ipFwd lower) {
+        List<ipFwdIface> tuns = new ArrayList<ipFwdIface>();
+        for (int i = 0; i < cfgAll.ifaces.size(); i++) {
+            cfgIfc ifc = cfgAll.ifaces.get(i);
+            if (ifc == null) {
+                continue;
+            }
+            if (ifc.tunMode != cfgIfc.tunnelType.polka) {
+                continue;
+            }
+            if (ifc.tunPolka == null) {
+                continue;
+            }
+            if (!ifc.tunPolka.potActive()) {
+                continue;
+            }
+            if (ifc.fwdIf4 != null) {
+                tuns.add(ifc.fwdIf4);
+            }
+            if (ifc.fwdIf6 != null) {
+                tuns.add(ifc.fwdIf6);
+            }
+        }
+        if (tuns.isEmpty() && lower.potSteerRows.isEmpty() && lower.potSteerExposed.isEmpty()) {
+            return;
+        }
+        List<tabRouteEntry<addrIP>> prot = new ArrayList<tabRouteEntry<addrIP>>();
+        if (!tuns.isEmpty()) {
+            for (int i = 0; i < lower.actualU.size(); i++) {
+                tabRouteEntry<addrIP> ntry = lower.actualU.get(i);
+                if (ntry == null) {
+                    continue;
+                }
+                if (!tuns.contains(ntry.best.iface)) {
+                    continue;
+                }
+                prot.add(ntry);
+            }
+        }
+        List<String> exposed = new ArrayList<String>();
+        List<tabRouteEntry<addrIP>> fecs = new ArrayList<tabRouteEntry<addrIP>>();
+        List<String> causes = new ArrayList<String>();
+        for (int p = 0; p < prot.size(); p++) {
+            tabRouteEntry<addrIP> pfx = prot.get(p);
+            for (int r = 0; r < lower.routers.size(); r++) {
+                ipRtr rtr = lower.routers.get(r);
+                if (rtr == null) {
+                    continue;
+                }
+                tabRoute<addrIP> tab = rtr.routerComputedU;
+                tabRouteEntry<addrIP> own = tab.find(pfx.prefix);
+                if (own == null) {
+                    continue;
+                }
+                if ((own.best.labelRem == null) || (own.best.segrouIdx < 1)) {
+                    continue;
+                }
+                for (int i = 0; i < tab.size(); i++) {
+                    tabRouteEntry<addrIP> ntry = tab.get(i);
+                    if (ntry == null) {
+                        continue;
+                    }
+                    if ((ntry.best.labelRem == null) || (ntry.best.segrouIdx < 1) || (ntry.best.nextHop == null)) {
+                        continue;
+                    }
+                    if (own.best.srcRtr == null) {
+                        if (ntry != own) {
+                            continue;
+                        }
+                    } else {
+                        if (ntry.best.srcRtr == null) {
+                            continue;
+                        }
+                        if (own.best.srcRtr.compareTo(ntry.best.srcRtr) != 0) {
+                            continue;
+                        }
+                    }
+                    fecs.add(ntry);
+                    causes.add("" + addrPrefix.ip2str(pfx.prefix));
+                }
+            }
+        }
+        if (lower.potSteerOff) {
+            // nothing steered: the prefixes that a label would have covered are exposed
+            for (int i = 0; i < causes.size(); i++) {
+                String c = causes.get(i);
+                if (!exposed.contains(c)) {
+                    exposed.add(c);
+                }
+            }
+            fecs.clear();
+        }
+        List<String> rows = new ArrayList<String>();
+        for (int i = 0; i < tabLabel.labels.size(); i++) {
+            tabLabelEntry ntry = tabLabel.labels.get(i);
+            if (ntry == null) {
+                continue;
+            }
+            String why = null;
+            if ((ntry.forwarder == lower) && (ntry.nextHop != null) && (ntry.bier == null) && (ntry.duplicate == null) && (ntry.pweIfc == null) && potSteerOwner(ntry)) {
+                for (int o = 0; o < fecs.size(); o++) {
+                    tabRouteEntry<addrIP> fec = fecs.get(o);
+                    if (fec.best.iface != ntry.iface) {
+                        continue;
+                    }
+                    if (fec.best.nextHop.compareTo(ntry.nextHop) != 0) {
+                        continue;
+                    }
+                    if (tabRouteUtil.diffIntList(fec.best.labelRem, ntry.remoteLab)) {
+                        continue;
+                    }
+                    String c = causes.get(o);
+                    if (why == null) {
+                        why = c;
+                    } else if (!(" " + why + " ").contains(" " + c + " ")) {
+                        why += " " + c;
+                    }
+                }
+            }
+            if (why == null) {
+                if (ntry.potSteer == lower) {
+                    ntry.potSteer = null;
+                }
+                continue;
+            }
+            ntry.potSteer = lower;
+            String prev;
+            int lab = -1;
+            if ((ntry.remoteLab != null) && (ntry.remoteLab.size() > 0)) {
+                lab = ntry.remoteLab.get(0);
+            }
+            if ((lab < 0) || (lab == ipMpls.labelImp)) {
+                prev = "pop|" + ntry.nextHop + "|-";
+            } else {
+                prev = "swap|" + ntry.nextHop + "|" + lab;
+            }
+            rows.add(ntry.label + "|" + why + "|" + prev);
+        }
+        lower.potSteerRows = rows;
+        lower.potSteerExposed = exposed;
+        lower.potSteerWatch = !prot.isEmpty();
+    }
+
+    /**
      * update multipoint ldp table
      *
      * @param lower forwarder
@@ -2095,6 +2307,7 @@ public class ipFwdTab {
         updateTableEcho(lower, tim);
         updateTableTrfng(lower, tim);
         updateTableMplsp(lower);
+        updateTablePotSteer(lower);
         notifyRouters(lower, (ful & 2) != 0, chg, tim);
         lower.tableChanger();
         lower.updateLast = bits.getTime();

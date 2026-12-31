@@ -1,0 +1,375 @@
+== p4lang-polkahet01
+pot path r1(java) > r2(pcap) > r4(dpdk) > r6(xsk) > r8(xdp) > r10(java), profiles 101 102, routeid 000000000000841f6473f43f6ab34020
+legacy path r10(java) > r8(xdp) > r6(xsk) > r4(dpdk) > r2(pcap) > r1(java), routeid 0000000000007e35fdcf9b58b674aed6
+  kind             profile hop       ttl  proof    expected               frames captures
+  pot              101     r1>r2     255  00000000 00000000               35     p4lang-polkahet01-r1-eth1.pcap,pcap-port1-rx.pcap
+  pot              101     r2>r4     254  e7d5e38f e7d5e38f               50     dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  pot              101     r4>r6     253  9944875d 9944875d               50     dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  pot              101     r6>r8     252  4f441687 4f441687               50     xdp-port1-rx.pcap,xsk-port2-tx.pcap
+  pot              101     r8>r10    251  c9235539 c9235539               35     p4lang-polkahet01-r10-eth1.pcap,xdp-port2-tx.pcap
+  pot              102     r1>r2     255  00000000 00000000               35     p4lang-polkahet01-r1-eth1.pcap,pcap-port1-rx.pcap
+  pot              102     r2>r4     254  e7d5e38f e7d5e38f               50     dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  pot              102     r4>r6     253  9944875d 9944875d               50     dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  pot              102     r6>r8     252  4f441687 4f441687               50     xdp-port1-rx.pcap,xsk-port2-tx.pcap
+  pot              102     r8>r10    251  c9235539 c9235539               35     p4lang-polkahet01-r10-eth1.pcap,xdp-port2-tx.pcap
+  polka            -       r10>r8    255  -        -                      70     p4lang-polkahet01-r10-eth1.pcap,xdp-port2-rx.pcap
+  polka            -       r8>r6     254  -        -                      100    xdp-port1-tx.pcap,xsk-port2-rx.pcap
+  polka            -       r6>r4     253  -        -                      100    dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  polka            -       r4>r2     252  -        -                      100    dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+  polka            -       r2>r1     251  -        -                      70     p4lang-polkahet01-r1-eth1.pcap,pcap-port1-tx.pcap
+packets traced over two hops or more: 100; plain ip frames (mpls included) after the marker: 76 checked, 0 unprotected
+cpu ports after the marker: 0 polka or pot frames punted, 0 sent by a controller, all injected: yes
+ok   p4lang-polkahet01: 15 hop records, 0 problems
+== p4lang-polkahet02
+pot path r2(pcap) > r4(dpdk) > r6(xsk) > r8(xdp), profiles 201 202, routeid 00000000000000000000c667157be0b8
+legacy path r8(xdp) > r6(xsk) > r4(dpdk) > r2(pcap), routeid 00000000000000000000e005bfeaa029
+  kind             profile hop       ttl  proof    expected               frames captures
+  pot              201     r2>r4     255  00000000 00000000               20     dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  pot              201     r2>r4     254  00000000 00000000               30     dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  pot              201     r4>r6     254  3a45718a 3a45718a               20     dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  pot              201     r4>r6     253  3a45718a 3a45718a               30     dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  pot              201     r6>r8     253  27ee2a78 27ee2a78               20     xdp-port1-rx.pcap,xsk-port2-tx.pcap
+  pot              201     r6>r8     252  27ee2a78 27ee2a78               30     xdp-port1-rx.pcap,xsk-port2-tx.pcap
+  pot              202     r2>r4     255  00000000 00000000               20     dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  pot              202     r2>r4     254  00000000 00000000               30     dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  pot              202     r4>r6     254  3a45718a 3a45718a               20     dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  pot              202     r4>r6     253  3a45718a 3a45718a               30     dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  pot              202     r6>r8     253  27ee2a78 27ee2a78               20     xdp-port1-rx.pcap,xsk-port2-tx.pcap
+  pot              202     r6>r8     252  27ee2a78 27ee2a78               30     xdp-port1-rx.pcap,xsk-port2-tx.pcap
+  polka            -       r8>r6     255  -        -                      40     xdp-port1-tx.pcap,xsk-port2-rx.pcap
+  polka            -       r8>r6     254  -        -                      60     xdp-port1-tx.pcap,xsk-port2-rx.pcap
+  polka            -       r6>r4     254  -        -                      40     dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  polka            -       r6>r4     253  -        -                      60     dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  polka            -       r4>r2     253  -        -                      40     dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+  polka            -       r4>r2     252  -        -                      60     dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+packets traced over two hops or more: 100; plain ip frames (mpls included) after the marker: 320 checked, 0 unprotected
+cpu ports after the marker: 0 polka or pot frames punted, 0 sent by a controller, all injected: yes
+ok   p4lang-polkahet02: 18 hop records, 0 problems
+== p4lang-polkahet03
+pot path r8(xdp) > r6(xsk) > r4(dpdk) > r2(pcap), profiles 301 302, routeid 00000000000000000000e005bfeaa029
+legacy path r2(pcap) > r4(dpdk) > r6(xsk) > r8(xdp), routeid 00000000000000000000c667157be0b8
+  kind             profile hop       ttl  proof    expected               frames captures
+  pot              301     r8>r6     255  00000000 00000000               20     xdp-port1-tx.pcap,xsk-port2-rx.pcap
+  pot              301     r8>r6     254  00000000 00000000               30     xdp-port1-tx.pcap,xsk-port2-rx.pcap
+  pot              301     r6>r4     254  79fe474c 79fe474c               20     dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  pot              301     r6>r4     253  79fe474c 79fe474c               30     dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  pot              301     r4>r2     253  a9c24796 a9c24796               20     dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+  pot              301     r4>r2     252  a9c24796 a9c24796               30     dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+  pot              302     r8>r6     255  00000000 00000000               20     xdp-port1-tx.pcap,xsk-port2-rx.pcap
+  pot              302     r8>r6     254  00000000 00000000               30     xdp-port1-tx.pcap,xsk-port2-rx.pcap
+  pot              302     r6>r4     254  79fe474c 79fe474c               20     dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  pot              302     r6>r4     253  79fe474c 79fe474c               30     dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  pot              302     r4>r2     253  a9c24796 a9c24796               20     dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+  pot              302     r4>r2     252  a9c24796 a9c24796               30     dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+  polka            -       r2>r4     255  -        -                      40     dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  polka            -       r2>r4     254  -        -                      60     dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  polka            -       r4>r6     254  -        -                      40     dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  polka            -       r4>r6     253  -        -                      60     dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  polka            -       r6>r8     253  -        -                      40     xdp-port1-rx.pcap,xsk-port2-tx.pcap
+  polka            -       r6>r8     252  -        -                      60     xdp-port1-rx.pcap,xsk-port2-tx.pcap
+packets traced over two hops or more: 100; plain ip frames (mpls included) after the marker: 312 checked, 0 unprotected
+cpu ports after the marker: 0 polka or pot frames punted, 0 sent by a controller, all injected: yes
+ok   p4lang-polkahet03: 18 hop records, 0 problems
+== p4lang-polkahet04
+pot path r4(dpdk) > r6(xsk) > r8(xdp) > r10(java), profiles 401 402, routeid 000000000000000000008992b55df3bd
+legacy path r10(java) > r8(xdp) > r6(xsk) > r4(dpdk), routeid 000000000000000000002ccc955b203b
+  kind             profile hop       ttl  proof    expected               frames captures
+  pot              401     r4>r6     255  00000000 00000000               20     dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  pot              401     r4>r6     253  00000000 00000000               30     dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  pot              401     r6>r8     254  e99926a4 e99926a4               20     xdp-port1-rx.pcap,xsk-port2-tx.pcap
+  pot              401     r6>r8     252  e99926a4 e99926a4               30     xdp-port1-rx.pcap,xsk-port2-tx.pcap
+  pot              401     r8>r10    253  c46e77e7 c46e77e7               10     xdp-port2-tx.pcap
+  pot              401     r8>r10    251  c46e77e7 c46e77e7               25     p4lang-polkahet04-r10-eth1.pcap,xdp-port2-tx.pcap
+  pot              402     r4>r6     255  00000000 00000000               30     dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  pot              402     r4>r6     253  00000000 00000000               30     dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  pot              402     r6>r8     254  e99926a4 e99926a4               30     xdp-port1-rx.pcap,xsk-port2-tx.pcap
+  pot              402     r6>r8     252  e99926a4 e99926a4               30     xdp-port1-rx.pcap,xsk-port2-tx.pcap
+  pot              402     r8>r10    253  c46e77e7 c46e77e7               15     xdp-port2-tx.pcap
+  pot              402     r8>r10    251  c46e77e7 c46e77e7               25     p4lang-polkahet04-r10-eth1.pcap,xdp-port2-tx.pcap
+  polka            -       r10>r8    255  -        -                      72     p4lang-polkahet04-r10-eth1.pcap,xdp-port2-rx.pcap
+  polka            -       r8>r6     254  -        -                      104    xdp-port1-tx.pcap,xsk-port2-rx.pcap
+  polka            -       r6>r4     253  -        -                      104    dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+packets traced over two hops or more: 107; plain ip frames (mpls included) after the marker: 318 checked, 0 unprotected
+cpu ports after the marker: 0 polka or pot frames punted, 0 sent by a controller, all injected: yes
+ok   p4lang-polkahet04: 15 hop records, 0 problems
+== p4lang-polkahet05
+pot path r6(xsk) > r4(dpdk) > r2(pcap) > r1(java), profiles 501 502, routeid 00000000000000000000800380040007
+legacy path r1(java) > r2(pcap) > r4(dpdk) > r6(xsk), routeid 000000000000000000004003fff0401c
+  kind             profile hop       ttl  proof    expected               frames captures
+  pot              501     r6>r4     255  00000000 00000000               20     dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  pot              501     r6>r4     253  00000000 00000000               30     dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  pot              501     r4>r2     254  aa221062 aa221062               20     dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+  pot              501     r4>r2     252  aa221062 aa221062               30     dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+  pot              501     r2>r1     253  4a421a09 4a421a09               10     pcap-port1-tx.pcap
+  pot              501     r2>r1     251  4a421a09 4a421a09               25     p4lang-polkahet05-r1-eth1.pcap,pcap-port1-tx.pcap
+  pot              502     r6>r4     255  00000000 00000000               20     dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  pot              502     r6>r4     253  00000000 00000000               30     dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  pot              502     r4>r2     254  aa221062 aa221062               20     dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+  pot              502     r4>r2     252  aa221062 aa221062               30     dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+  pot              502     r2>r1     253  4a421a09 4a421a09               10     pcap-port1-tx.pcap
+  pot              502     r2>r1     251  4a421a09 4a421a09               25     p4lang-polkahet05-r1-eth1.pcap,pcap-port1-tx.pcap
+  polka            -       r1>r2     255  -        -                      70     p4lang-polkahet05-r1-eth1.pcap,pcap-port1-rx.pcap
+  polka            -       r2>r4     254  -        -                      100    dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  polka            -       r4>r6     253  -        -                      100    dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+packets traced over two hops or more: 100; plain ip frames (mpls included) after the marker: 318 checked, 0 unprotected
+cpu ports after the marker: 0 polka or pot frames punted, 0 sent by a controller, all injected: yes
+ok   p4lang-polkahet05: 15 hop records, 0 problems
+== p4lang-polkahet06
+pot path r1(java) > r2(pcap) > r4(dpdk), profiles 601 602, routeid 00000000000000000000000080038005
+legacy path r4(dpdk) > r2(pcap) > r1(java), routeid 00000000000000000000000080018001
+  kind             profile hop       ttl  proof    expected               frames captures
+  pot              601     r1>r2     255  00000000 00000000               35     p4lang-polkahet06-r1-eth1.pcap,pcap-port1-rx.pcap
+  pot              601     r2>r4     254  e7d5e38f e7d5e38f               50     dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  pot              602     r1>r2     255  00000000 00000000               35     p4lang-polkahet06-r1-eth1.pcap,pcap-port1-rx.pcap
+  pot              602     r2>r4     254  e7d5e38f e7d5e38f               50     dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  polka            -       r4>r2     255  -        -                      40     dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+  polka            -       r4>r2     252  -        -                      60     dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+  polka            -       r2>r1     254  -        -                      20     pcap-port1-tx.pcap
+  polka            -       r2>r1     251  -        -                      50     p4lang-polkahet06-r1-eth1.pcap,pcap-port1-tx.pcap
+packets traced over two hops or more: 100; plain ip frames (mpls included) after the marker: 400 checked, 0 unprotected
+cpu ports after the marker: 0 polka or pot frames punted, 0 sent by a controller, all injected: yes
+ok   p4lang-polkahet06: 8 hop records, 0 problems
+== p4lang-polkahet07
+pot path r10(java) > r8(xdp) > r6(xsk), profiles 701 702, routeid 000000000000000000000000fffc0023
+legacy path r6(xsk) > r8(xdp) > r10(java), routeid 00000000000000000000000055530036
+  kind             profile hop       ttl  proof    expected               frames captures
+  pot              701     r10>r8    255  00000000 00000000               40     p4lang-polkahet07-r10-eth1.pcap,xdp-port2-rx.pcap
+  pot              701     r8>r6     254  a46ed549 a46ed549               60     xdp-port1-tx.pcap,xsk-port2-rx.pcap
+  pot              702     r10>r8    255  00000000 00000000               35     p4lang-polkahet07-r10-eth1.pcap,xdp-port2-rx.pcap
+  pot              702     r8>r6     254  a46ed549 a46ed549               50     xdp-port1-tx.pcap,xsk-port2-rx.pcap
+  polka            -       r6>r8     255  -        -                      48     xdp-port1-rx.pcap,xsk-port2-tx.pcap
+  polka            -       r6>r8     252  -        -                      60     xdp-port1-rx.pcap,xsk-port2-tx.pcap
+  polka            -       r8>r10    254  -        -                      24     xdp-port2-tx.pcap
+  polka            -       r8>r10    251  -        -                      50     p4lang-polkahet07-r10-eth1.pcap,xdp-port2-tx.pcap
+packets traced over two hops or more: 109; plain ip frames (mpls included) after the marker: 392 checked, 0 unprotected
+cpu ports after the marker: 0 polka or pot frames punted, 0 sent by a controller, all injected: yes
+ok   p4lang-polkahet07: 8 hop records, 0 problems
+== p4lang-polkahet08
+pot path r10(java) > r8(xdp) > r6(xsk) > r4(dpdk) > r2(pcap), profiles 800 801, routeid 000000000000000085555037ef729177
+pot path r1(java) > r2(pcap), profiles 810 811, routeid 00000000000000000000000000000000
+legacy path r10(java) > r8(xdp) > r6(xsk) > r4(dpdk) > r2(pcap), routeid 000000000000000085555037ef729177
+legacy path r1(java) > r2(pcap), routeid 00000000000000000000000000000000
+  kind             profile hop       ttl  proof    expected               frames captures
+  pot              800     r10>r8    255  00000000 00000000               20     p4lang-polkahet08-r10-eth1.pcap,xdp-port2-rx.pcap
+  pot              800     r8>r6     254  a46ed549 a46ed549               30     xdp-port1-tx.pcap,xsk-port2-rx.pcap
+  pot              800     r6>r4     253  1768eab3 1768eab3               30     dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  pot              800     r4>r2     252  247df109 247df109               30     dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+  pot              801     r10>r8    255  00000000 00000000               10     p4lang-polkahet08-r10-eth1.pcap,xdp-port2-rx.pcap
+  pot              801     r8>r6     254  a46ed549 a46ed549               10     xdp-port1-tx.pcap,xsk-port2-rx.pcap
+  pot              801     r6>r4     253  1768eab3 1768eab3               10     dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  pot              801     r4>r2     252  247df109 247df109               10     dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+  pot              810     r1>r2     255  00000000 00000000               20     p4lang-polkahet08-r1-eth1.pcap,pcap-port1-rx.pcap
+  pot              811     r1>r2     255  00000000 00000000               10     p4lang-polkahet08-r1-eth1.pcap,pcap-port1-rx.pcap
+  inject bypass    800     r4>r2     62   1768eab3 egress: drop fail      2      dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+  inject corrupted 800     r4>r2     61   247df108 egress: drop fail      2      dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+  inject corrupted 810     r1>r2     64   00000001 egress: deliver fail   2      p4lang-polkahet08-r1-eth1.pcap,pcap-port1-rx.pcap
+  inject genuine   800     r4>r2     61   247df109 egress: deliver pass   2      dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+  inject genuine   810     r1>r2     64   00000000 egress: deliver pass   2      p4lang-polkahet08-r1-eth1.pcap,pcap-port1-rx.pcap
+  inject stripped  800     r4>r2     61   -        egress: drop missing   2      dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+  inject stripped  810     r1>r2     64   -        egress: deliver missing 2      p4lang-polkahet08-r1-eth1.pcap,pcap-port1-rx.pcap
+  polka            -       r10>r8    255  -        -                      10     p4lang-polkahet08-r10-eth1.pcap,xdp-port2-rx.pcap
+  polka            -       r8>r6     254  -        -                      10     xdp-port1-tx.pcap,xsk-port2-rx.pcap
+  polka            -       r6>r4     253  -        -                      10     dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  polka            -       r4>r2     252  -        -                      10     dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+  polka            -       r1>r2     255  -        -                      10     p4lang-polkahet08-r1-eth1.pcap,pcap-port1-rx.pcap
+packets traced over two hops or more: 25; plain ip frames (mpls included) after the marker: 844 checked, 0 unprotected
+cpu ports after the marker: 0 polka or pot frames punted, 4 sent by a controller, all injected: yes
+ok   p4lang-polkahet08: 22 hop records, 0 problems
+== p4lang-polkahet09
+pot path r10(java) > r8(xdp) > r6(xsk) > r4(dpdk), profiles 900 901, routeid 000000000000000000002ccc955b203b
+pot path r1(java) > r2(pcap) > r4(dpdk), profiles 910 911, routeid 00000000000000000000000080038005
+legacy path r10(java) > r8(xdp) > r6(xsk) > r4(dpdk), routeid 000000000000000000002ccc955b203b
+legacy path r1(java) > r2(pcap) > r4(dpdk), routeid 00000000000000000000000080038005
+  kind             profile hop       ttl  proof    expected               frames captures
+  pot              900     r10>r8    255  00000000 00000000               20     p4lang-polkahet09-r10-eth1.pcap,xdp-port2-rx.pcap
+  pot              900     r8>r6     254  a46ed549 a46ed549               30     xdp-port1-tx.pcap,xsk-port2-rx.pcap
+  pot              900     r6>r4     253  1768eab3 1768eab3               30     dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  pot              901     r10>r8    255  00000000 00000000               10     p4lang-polkahet09-r10-eth1.pcap,xdp-port2-rx.pcap
+  pot              901     r8>r6     254  a46ed549 a46ed549               10     xdp-port1-tx.pcap,xsk-port2-rx.pcap
+  pot              901     r6>r4     253  1768eab3 1768eab3               10     dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  pot              910     r1>r2     255  00000000 00000000               20     p4lang-polkahet09-r1-eth1.pcap,pcap-port1-rx.pcap
+  pot              910     r2>r4     254  e7d5e38f e7d5e38f               30     dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  pot              911     r1>r2     255  00000000 00000000               10     p4lang-polkahet09-r1-eth1.pcap,pcap-port1-rx.pcap
+  pot              911     r2>r4     254  e7d5e38f e7d5e38f               10     dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  inject bypass    900     r6>r4     63   a46ed549 egress: drop fail      2      dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  inject bypass    910     r2>r4     64   00000000 egress: deliver fail   2      dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  inject corrupted 900     r6>r4     62   1768eab2 egress: drop fail      2      dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  inject corrupted 910     r2>r4     63   e7d5e38e egress: deliver fail   2      dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  inject genuine   900     r6>r4     62   1768eab3 egress: deliver pass   2      dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  inject genuine   910     r2>r4     63   e7d5e38f egress: deliver pass   2      dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  inject stripped  900     r6>r4     62   -        egress: drop missing   2      dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  inject stripped  910     r2>r4     63   -        egress: deliver missing 2      dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  polka            -       r10>r8    255  -        -                      10     p4lang-polkahet09-r10-eth1.pcap,xdp-port2-rx.pcap
+  polka            -       r8>r6     254  -        -                      10     xdp-port1-tx.pcap,xsk-port2-rx.pcap
+  polka            -       r6>r4     253  -        -                      10     dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  polka            -       r1>r2     255  -        -                      10     p4lang-polkahet09-r1-eth1.pcap,pcap-port1-rx.pcap
+  polka            -       r2>r4     254  -        -                      10     dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+packets traced over two hops or more: 50; plain ip frames (mpls included) after the marker: 822 checked, 0 unprotected
+cpu ports after the marker: 0 polka or pot frames punted, 8 sent by a controller, all injected: yes
+ok   p4lang-polkahet09: 23 hop records, 0 problems
+== p4lang-polkahet10
+pot path r1(java) > r2(pcap) > r4(dpdk) > r6(xsk), profiles 1000 1001, routeid 000000000000000000004003fff0401c
+pot path r10(java) > r8(xdp) > r6(xsk), profiles 1010 1011, routeid 000000000000000000000000fffc0023
+legacy path r1(java) > r2(pcap) > r4(dpdk) > r6(xsk), routeid 000000000000000000004003fff0401c
+legacy path r10(java) > r8(xdp) > r6(xsk), routeid 000000000000000000000000fffc0023
+  kind             profile hop       ttl  proof    expected               frames captures
+  pot              1000    r1>r2     255  00000000 00000000               20     p4lang-polkahet10-r1-eth1.pcap,pcap-port1-rx.pcap
+  pot              1000    r2>r4     254  e7d5e38f e7d5e38f               30     dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  pot              1000    r4>r6     253  9944875d 9944875d               30     dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  pot              1001    r1>r2     255  00000000 00000000               10     p4lang-polkahet10-r1-eth1.pcap,pcap-port1-rx.pcap
+  pot              1001    r2>r4     254  e7d5e38f e7d5e38f               10     dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  pot              1001    r4>r6     253  9944875d 9944875d               10     dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  pot              1010    r10>r8    255  00000000 00000000               20     p4lang-polkahet10-r10-eth1.pcap,xdp-port2-rx.pcap
+  pot              1010    r8>r6     254  a46ed549 a46ed549               30     xdp-port1-tx.pcap,xsk-port2-rx.pcap
+  pot              1011    r10>r8    255  00000000 00000000               10     p4lang-polkahet10-r10-eth1.pcap,xdp-port2-rx.pcap
+  pot              1011    r8>r6     254  a46ed549 a46ed549               10     xdp-port1-tx.pcap,xsk-port2-rx.pcap
+  inject bypass    1000    r4>r6     63   e7d5e38f egress: drop fail      2      dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  inject bypass    1010    r8>r6     64   00000000 egress: deliver fail   2      xdp-port1-tx.pcap,xsk-port2-rx.pcap
+  inject corrupted 1000    r4>r6     62   9944875c egress: drop fail      2      dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  inject corrupted 1010    r8>r6     63   a46ed548 egress: deliver fail   2      xdp-port1-tx.pcap,xsk-port2-rx.pcap
+  inject genuine   1000    r4>r6     62   9944875d egress: deliver pass   2      dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  inject genuine   1010    r8>r6     63   a46ed549 egress: deliver pass   2      xdp-port1-tx.pcap,xsk-port2-rx.pcap
+  inject stripped  1000    r4>r6     62   -        egress: drop missing   2      dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  inject stripped  1010    r8>r6     63   -        egress: deliver missing 2      xdp-port1-tx.pcap,xsk-port2-rx.pcap
+  polka            -       r1>r2     255  -        -                      10     p4lang-polkahet10-r1-eth1.pcap,pcap-port1-rx.pcap
+  polka            -       r2>r4     254  -        -                      10     dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  polka            -       r4>r6     253  -        -                      10     dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  polka            -       r10>r8    255  -        -                      10     p4lang-polkahet10-r10-eth1.pcap,xdp-port2-rx.pcap
+  polka            -       r8>r6     254  -        -                      10     xdp-port1-tx.pcap,xsk-port2-rx.pcap
+packets traced over two hops or more: 50; plain ip frames (mpls included) after the marker: 884 checked, 0 unprotected
+cpu ports after the marker: 0 polka or pot frames punted, 8 sent by a controller, all injected: yes
+ok   p4lang-polkahet10: 23 hop records, 0 problems
+== p4lang-polkahet11
+pot path r1(java) > r2(pcap) > r4(dpdk) > r6(xsk) > r8(xdp), profiles 1100 1101, routeid 0000000000000000a222203b6a036125
+pot path r10(java) > r8(xdp), profiles 1110 1111, routeid 00000000000000000000000000000000
+legacy path r1(java) > r2(pcap) > r4(dpdk) > r6(xsk) > r8(xdp), routeid 0000000000000000a222203b6a036125
+legacy path r10(java) > r8(xdp), routeid 00000000000000000000000000000000
+  kind             profile hop       ttl  proof    expected               frames captures
+  pot              1100    r1>r2     255  00000000 00000000               20     p4lang-polkahet11-r1-eth1.pcap,pcap-port1-rx.pcap
+  pot              1100    r2>r4     254  e7d5e38f e7d5e38f               30     dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  pot              1100    r4>r6     253  9944875d 9944875d               30     dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  pot              1100    r6>r8     252  4f441687 4f441687               30     xdp-port1-rx.pcap,xsk-port2-tx.pcap
+  pot              1101    r1>r2     255  00000000 00000000               10     p4lang-polkahet11-r1-eth1.pcap,pcap-port1-rx.pcap
+  pot              1101    r2>r4     254  e7d5e38f e7d5e38f               10     dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  pot              1101    r4>r6     253  9944875d 9944875d               10     dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  pot              1101    r6>r8     252  4f441687 4f441687               10     xdp-port1-rx.pcap,xsk-port2-tx.pcap
+  pot              1110    r10>r8    255  00000000 00000000               20     p4lang-polkahet11-r10-eth1.pcap,xdp-port2-rx.pcap
+  pot              1111    r10>r8    255  00000000 00000000               10     p4lang-polkahet11-r10-eth1.pcap,xdp-port2-rx.pcap
+  inject bypass    1100    r6>r8     62   9944875d egress: drop fail      2      xdp-port1-rx.pcap,xsk-port2-tx.pcap
+  inject corrupted 1100    r6>r8     61   4f441686 egress: drop fail      2      xdp-port1-rx.pcap,xsk-port2-tx.pcap
+  inject corrupted 1110    r10>r8    64   00000001 egress: deliver fail   2      p4lang-polkahet11-r10-eth1.pcap,xdp-port2-rx.pcap
+  inject genuine   1100    r6>r8     61   4f441687 egress: deliver pass   2      xdp-port1-rx.pcap,xsk-port2-tx.pcap
+  inject genuine   1110    r10>r8    64   00000000 egress: deliver pass   2      p4lang-polkahet11-r10-eth1.pcap,xdp-port2-rx.pcap
+  inject stripped  1100    r6>r8     61   -        egress: drop missing   2      xdp-port1-rx.pcap,xsk-port2-tx.pcap
+  inject stripped  1110    r10>r8    64   -        egress: deliver missing 2      p4lang-polkahet11-r10-eth1.pcap,xdp-port2-rx.pcap
+  polka            -       r1>r2     255  -        -                      10     p4lang-polkahet11-r1-eth1.pcap,pcap-port1-rx.pcap
+  polka            -       r2>r4     254  -        -                      10     dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  polka            -       r4>r6     253  -        -                      10     dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  polka            -       r6>r8     252  -        -                      10     xdp-port1-rx.pcap,xsk-port2-tx.pcap
+  polka            -       r10>r8    255  -        -                      10     p4lang-polkahet11-r10-eth1.pcap,xdp-port2-rx.pcap
+packets traced over two hops or more: 25; plain ip frames (mpls included) after the marker: 892 checked, 0 unprotected
+cpu ports after the marker: 0 polka or pot frames punted, 4 sent by a controller, all injected: yes
+ok   p4lang-polkahet11: 22 hop records, 0 problems
+== p4lang-polkahet12
+pot path r2(pcap) > r4(dpdk) > r6(xsk) > r8(xdp), profiles 1201 1202, routeid 00000000000000000000c667157be0b8
+legacy path r8(xdp) > r6(xsk) > r4(dpdk) > r2(pcap), routeid 00000000000000000000e005bfeaa029
+  kind             profile hop       ttl  proof    expected               frames captures
+  pot              1201    r2>r4     255  00000000 00000000               20     dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  pot              1201    r2>r4     254  00000000 00000000               30     dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  pot              1201    r4>r6     254  3a45718a 3a45718a               20     dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  pot              1201    r4>r6     253  3a45718a 3a45718a               30     dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  pot              1201    r6>r8     253  27ee2a78 27ee2a78               20     xdp-port1-rx.pcap,xsk-port2-tx.pcap
+  pot              1201    r6>r8     252  27ee2a78 27ee2a78               30     xdp-port1-rx.pcap,xsk-port2-tx.pcap
+  pot              1202    r2>r4     255  00000000 00000000               20     dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  pot              1202    r2>r4     254  00000000 00000000               30     dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  pot              1202    r4>r6     254  3a45718a 3a45718a               20     dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  pot              1202    r4>r6     253  3a45718a 3a45718a               30     dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  pot              1202    r6>r8     253  27ee2a78 27ee2a78               20     xdp-port1-rx.pcap,xsk-port2-tx.pcap
+  pot              1202    r6>r8     252  27ee2a78 27ee2a78               30     xdp-port1-rx.pcap,xsk-port2-tx.pcap
+  polka            -       r8>r6     255  -        -                      40     xdp-port1-tx.pcap,xsk-port2-rx.pcap
+  polka            -       r8>r6     254  -        -                      80     xdp-port1-tx.pcap,xsk-port2-rx.pcap
+  polka            -       r6>r4     254  -        -                      40     dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  polka            -       r6>r4     253  -        -                      80     dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  polka            -       r4>r2     253  -        -                      40     dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+  polka            -       r4>r2     252  -        -                      80     dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+packets traced over two hops or more: 110; plain ip frames (mpls included) after the marker: 392 checked, 0 unprotected
+expected bypass reproduced: 2.2.2.201 > 2.2.2.206 crossed the protected region unprotected in 30 frames
+expected bypass reproduced: 4321::201 > 4321::206 crossed the protected region unprotected in 30 frames
+cpu ports after the marker: 0 polka or pot frames punted, 0 sent by a controller, all injected: yes
+ok   p4lang-polkahet12: 18 hop records, 0 problems
+== p4lang-polkahet13
+pot path r4(dpdk) > r6(xsk) > r8(xdp) > r10(java), profiles 1301 1302, routeid 000000000000000000008992b55df3bd
+legacy path r10(java) > r8(xdp) > r6(xsk) > r4(dpdk), routeid 000000000000000000002ccc955b203b
+  kind             profile hop       ttl  proof    expected               frames captures
+  pot              1301    r4>r6     255  00000000 00000000               20     dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  pot              1301    r4>r6     253  00000000 00000000               30     dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  pot              1301    r6>r8     254  e99926a4 e99926a4               20     xdp-port1-rx.pcap,xsk-port2-tx.pcap
+  pot              1301    r6>r8     252  e99926a4 e99926a4               30     xdp-port1-rx.pcap,xsk-port2-tx.pcap
+  pot              1301    r8>r10    253  c46e77e7 c46e77e7               10     xdp-port2-tx.pcap
+  pot              1301    r8>r10    251  c46e77e7 c46e77e7               25     p4lang-polkahet13-r10-eth1.pcap,xdp-port2-tx.pcap
+  pot              1302    r4>r6     255  00000000 00000000               30     dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  pot              1302    r4>r6     253  00000000 00000000               30     dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  pot              1302    r6>r8     254  e99926a4 e99926a4               30     xdp-port1-rx.pcap,xsk-port2-tx.pcap
+  pot              1302    r6>r8     252  e99926a4 e99926a4               30     xdp-port1-rx.pcap,xsk-port2-tx.pcap
+  pot              1302    r8>r10    253  c46e77e7 c46e77e7               15     xdp-port2-tx.pcap
+  pot              1302    r8>r10    251  c46e77e7 c46e77e7               25     p4lang-polkahet13-r10-eth1.pcap,xdp-port2-tx.pcap
+  polka            -       r10>r8    255  -        -                      92     p4lang-polkahet13-r10-eth1.pcap,xdp-port2-rx.pcap
+  polka            -       r8>r6     254  -        -                      124    xdp-port1-tx.pcap,xsk-port2-rx.pcap
+  polka            -       r6>r4     253  -        -                      124    dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+packets traced over two hops or more: 117; plain ip frames (mpls included) after the marker: 434 checked, 0 unprotected
+expected bypass reproduced: 2.2.2.201 > 2.2.2.206 crossed the protected region unprotected in 30 frames
+expected bypass reproduced: 4321::201 > 4321::206 crossed the protected region unprotected in 30 frames
+cpu ports after the marker: 0 polka or pot frames punted, 0 sent by a controller, all injected: yes
+ok   p4lang-polkahet13: 15 hop records, 0 problems
+== p4lang-polkahet14
+pot path r6(xsk) > r4(dpdk) > r2(pcap) > r1(java), profiles 1401 1402, routeid 00000000000000000000800380040007
+legacy path r1(java) > r2(pcap) > r4(dpdk) > r6(xsk), routeid 000000000000000000004003fff0401c
+  kind             profile hop       ttl  proof    expected               frames captures
+  pot              1401    r6>r4     255  00000000 00000000               20     dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  pot              1401    r6>r4     253  00000000 00000000               30     dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  pot              1401    r4>r2     254  aa221062 aa221062               20     dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+  pot              1401    r4>r2     252  aa221062 aa221062               30     dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+  pot              1401    r2>r1     253  4a421a09 4a421a09               10     pcap-port1-tx.pcap
+  pot              1401    r2>r1     251  4a421a09 4a421a09               25     p4lang-polkahet14-r1-eth1.pcap,pcap-port1-tx.pcap
+  pot              1402    r6>r4     255  00000000 00000000               20     dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  pot              1402    r6>r4     253  00000000 00000000               30     dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  pot              1402    r4>r2     254  aa221062 aa221062               20     dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+  pot              1402    r4>r2     252  aa221062 aa221062               30     dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+  pot              1402    r2>r1     253  4a421a09 4a421a09               10     pcap-port1-tx.pcap
+  pot              1402    r2>r1     251  4a421a09 4a421a09               25     p4lang-polkahet14-r1-eth1.pcap,pcap-port1-tx.pcap
+  polka            -       r1>r2     255  -        -                      90     p4lang-polkahet14-r1-eth1.pcap,pcap-port1-rx.pcap
+  polka            -       r2>r4     254  -        -                      120    dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  polka            -       r4>r6     253  -        -                      120    dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+packets traced over two hops or more: 110; plain ip frames (mpls included) after the marker: 404 checked, 0 unprotected
+expected bypass reproduced: 2.2.2.206 > 2.2.2.201 crossed the protected region unprotected in 30 frames
+expected bypass reproduced: 4321::206 > 4321::201 crossed the protected region unprotected in 30 frames
+cpu ports after the marker: 0 polka or pot frames punted, 0 sent by a controller, all injected: yes
+ok   p4lang-polkahet14: 15 hop records, 0 problems
+== p4lang-polkahet15
+pot path r8(xdp) > r6(xsk) > r4(dpdk) > r2(pcap), profiles 1501 1502, routeid 00000000000000000000e005bfeaa029
+legacy path r2(pcap) > r4(dpdk) > r6(xsk) > r8(xdp), routeid 00000000000000000000c667157be0b8
+  kind             profile hop       ttl  proof    expected               frames captures
+  pot              1501    r8>r6     255  00000000 00000000               20     xdp-port1-tx.pcap,xsk-port2-rx.pcap
+  pot              1501    r8>r6     254  00000000 00000000               30     xdp-port1-tx.pcap,xsk-port2-rx.pcap
+  pot              1501    r6>r4     254  79fe474c 79fe474c               20     dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  pot              1501    r6>r4     253  79fe474c 79fe474c               30     dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  pot              1501    r4>r2     253  a9c24796 a9c24796               20     dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+  pot              1501    r4>r2     252  a9c24796 a9c24796               30     dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+  pot              1502    r8>r6     255  00000000 00000000               20     xdp-port1-tx.pcap,xsk-port2-rx.pcap
+  pot              1502    r8>r6     254  00000000 00000000               30     xdp-port1-tx.pcap,xsk-port2-rx.pcap
+  pot              1502    r6>r4     254  79fe474c 79fe474c               20     dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  pot              1502    r6>r4     253  79fe474c 79fe474c               30     dpdk-port2-rx.pcap,xsk-port1-tx.pcap
+  pot              1502    r4>r2     253  a9c24796 a9c24796               20     dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+  pot              1502    r4>r2     252  a9c24796 a9c24796               30     dpdk-port1-tx.pcap,pcap-port2-rx.pcap
+  polka            -       r2>r4     255  -        -                      40     dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  polka            -       r2>r4     254  -        -                      80     dpdk-port1-rx.pcap,pcap-port2-tx.pcap
+  polka            -       r4>r6     254  -        -                      40     dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  polka            -       r4>r6     253  -        -                      80     dpdk-port2-tx.pcap,xsk-port1-rx.pcap
+  polka            -       r6>r8     253  -        -                      40     xdp-port1-rx.pcap,xsk-port2-tx.pcap
+  polka            -       r6>r8     252  -        -                      80     xdp-port1-rx.pcap,xsk-port2-tx.pcap
+packets traced over two hops or more: 110; plain ip frames (mpls included) after the marker: 452 checked, 0 unprotected
+expected bypass reproduced: 2.2.2.206 > 2.2.2.201 crossed the protected region unprotected in 30 frames
+expected bypass reproduced: 4321::206 > 4321::201 crossed the protected region unprotected in 30 frames
+cpu ports after the marker: 0 polka or pot frames punted, 0 sent by a controller, all injected: yes
+ok   p4lang-polkahet15: 18 hop records, 0 problems
+hop by hop: 15 tests, ok

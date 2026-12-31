@@ -1,0 +1,10 @@
+== ../binTmp/p4lang-adr9ctl01-r3-eth1.pcap: 407 frames
+     10  type 8847 labels 256277         2.2.2.101 > 2.2.2.103
+     10  type 8847 labels 675586         4321::101 > 4321::103
+     39  type 88b5 labels -              2.2.2.204 > 2.2.2.203
+     40  type 88b5 labels -              4321::204 > 4321::203
+  ok   type=0800 src=2.2.2.204 dst=2.2.2.203 min=0 max=0: 0 frames
+  ok   type=86dd src=4321::204 dst=4321::203 min=0 max=0: 0 frames
+  ok   type=88b5 src=2.2.2.204 dst=2.2.2.203 min=10: 39 frames
+  ok   type=88b5 src=4321::204 dst=4321::203 min=10: 40 frames
+mpls checks: ok

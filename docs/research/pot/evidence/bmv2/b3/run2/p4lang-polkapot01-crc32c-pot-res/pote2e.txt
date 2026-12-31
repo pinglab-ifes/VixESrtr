@@ -1,0 +1,15 @@
+plan polkapot01, algorithm 01, measured from 1797981286.70459
+kind     ports      profile  alg  routeid                            in proof  out proof expected  ttl      frames  ok
+headend  >eth3      101      01   00000000000000000000000000000000   -         00000000  00000000  251      15      ok
+headend  >eth3      101      01   00000000000000000000000000000000   -         00000000  00000000  254      2065    ok
+headend  >eth3      102      01   00000000000000000000000000000000   -         00000000  00000000  251      15      ok
+headend  >eth3      102      01   00000000000000000000000000000000   -         00000000  00000000  254      2059    ok
+java     cpu>eth3   101      01   00000000000000000000000000000000   -         00000000  00000000  255      10      ok
+java     cpu>eth3   102      01   00000000000000000000000000000000   -         00000000  00000000  255      10      ok
+measured phase (inner ipv4/ipv6): headend 20/20, transit 0/0, egress 0/0
+measured phase: polka/pot frames on the CPU port 0; pot frames built by Java and sent on by BMv2 0
+whole run: packets to protected destinations sent on a data port without proof of transit 0
+outage agent-kill    15.4 s: 10 packets to protected destinations given to BMv2, 0 sent on
+outage ctl-clear     15.4 s: 10 packets to protected destinations given to BMv2, 0 sent on
+outage switch-kill   15.2 s: 10 packets to protected destinations given to BMv2, 0 sent on
+RESULT: ok

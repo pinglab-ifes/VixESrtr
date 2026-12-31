@@ -68,6 +68,14 @@ public interface ipIfc {
     public void sendPolka(packHolder pck, addrIP nexthop);
 
     /**
+     * forward proof of transit tagged packet
+     *
+     * @param pck packet to send
+     * @param nexthop next hop ip address
+     */
+    public void sendPolkaPot(packHolder pck, addrIP nexthop);
+
+    /**
      * get polka handler
      *
      * @return polka handler

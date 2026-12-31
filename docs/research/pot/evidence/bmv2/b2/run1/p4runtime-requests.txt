@@ -1,0 +1,964 @@
+
+[2026-12-22 14:11:53.135] /p4.v1.P4Runtime/SetForwardingPipelineConfig
+---
+Message too long (2826701 bytes)! Skipping log...
+---
+
+[2026-12-22 14:11:53.620] /p4.v1.P4Runtime/Write
+---
+election_id {
+  low: 1
+}
+updates {
+  type: INSERT
+  entity {
+    table_entry {
+      table_id: 44397514
+      match {
+        field_id: 1
+        exact {
+          value: "\000\001"
+        }
+      }
+      action {
+        action {
+          action_id: 26805964
+          params {
+            param_id: 1
+            value: "\000\001"
+          }
+        }
+      }
+    }
+  }
+}
+---
+
+[2026-12-22 14:11:53.623] /p4.v1.P4Runtime/Write
+---
+election_id {
+  low: 1
+}
+updates {
+  type: INSERT
+  entity {
+    table_entry {
+      table_id: 44397514
+      match {
+        field_id: 1
+        exact {
+          value: "\000\002"
+        }
+      }
+      action {
+        action {
+          action_id: 26805964
+          params {
+            param_id: 1
+            value: "\000\001"
+          }
+        }
+      }
+    }
+  }
+}
+---
+
+[2026-12-22 14:11:53.626] /p4.v1.P4Runtime/Write
+---
+election_id {
+  low: 1
+}
+updates {
+  type: INSERT
+  entity {
+    table_entry {
+      table_id: 40415532
+      match {
+        field_id: 1
+        exact {
+          value: "\020\004"
+        }
+      }
+      action {
+        action {
+          action_id: 32749169
+          params {
+            param_id: 1
+            value: "\000\000\000\000\002\002"
+          }
+          params {
+            param_id: 2
+            value: "\000\000\000\000\002\001"
+          }
+          params {
+            param_id: 3
+            value: "\000\002"
+          }
+        }
+      }
+    }
+  }
+}
+---
+
+[2026-12-22 14:11:53.629] /p4.v1.P4Runtime/Write
+---
+election_id {
+  low: 1
+}
+updates {
+  type: INSERT
+  entity {
+    table_entry {
+      table_id: 49313043
+      match {
+        field_id: 1
+        exact {
+          value: "\n\000\002\002"
+        }
+      }
+      match {
+        field_id: 2
+        exact {
+          value: "\000\001"
+        }
+      }
+      action {
+        action {
+          action_id: 23694424
+          params {
+            param_id: 1
+            value: "\020\004"
+          }
+        }
+      }
+    }
+  }
+}
+---
+
+[2026-12-22 14:11:53.633] /p4.v1.P4Runtime/Write
+---
+election_id {
+  low: 1
+}
+updates {
+  type: INSERT
+  entity {
+    table_entry {
+      table_id: 40246547
+      match {
+        field_id: 1
+        exact {
+          value: "\n\000\002\002"
+        }
+      }
+      match {
+        field_id: 2
+        exact {
+          value: "\000\001"
+        }
+      }
+      action {
+        action {
+          action_id: 23537756
+          params {
+            param_id: 1
+            value: "\020\004"
+          }
+        }
+      }
+    }
+  }
+}
+---
+
+[2026-12-22 14:11:53.636] /p4.v1.P4Runtime/Write
+---
+election_id {
+  low: 1
+}
+updates {
+  type: INSERT
+  entity {
+    table_entry {
+      table_id: 46291320
+      match {
+        field_id: 1
+        lpm {
+          value: "\n\000\002\002"
+          prefix_len: 32
+        }
+      }
+      match {
+        field_id: 2
+        exact {
+          value: "\000\001"
+        }
+      }
+      action {
+        action {
+          action_id: 19249138
+          params {
+            param_id: 1
+            value: "\020\004"
+          }
+        }
+      }
+    }
+  }
+}
+---
+
+[2026-12-22 14:11:53.639] /p4.v1.P4Runtime/Write
+---
+election_id {
+  low: 1
+}
+updates {
+  type: INSERT
+  entity {
+    table_entry {
+      table_id: 44552328
+      match {
+        field_id: 1
+        exact {
+          value: "\020\004"
+        }
+      }
+      action {
+        action {
+          action_id: 27528428
+          params {
+            param_id: 1
+            value: "\000\002"
+          }
+        }
+      }
+    }
+  }
+}
+---
+
+[2026-12-22 14:11:53.642] /p4.v1.P4Runtime/Write
+---
+election_id {
+  low: 1
+}
+updates {
+  type: INSERT
+  entity {
+    table_entry {
+      table_id: 49803617
+      match {
+        field_id: 1
+        exact {
+          value: "\020\004"
+        }
+      }
+      action {
+        action {
+          action_id: 30030585
+          params {
+            param_id: 1
+            value: "\000\002"
+          }
+          params {
+            param_id: 2
+            value: "\000\002"
+          }
+        }
+      }
+    }
+  }
+}
+---
+
+[2026-12-22 14:11:53.644] /p4.v1.P4Runtime/Write
+---
+election_id {
+  low: 1
+}
+updates {
+  type: INSERT
+  entity {
+    table_entry {
+      table_id: 50126904
+      match {
+        field_id: 1
+        exact {
+          value: "\020\004"
+        }
+      }
+      action {
+        action {
+          action_id: 26398898
+          params {
+            param_id: 1
+            value: "\000\002"
+          }
+        }
+      }
+    }
+  }
+}
+---
+
+[2026-12-22 14:11:53.647] /p4.v1.P4Runtime/Write
+---
+election_id {
+  low: 1
+}
+updates {
+  type: INSERT
+  entity {
+    table_entry {
+      table_id: 37086399
+      match {
+        field_id: 1
+        exact {
+          value: "\020\004"
+        }
+      }
+      action {
+        action {
+          action_id: 33274828
+          params {
+            param_id: 1
+            value: "\000\002"
+          }
+        }
+      }
+    }
+  }
+}
+---
+
+[2026-12-22 14:11:53.651] /p4.v1.P4Runtime/Write
+---
+election_id {
+  low: 1
+}
+updates {
+  type: INSERT
+  entity {
+    table_entry {
+      table_id: 40415532
+      match {
+        field_id: 1
+        exact {
+          value: "\020\005"
+        }
+      }
+      action {
+        action {
+          action_id: 32749169
+          params {
+            param_id: 1
+            value: "\000\000\000\000\002\002"
+          }
+          params {
+            param_id: 2
+            value: "\000\000\000\000\002\001"
+          }
+          params {
+            param_id: 3
+            value: "\000\002"
+          }
+        }
+      }
+    }
+  }
+}
+---
+
+[2026-12-22 14:11:53.655] /p4.v1.P4Runtime/Write
+---
+election_id {
+  low: 1
+}
+updates {
+  type: INSERT
+  entity {
+    table_entry {
+      table_id: 50297937
+      match {
+        field_id: 1
+        exact {
+          value: "\376\200\000\000\000\000\000\000\000\000\000\000\000\000\000\002"
+        }
+      }
+      match {
+        field_id: 2
+        exact {
+          value: "\000\001"
+        }
+      }
+      action {
+        action {
+          action_id: 25972653
+          params {
+            param_id: 1
+            value: "\020\005"
+          }
+        }
+      }
+    }
+  }
+}
+---
+
+[2026-12-22 14:11:53.657] /p4.v1.P4Runtime/Write
+---
+election_id {
+  low: 1
+}
+updates {
+  type: INSERT
+  entity {
+    table_entry {
+      table_id: 47213266
+      match {
+        field_id: 1
+        exact {
+          value: "\376\200\000\000\000\000\000\000\000\000\000\000\000\000\000\002"
+        }
+      }
+      match {
+        field_id: 2
+        exact {
+          value: "\000\001"
+        }
+      }
+      action {
+        action {
+          action_id: 29581543
+          params {
+            param_id: 1
+            value: "\020\005"
+          }
+        }
+      }
+    }
+  }
+}
+---
+
+[2026-12-22 14:11:53.659] /p4.v1.P4Runtime/Write
+---
+election_id {
+  low: 1
+}
+updates {
+  type: INSERT
+  entity {
+    table_entry {
+      table_id: 43319581
+      match {
+        field_id: 1
+        lpm {
+          value: "\376\200\000\000\000\000\000\000\000\000\000\000\000\000\000\002"
+          prefix_len: 128
+        }
+      }
+      match {
+        field_id: 2
+        exact {
+          value: "\000\001"
+        }
+      }
+      action {
+        action {
+          action_id: 33330303
+          params {
+            param_id: 1
+            value: "\020\005"
+          }
+        }
+      }
+    }
+  }
+}
+---
+
+[2026-12-22 14:11:53.661] /p4.v1.P4Runtime/Write
+---
+election_id {
+  low: 1
+}
+updates {
+  type: INSERT
+  entity {
+    table_entry {
+      table_id: 44552328
+      match {
+        field_id: 1
+        exact {
+          value: "\020\005"
+        }
+      }
+      action {
+        action {
+          action_id: 27528428
+          params {
+            param_id: 1
+            value: "\000\002"
+          }
+        }
+      }
+    }
+  }
+}
+---
+
+[2026-12-22 14:11:53.663] /p4.v1.P4Runtime/Write
+---
+election_id {
+  low: 1
+}
+updates {
+  type: INSERT
+  entity {
+    table_entry {
+      table_id: 49803617
+      match {
+        field_id: 1
+        exact {
+          value: "\020\005"
+        }
+      }
+      action {
+        action {
+          action_id: 30030585
+          params {
+            param_id: 1
+            value: "\000\002"
+          }
+          params {
+            param_id: 2
+            value: "\000\002"
+          }
+        }
+      }
+    }
+  }
+}
+---
+
+[2026-12-22 14:11:53.665] /p4.v1.P4Runtime/Write
+---
+election_id {
+  low: 1
+}
+updates {
+  type: INSERT
+  entity {
+    table_entry {
+      table_id: 50126904
+      match {
+        field_id: 1
+        exact {
+          value: "\020\005"
+        }
+      }
+      action {
+        action {
+          action_id: 26398898
+          params {
+            param_id: 1
+            value: "\000\002"
+          }
+        }
+      }
+    }
+  }
+}
+---
+
+[2026-12-22 14:11:53.667] /p4.v1.P4Runtime/Write
+---
+election_id {
+  low: 1
+}
+updates {
+  type: INSERT
+  entity {
+    table_entry {
+      table_id: 37086399
+      match {
+        field_id: 1
+        exact {
+          value: "\020\005"
+        }
+      }
+      action {
+        action {
+          action_id: 33274828
+          params {
+            param_id: 1
+            value: "\000\002"
+          }
+        }
+      }
+    }
+  }
+}
+---
+
+[2026-12-22 14:11:53.670] /p4.v1.P4Runtime/Write
+---
+election_id {
+  low: 1
+}
+updates {
+  type: INSERT
+  entity {
+    table_entry {
+      table_id: 47284041
+      match {
+        field_id: 1
+        lpm {
+          value: "\000\000\000\000"
+          prefix_len: 1
+        }
+      }
+      match {
+        field_id: 2
+        exact {
+          value: "\000\001"
+        }
+      }
+      action {
+        action {
+          action_id: 20666920
+        }
+      }
+    }
+  }
+}
+---
+
+[2026-12-22 14:11:53.672] /p4.v1.P4Runtime/Write
+---
+election_id {
+  low: 1
+}
+updates {
+  type: INSERT
+  entity {
+    table_entry {
+      table_id: 42341957
+      match {
+        field_id: 1
+        lpm {
+          value: "\000\000\000\000"
+          prefix_len: 1
+        }
+      }
+      match {
+        field_id: 2
+        exact {
+          value: "\000\001"
+        }
+      }
+      action {
+        action {
+          action_id: 18593414
+        }
+      }
+    }
+  }
+}
+---
+
+[2026-12-22 14:11:53.674] /p4.v1.P4Runtime/Write
+---
+election_id {
+  low: 1
+}
+updates {
+  type: INSERT
+  entity {
+    table_entry {
+      table_id: 47284041
+      match {
+        field_id: 1
+        lpm {
+          value: "\200\000\000\000"
+          prefix_len: 1
+        }
+      }
+      match {
+        field_id: 2
+        exact {
+          value: "\000\001"
+        }
+      }
+      action {
+        action {
+          action_id: 20666920
+        }
+      }
+    }
+  }
+}
+---
+
+[2026-12-22 14:11:53.676] /p4.v1.P4Runtime/Write
+---
+election_id {
+  low: 1
+}
+updates {
+  type: INSERT
+  entity {
+    table_entry {
+      table_id: 42341957
+      match {
+        field_id: 1
+        lpm {
+          value: "\200\000\000\000"
+          prefix_len: 1
+        }
+      }
+      match {
+        field_id: 2
+        exact {
+          value: "\000\001"
+        }
+      }
+      action {
+        action {
+          action_id: 18593414
+        }
+      }
+    }
+  }
+}
+---
+
+[2026-12-22 14:11:53.678] /p4.v1.P4Runtime/Write
+---
+election_id {
+  low: 1
+}
+updates {
+  type: INSERT
+  entity {
+    table_entry {
+      table_id: 40306552
+      match {
+        field_id: 1
+        lpm {
+          value: "\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000"
+          prefix_len: 1
+        }
+      }
+      match {
+        field_id: 2
+        exact {
+          value: "\000\001"
+        }
+      }
+      action {
+        action {
+          action_id: 30661406
+        }
+      }
+    }
+  }
+}
+---
+
+[2026-12-22 14:11:53.680] /p4.v1.P4Runtime/Write
+---
+election_id {
+  low: 1
+}
+updates {
+  type: INSERT
+  entity {
+    table_entry {
+      table_id: 42284539
+      match {
+        field_id: 1
+        lpm {
+          value: "\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000"
+          prefix_len: 1
+        }
+      }
+      match {
+        field_id: 2
+        exact {
+          value: "\000\001"
+        }
+      }
+      action {
+        action {
+          action_id: 32526127
+        }
+      }
+    }
+  }
+}
+---
+
+[2026-12-22 14:11:53.682] /p4.v1.P4Runtime/Write
+---
+election_id {
+  low: 1
+}
+updates {
+  type: INSERT
+  entity {
+    table_entry {
+      table_id: 40306552
+      match {
+        field_id: 1
+        lpm {
+          value: "\200\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000"
+          prefix_len: 1
+        }
+      }
+      match {
+        field_id: 2
+        exact {
+          value: "\000\001"
+        }
+      }
+      action {
+        action {
+          action_id: 30661406
+        }
+      }
+    }
+  }
+}
+---
+
+[2026-12-22 14:11:53.684] /p4.v1.P4Runtime/Write
+---
+election_id {
+  low: 1
+}
+updates {
+  type: INSERT
+  entity {
+    table_entry {
+      table_id: 42284539
+      match {
+        field_id: 1
+        lpm {
+          value: "\200\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000"
+          prefix_len: 1
+        }
+      }
+      match {
+        field_id: 2
+        exact {
+          value: "\000\001"
+        }
+      }
+      action {
+        action {
+          action_id: 32526127
+        }
+      }
+    }
+  }
+}
+---
+
+[2026-12-22 14:11:53.687] /p4.v1.P4Runtime/Write
+---
+election_id {
+  low: 1
+}
+updates {
+  type: INSERT
+  entity {
+    table_entry {
+      table_id: 46273737
+      match {
+        field_id: 1
+        exact {
+          value: "\000\000\020"
+        }
+      }
+      action {
+        action {
+          action_id: 21739410
+          params {
+            param_id: 1
+            value: "\000\001"
+          }
+        }
+      }
+    }
+  }
+}
+---
+
+[2026-12-22 14:11:53.689] /p4.v1.P4Runtime/Write
+---
+election_id {
+  low: 1
+}
+updates {
+  type: INSERT
+  entity {
+    table_entry {
+      table_id: 43682849
+      match {
+        field_id: 1
+        exact {
+          value: "\000\000\020"
+        }
+      }
+      action {
+        action {
+          action_id: 28406340
+          params {
+            param_id: 1
+            value: "\000\001"
+          }
+        }
+      }
+    }
+  }
+}
+---
+
+[2026-12-22 14:11:55.673] /p4.v1.P4Runtime/Write
+---
+election_id {
+  low: 1
+}
+updates {
+  type: INSERT
+  entity {
+    table_entry {
+      table_id: 47284041
+      match {
+        field_id: 1
+        lpm {
+          value: "\n\t\t\000"
+          prefix_len: 24
+        }
+      }
+      match {
+        field_id: 2
+        exact {
+          value: "\000\001"
+        }
+      }
+      action {
+        action {
+          action_id: 20666920
+        }
+      }
+    }
+  }
+}
+---

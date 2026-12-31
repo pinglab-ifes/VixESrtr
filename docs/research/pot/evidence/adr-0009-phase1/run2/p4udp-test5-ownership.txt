@@ -1,0 +1,12 @@
+engine announces pot-v1 and crc4ever-crc32c                              PASS 
+potport accepted                                                         PASS 
+control: without an entry on the key, the covering route forwards plain ip PASS 
+myaddr4_del (Java after a reconnection): potroute installed, frame leaves as pot PASS ok, pot
+myaddr4_del (Java after a reconnection) on the potroute key: entry gone, frame leaves as plain ip (gap today) PASS plain
+droproute4_del: potroute installed, frame leaves as pot                  PASS ok, pot
+droproute4_del on the potroute key: entry gone, frame leaves as plain ip (gap today) PASS plain
+route4_del: potroute installed, frame leaves as pot                      PASS ok, pot
+route4_del on the potroute key: entry gone, frame leaves as plain ip (gap today) PASS plain
+punt (myaddr4) installed: frame goes to the cpu port                     PASS punt
+potroute4_del on the punted key: punt gone, frame leaves as plain ip (gap today) PASS ok, plain
+RESULT: 0 failed

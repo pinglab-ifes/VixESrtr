@@ -1,0 +1,156 @@
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   crc-32c of 123456789 = e3069283, expected e3069283
+ok   crc4ever hop(0, 0x10003, 3) = e7d5e38f, expected e7d5e38f
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   fallback ipv4: covering route forwards plain ip
+ok   fallback ipv4: refused add (bad payload) punts
+ok   fallback ipv4: accepted add encapsulates
+ok   fallback ipv4: refused change (bad routeid) punts
+ok   fallback ipv4: accepted change encapsulates
+ok   fallback ipv4: refused change (unknown algorithm) punts
+ok   fallback ipv4: withdrawal leaves the covering route
+ok   fallback ipv4: unparsable prefix changes nothing
+ok   fallback ipv4: 4 refusals answered fail
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   fallback ipv6: covering route forwards plain ip
+ok   fallback ipv6: refused add (bad payload) punts
+ok   fallback ipv6: accepted add encapsulates
+ok   fallback ipv6: refused change (bad routeid) punts
+ok   fallback ipv6: accepted change encapsulates
+ok   fallback ipv6: refused change (unknown algorithm) punts
+ok   fallback ipv6: withdrawal leaves the covering route
+ok   fallback ipv6: unparsable prefix changes nothing
+ok   fallback ipv6: 4 refusals answered fail
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v01-p1-headend
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v01-p1-transit-n2 forward/transit
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v01-p1-transit-n3 forward/transit
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v01-p1-egress-n4 deliver/pass
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v01-p2-headend
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v01-p2-transit-n2 forward/transit
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v01-p2-egress-n3 deliver/pass
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+skip v01-p3-headend: inner 8847 is not routed by this runner
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v01-p3-transit-n5 forward/transit
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v01-p3-transit-n7 forward/transit
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v01-p3-transit-n1 forward/transit
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v01-p3-transit-n9 forward/transit
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v01-p3-egress-n3 deliver/pass
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v02-p1-headend
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v02-p1-transit-n2 forward/transit
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v02-p1-transit-n3 forward/transit
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v02-p1-egress-n4 deliver/pass
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v02-p2-headend
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v02-p2-transit-n2 forward/transit
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v02-p2-egress-n3 deliver/pass
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+skip v02-p3-headend: inner 8847 is not routed by this runner
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v02-p3-transit-n5 forward/transit
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v02-p3-transit-n7 forward/transit
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v02-p3-transit-n1 forward/transit
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v02-p3-transit-n9 forward/transit
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v02-p3-egress-n3 deliver/pass
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v01-p1-fail drop/fail
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v01-p1-fail-monitor deliver/fail
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v01-p1-route-mismatch drop/route-mismatch
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v01-p1-route-mismatch-monitor deliver/route-mismatch
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v01-p1-stale-epoch drop/stale-epoch
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v01-p1-alg-mismatch drop/alg-mismatch
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v01-p1-unresolved drop/unknown-profile
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v01-p1-disabled drop/unknown-profile
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v01-p1-unknown-profile drop/unknown-profile
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v01-p1-ttl-expired-egress drop/ttl-expired
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v01-p1-not-accepted drop/unsupported
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v02-p1-fail drop/fail
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v02-p1-fail-monitor deliver/fail
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v02-p1-route-mismatch drop/route-mismatch
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v02-p1-route-mismatch-monitor deliver/route-mismatch
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v02-p1-stale-epoch drop/stale-epoch
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v02-p1-alg-mismatch drop/alg-mismatch
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v02-p1-unresolved drop/unknown-profile
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v02-p1-disabled drop/unknown-profile
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v02-p1-unknown-profile drop/unknown-profile
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v02-p1-ttl-expired-egress drop/ttl-expired
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   v02-p1-not-accepted drop/unsupported
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   parse-polka-version drop/malformed
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   parse-pot-version drop/malformed
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   parse-pot-flags drop/malformed
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   parse-body-length drop/malformed
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   parse-profile-zero drop/malformed
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   parse-algorithm-unknown drop/unsupported
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   parse-truncated-common drop/malformed
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   parse-truncated-body drop/malformed
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   parse-truncated-polka drop/malformed
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   parse-ttl-expired-transit drop/ttl-expired
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   plain-transit-n2 forward/transit
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   plain-protected-enforce drop/missing
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   plain-protected-monitor deliver/missing
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   plain-protected-off deliver/plain
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   plain-unprotected deliver/plain
+openssl version: OpenSSL 3.5.5 27 Jan 2026
+ok   plain-no-profile deliver/plain
+pot fallback: ok
+pot conformance: 62 vectors, 0 failed, 2 skipped
+Linux 7.0.0-30-generic x86_64
+Ubuntu clang version 21.1.8 (6ubuntu1)
+openjdk version "25.0.5.1" 2026-11-17

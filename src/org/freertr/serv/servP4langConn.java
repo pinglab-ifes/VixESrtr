@@ -2,6 +2,8 @@ package org.freertr.serv;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import org.freertr.addr.addrIP;
 import org.freertr.addr.addrIPv4;
 import org.freertr.addr.addrIPv6;
@@ -9,6 +11,7 @@ import org.freertr.addr.addrMac;
 import org.freertr.addr.addrPrefix;
 import org.freertr.cfg.cfgAll;
 import org.freertr.cfg.cfgIfc;
+import org.freertr.cfg.cfgPotProf;
 import org.freertr.clnt.clntAmt;
 import org.freertr.clnt.clntEoIp;
 import org.freertr.clnt.clntEtherIp;
@@ -34,6 +37,11 @@ import org.freertr.ip.ipFwdMpmp;
 import org.freertr.ip.ipIfc;
 import org.freertr.ip.ipMpls;
 import org.freertr.pipe.pipeSide;
+import org.freertr.pot.potCapability;
+import org.freertr.pot.potGuard;
+import org.freertr.pot.potHeader;
+import org.freertr.pot.potInstall;
+import org.freertr.pot.potMsg;
 import org.freertr.prt.prtGenServ;
 import org.freertr.prt.prtGre;
 import org.freertr.prt.prtIpIp;
@@ -172,6 +180,13 @@ public class servP4langConn implements Runnable {
             lower.expBr.get(i).doClear();
         }
         lower.capability = null;
+        lower.capTokens = potCapability.parseTokens(null);
+        lower.potLimits = null;
+        lower.potInst.reset();
+        lower.potSent.clear();
+        lower.potCounters.clear();
+        lower.potFallback.clear();
+        lower.potOwn.clear();
         lower.platform = null;
         lower.ifcRngBeg = -1;
         lower.ifcRngEnd = -2;
@@ -262,6 +277,15 @@ public class servP4langConn implements Runnable {
             }
             if (s.equals("capabilities")) {
                 lower.capability = cmd.getRemaining();
+                lower.capTokens = potCapability.parseTokens(lower.capability);
+                continue;
+            }
+            if (s.equals("potlimits")) {
+                int[] lim = new int[3];
+                for (int i = 0; i < lim.length; i++) {
+                    lim[i] = bits.str2num(cmd.word());
+                }
+                lower.potLimits = lim;
                 continue;
             }
             if (s.equals("dataplane-say")) {
@@ -341,6 +365,32 @@ public class servP4langConn implements Runnable {
             lower.msgsGot++;
             keyword.update(lower.apiStatRx, s);
             s = cmd.word();
+            if (s.equals(potMsg.msgState)) {
+                potMsg.state st = potMsg.parseState(cmd.getRemaining());
+                if (st == null) {
+                    lower.potBadState++;
+                    if (debugger.servP4langErr) {
+                        logger.debug("got invalid pot answer: " + cmd.getOriginal());
+                    }
+                    continue;
+                }
+                int res = lower.potInst.ack(st);
+                if ((res != potInstall.ackApplied) && debugger.servP4langErr) {
+                    logger.debug("got unusable pot answer: " + cmd.getOriginal());
+                }
+                continue;
+            }
+            if (s.equals(potMsg.tabPort + "_cnt") || s.equals(potMsg.tabProf + "_cnt")) {
+                String a = cmd.getRemaining().trim();
+                int i = a.indexOf(" ");
+                if (s.equals(potMsg.tabProf + "_cnt") && (i > 0)) {
+                    i = a.indexOf(" ", i + 1);
+                }
+                if (i > 0) {
+                    lower.potCounters.put(s + " " + a.substring(0, i), a.substring(i + 1));
+                }
+                continue;
+            }
             if (s.equals("state")) {
                 servP4langIfc ntry = lower.findIfc(bits.str2num(cmd.word()));
                 if (ntry == null) {
@@ -1108,12 +1158,9 @@ public class servP4langConn implements Runnable {
                 sendAcl(0, "copp6_add " + vrf.id + " ", "", "", "", "", false, false, vrf.copp6p, null, null, vrf.copp6f);
             }
             doVrf(vrf);
-            doRoutes(true, vrf.id, vrf.vrf.fwd4.commonLabel, vrf.vrf.fwd4.actualU, vrf.routes4, vrf.routed4, vrf.compress4, vrf.prflst4, vrf.roumap4, vrf.roupol4);
-            doRoutes(false, vrf.id, vrf.vrf.fwd6.commonLabel, vrf.vrf.fwd6.actualU, vrf.routes6, vrf.routed6, vrf.compress6, vrf.prflst6, vrf.roumap6, vrf.roupol6);
-            doIndexes("", vrf.id, vrf.vrf.fwd4.actualIU, vrf.indexUd4, vrf.vrf.fwd4.actualU, vrf.indexUs4);
-            doIndexes("", vrf.id, vrf.vrf.fwd6.actualIU, vrf.indexUd6, vrf.vrf.fwd6.actualU, vrf.indexUs6);
-            doIndexes("m", vrf.id, vrf.vrf.fwd4.actualIC, vrf.indexCd4, vrf.vrf.fwd4.actualU, vrf.indexCs4);
-            doIndexes("m", vrf.id, vrf.vrf.fwd6.actualIC, vrf.indexCd6, vrf.vrf.fwd6.actualU, vrf.indexCs6);
+            doRoutes(true, vrf.id, vrf.vrf.fwd4, vrf.vrf.fwd4.commonLabel, vrf.vrf.fwd4.actualU, vrf.routes4, vrf.routed4, vrf.compress4, vrf.prflst4, vrf.roumap4, vrf.roupol4);
+            doRoutes(false, vrf.id, vrf.vrf.fwd6, vrf.vrf.fwd6.commonLabel, vrf.vrf.fwd6.actualU, vrf.routes6, vrf.routed6, vrf.compress6, vrf.prflst6, vrf.roumap6, vrf.roupol6);
+            doIndexes(vrf);
             doMroutes(true, vrf.id, vrf.vrf.fwd4.commonLabel, vrf.vrf.fwd4.groups, vrf.mroutes4, vrf.mrouted4);
             doMroutes(false, vrf.id, vrf.vrf.fwd6.commonLabel, vrf.vrf.fwd6.groups, vrf.mroutes6, vrf.mrouted6);
             vrf.natCfg4 = doNatCfg(true, vrf.id, vrf.vrf.fwd4.natCfg, vrf.natCfg4, vrf.natCfg4f);
@@ -1147,9 +1194,350 @@ public class servP4langConn implements Runnable {
         for (int i = lower.neighs.size() - 1; i >= 0; i--) {
             doNeighs(lower.neighs.get(i));
         }
+        doPot();
         lower.rndDoneLast = bits.getTime();
         lower.rndDoneTime = (int) (lower.rndDoneLast - tim);
         lower.rndDoneNum++;
+    }
+
+    /**
+     * proof of transit entries (ADR-0006): nothing at all unless the
+     * dataplane announced pot-v1; ports and egress profiles here, the
+     * headend routes go as potroute with the other routes (doRoutes)
+     */
+    private void doPot() {
+        long now = bits.getTime();
+        lower.potInst.expire(now, servP4lang.potTimeout);
+        potRouteFallback();
+        if (!lower.potReady()) {
+            return;
+        }
+        TreeMap<String, String[]> need = new TreeMap<String, String[]>();
+        for (int i = 0; i < lower.expIfc.size(); i++) {
+            servP4langIfc ifc = lower.expIfc.get(i);
+            if (ifc.ifc == null) {
+                continue;
+            }
+            int[] algs = ifc.ifc.polkaPotAlgs;
+            if ((algs == null) || (ifc.ifc.polkaPack == null)) {
+                continue;
+            }
+            List<Integer> ok = new ArrayList<Integer>();
+            for (int o = 0; o < algs.length; o++) {
+                String tok = potCapability.algToken(algs[o]);
+                if ((tok != null) && lower.hasCapability(tok)) {
+                    ok.add(algs[o]);
+                }
+            }
+            if (ok.size() < 1) {
+                continue;
+            }
+            int[] use = new int[ok.size()];
+            for (int o = 0; o < use.length; o++) {
+                use[o] = ok.get(o);
+            }
+            String key = potMsg.key(potMsg.tabPort, ifc.id, 0, 0, 0, 0);
+            String line = potMsg.encodePort(false, 0, ifc.id, use);
+            potNeed(need, potMsg.tabPort, key, line);
+        }
+        for (int i = 0; i < cfgAll.potProfs.size(); i++) {
+            cfgPotProf prf = cfgAll.potProfs.get(i);
+            if (prf == null) {
+                continue;
+            }
+            int vrf = lower.potFindVrf(prf.vrf);
+            if (vrf < 0) {
+                continue;
+            }
+            if (!lower.potCanVerify(prf.algorithm, prf.policy)) {
+                continue;
+            }
+            if (!prf.refresh()) {
+                continue;
+            }
+            String line = potMsg.encodeProf(false, 0, vrf, prf.id, prf.algorithm, prf.epoch, prf.policy, prf.expRouteId, prf.expBody);
+            if (line == null) {
+                continue;
+            }
+            String key = potMsg.key(potMsg.tabProf, 0, vrf, prf.id, prf.algorithm, prf.epoch);
+            potNeed(need, potMsg.tabProf, key, line);
+        }
+        for (Map.Entry<String, String[]> m : need.entrySet()) {
+            String[] nw = m.getValue();
+            String[] old = lower.potSent.get(m.getKey());
+            if (old == null) {
+                potSend(m.getKey(), nw, "add", now);
+                continue;
+            }
+            if (!old[1].equals(nw[1]) || !old[2].equals(nw[2])) {
+                potSend(m.getKey(), nw, "mod", now);
+                continue;
+            }
+            potInstall.entry e = lower.potInst.get(nw[0], nw[1]);
+            if ((e != null) && (e.state == potInstall.stNoAck) && ((now - e.sent) >= servP4lang.potRetry)) {
+                potSend(m.getKey(), nw, "mod", now);
+            }
+        }
+        String[] ids = lower.potSent.keySet().toArray(new String[0]);
+        for (int i = 0; i < ids.length; i++) {
+            if (need.containsKey(ids[i])) {
+                continue;
+            }
+            String[] old = lower.potSent.get(ids[i]);
+            potSend(ids[i], old, "del", now);
+        }
+    }
+
+    /**
+     * send a potroute: the polroute arguments, then the pot fields carried
+     * after the routeid in the route attribute (servP4lang.potResultRoute)
+     */
+    private void potRoute(String afi, String act, String a, servP4langNei hop, tabRouteEntry<addrIP> ntry, int vrf) {
+        byte[] v = ntry.best.attribVal;
+        if ((v == null) || (v.length < 22)) {
+            return;
+        }
+        byte[] rid = new byte[16];
+        bits.byteCopy(v, 0, rid, 0, rid.length);
+        int prof = bits.msbGetD(v, 16);
+        int alg = v[20] & 0xff;
+        int epoch = v[21] & 0xff;
+        byte[] body = new byte[v.length - 22];
+        bits.byteCopy(v, 22, body, 0, body.length);
+        String tail = potMsg.encodeRouteTail(prof, alg, epoch, body);
+        if (tail == null) {
+            return;
+        }
+        String tab = "potroute" + afi;
+        String key = potMsg.key(tab, 0, vrf, prof, alg, epoch);
+        String[] own = lower.potOwn.get(afi + " " + vrf + " " + a);
+        if (own != null) {
+            // a protected key already held: the potroute replaces it on the same key (ADR-0009 section 3)
+            if (!act.equals("del")) {
+                act = own[0].equals("pot") ? "mod" : "add";
+            }
+        } else if (act.equals("add")) {
+            // the prefix is punted until the dataplane accepts the potroute, which replaces the
+            // punt: no moment in which a less specific route could forward it as plain ip
+            lower.sendLine("myaddr" + afi + "_add " + a + " -1 " + vrf);
+        }
+        lower.potFallbackDel(afi, vrf, a);
+        long op = lower.potInst.send(tab, key, a, act.equals("del"), bits.getTime());
+        String rest = a + " " + hop.id + " " + ntry.best.nextHop + " " + vrf + " " + potMsg.hex(rid) + " " + tail;
+        lower.sendLine(tab + "_" + act + " " + op + " " + rest);
+        if (act.equals("del")) {
+            lower.potOwn.remove(afi + " " + vrf + " " + a);
+            return;
+        }
+        if ((own != null) || (potGuard.find(lower.potVrfFwd(afi, vrf), potPrefix(afi, a)) != null)) {
+            potOwnSet(afi, a, vrf, new String[]{"pot", "installed", tab, key, rest});
+        }
+    }
+
+    /**
+     * the result of a route into a tunnel, as the dataplane gets it: the
+     * tunnel computes its first hop and route on its own, so a change there
+     * leaves the route entry itself unchanged (issue #72)
+     *
+     * @param ntry route entry
+     * @return summary of the converted route, null if not a tunnel route or no
+     * result now
+     */
+    private servP4langStrI<tabRouteEntry<addrIP>> tunnelResult(tabRouteEntry<addrIP> ntry) {
+        if (ntry.best.iface == null) {
+            return null;
+        }
+        servP4langIfc ifc = lower.findIfc(ntry.best.iface);
+        if ((ifc == null) || (ifc.ifc.type != tabRouteIface.ifaceType.tunnel)) {
+            return null;
+        }
+        tabRouteEntry<addrIP> res = lower.convRou(ntry, true);
+        if (res == null) {
+            return null;
+        }
+        String s = res.best.attribAs + " " + res.best.nextHop + " " + servP4langUtil.getLabel(res);
+        if (res.best.iface != null) {
+            s += " " + res.best.iface.ifwNum;
+        }
+        if (res.best.attribVal != null) {
+            s += " " + bits.toHex(res.best.attribVal);
+        }
+        servP4langStrI<tabRouteEntry<addrIP>> str = new servP4langStrI<tabRouteEntry<addrIP>>(ntry);
+        str.stor1 = s.hashCode();
+        str.stor2 = s.length();
+        return str;
+    }
+
+    private static String routePrefix(boolean ipv4, tabRouteEntry<addrIP> ntry) {
+        if (ipv4) {
+            return "" + addrPrefix.ip2ip4(ntry.prefix);
+        } else {
+            return "" + addrPrefix.ip2ip6(ntry.prefix);
+        }
+    }
+
+    private static addrPrefix<addrIP> potPrefix(String afi, String a) {
+        return addrPrefix.str2ip(a);
+    }
+
+    /**
+     * the action for a message that replaces whatever a protected key holds:
+     * an add when the key is empty, a change otherwise
+     */
+    private String potOwnAct(String afi, String a, int vrf, String act) {
+        if (act.equals("del")) {
+            return act;
+        }
+        if (lower.potOwn.get(afi + " " + vrf + " " + a) != null) {
+            return "mod";
+        }
+        return act;
+    }
+
+    private void potOwnSet(String afi, String a, int vrf, String[] val) {
+        String k = afi + " " + vrf + " " + a;
+        String[] old = lower.potOwn.put(k, val);
+        if ((old != null) && old[0].equals(val[0]) && old[1].equals(val[1])) {
+            return;
+        }
+        logger.info("pot protect " + lower.srvName + " " + k + " " + ((old == null) ? "none" : old[0] + " " + old[1]) + " -> " + val[0] + " " + val[1]);
+    }
+
+    private void potOwnForget(String afi, String a, int vrf, String why) {
+        String k = afi + " " + vrf + " " + a;
+        String[] old = lower.potOwn.remove(k);
+        if (old == null) {
+            return;
+        }
+        logger.info("pot protect " + lower.srvName + " " + k + " " + old[0] + " " + old[1] + " -> " + why);
+    }
+
+    /**
+     * punt a protected prefix on the key it holds, replacing a potroute
+     * without deleting it (ADR-0009 sections 3 and 4)
+     */
+    private void guardPunt(String afi, String a, int vrf, String reason) {
+        String k = afi + " " + vrf + " " + a;
+        String[] own = lower.potOwn.get(k);
+        if ((own != null) && own[0].equals("punt")) {
+            potOwnSet(afi, a, vrf, new String[]{"punt", reason});
+            return;
+        }
+        String act = (own == null) ? "add" : "mod";
+        lower.potInst.forget("potroute" + afi, vrf, a);
+        lower.potFallbackDel(afi, vrf, a);
+        lower.sendLine("myaddr" + afi + "_" + act + " " + a + " -1 " + vrf);
+        potOwnSet(afi, a, vrf, new String[]{"punt", reason});
+    }
+
+    /**
+     * after a reconnection or a dataplane restart, the punt of every protected
+     * prefix of the vrf goes before any other route (ADR-0009 section 4)
+     */
+    private void guardFirst(String afi, int vrf, ipFwd fwd) {
+        List<potGuard.entry> lst = fwd.potGuarded;
+        for (int i = 0; i < lst.size(); i++) {
+            String a = "" + routePrefixOf(afi, lst.get(i).prefix);
+            if (lower.potOwn.get(afi + " " + vrf + " " + a) != null) {
+                continue;
+            }
+            guardPunt(afi, a, vrf, "reconnected");
+        }
+    }
+
+    private static String routePrefixOf(String afi, addrPrefix<addrIP> pfx) {
+        if (afi.equals("4")) {
+            return "" + addrPrefix.ip2ip4(pfx);
+        } else {
+            return "" + addrPrefix.ip2ip6(pfx);
+        }
+    }
+
+    /**
+     * a protected key that leaves the protected set: deleted with the message
+     * of the kind it holds (ADR-0009 section 3)
+     */
+    private boolean potOwnDelete(String afi, String a, int vrf) {
+        String k = afi + " " + vrf + " " + a;
+        String[] own = lower.potOwn.remove(k);
+        if (own == null) {
+            return false;
+        }
+        lower.potFallbackDel(afi, vrf, a);
+        if (own[0].equals("pot")) {
+            long op = lower.potInst.send(own[2], own[3], a, true, bits.getTime());
+            lower.sendLine(own[2] + "_del " + op + " " + own[4]);
+        } else {
+            lower.sendLine("myaddr" + afi + "_del " + a + " -1 " + vrf);
+        }
+        logger.info("pot protect " + lower.srvName + " " + k + " " + own[0] + " " + own[1] + " -> deleted, left the protected set");
+        return true;
+    }
+
+    /**
+     * punt the prefix of a proof of transit route to the java software path
+     * (ADR-0006 section 4): it is not offloaded, or its potroute was refused or
+     * not answered; any potroute entry of the prefix is forgotten
+     */
+    private void potPunt(String afi, String act, String a, int vrf, long op, String reason) {
+        if (op == 0) {
+            lower.potInst.forget("potroute" + afi, vrf, a);
+        }
+        lower.potFallbackSet(afi, vrf, a, op, reason);
+        lower.sendLine("myaddr" + afi + "_" + act + " " + a + " -1 " + vrf);
+        String k = afi + " " + vrf + " " + a;
+        if ((lower.potOwn.get(k) != null) || (potGuard.find(lower.potVrfFwd(afi, vrf), potPrefix(afi, a)) != null)) {
+            potOwnSet(afi, a, vrf, new String[]{"punt", "software " + reason});
+        }
+    }
+
+    /**
+     * a potroute refused or not answered: punt its prefix, once per operation
+     */
+    private void potRouteFallback() {
+        List<String[]> l = lower.potInst.list();
+        for (int i = 0; i < l.size(); i++) {
+            String[] r = l.get(i);
+            if (!r[0].startsWith("potroute")) {
+                continue;
+            }
+            boolean fail = r[2].equals(potInstall.state2string(potInstall.stFailed));
+            if (!fail && !r[2].equals(potInstall.state2string(potInstall.stNoAck))) {
+                continue;
+            }
+            String[] w = r[1].split(" ");
+            if (w.length < 5) {
+                continue;
+            }
+            String afi = r[0].substring(8);
+            int vrf = bits.str2num(w[0]);
+            String old[] = lower.potFallback.get(r[0] + " " + vrf + " " + w[4]);
+            if ((old != null) && old[0].equals(r[3])) {
+                continue;
+            }
+            potPunt(afi, "mod", w[4], vrf, bits.str2long(r[3]), fail ? "ack-fail " + r[4] : "no-ack");
+        }
+    }
+
+    private static void potNeed(TreeMap<String, String[]> need, String table, String key, String line) {
+        if (line == null) {
+            return;
+        }
+        String args = line.substring(line.indexOf(" ") + 1);
+        args = args.substring(args.indexOf(" ") + 1);
+        String[] w = key.split(" ");
+        need.put(table + " " + w[0] + " " + w[1], new String[]{table, key, args});
+    }
+
+    private void potSend(String id, String[] ent, String act, long now) {
+        boolean del = act.equals("del");
+        long op = lower.potInst.send(ent[0], ent[1], del, now);
+        lower.sendLine(ent[0] + "_" + act + " " + op + " " + ent[2]);
+        if (del) {
+            lower.potSent.remove(id);
+        } else {
+            lower.potSent.put(id, ent);
+        }
     }
 
     private void doBckpln(int fwid) {
@@ -1389,6 +1777,9 @@ public class servP4langConn implements Runnable {
                 return;
             }
             lower.sendLine("mylabel" + ntry.forwarder.ipVersion + "_del" + " " + ntry.label + " " + vrf.id);
+            if (ntry.potSteer != null) {
+                return;
+            }
             if (lower.expSrv6 == null) {
                 return;
             }
@@ -1430,6 +1821,13 @@ public class servP4langConn implements Runnable {
         ntry = ntry.copyBytes();
         if (ntry.pweIfc != null) {
             return;
+        }
+        if ((ntry.potSteer != null) && (ntry.potSteer == ntry.forwarder) && (ntry.bier == null) && (ntry.duplicate == null)) {
+            // ADR-0008: the steered label is exported as the vrf's own label, mylabel
+            ntry.forwarder = ntry.potSteer;
+            ntry.iface = null;
+            ntry.nextHop = null;
+            ntry.remoteLab = null;
         }
         if (ntry.bier != null) {
             tabLabelEntry old = labels.find(ntry);
@@ -1482,6 +1880,9 @@ public class servP4langConn implements Runnable {
             }
             labels.put(ntry);
             lower.sendLine("mylabel" + ntry.forwarder.ipVersion + "_" + act + " " + ntry.label + " " + vrf.id);
+            if (ntry.potSteer != null) {
+                return;
+            }
             if (lower.expSrv6 == null) {
                 return;
             }
@@ -4943,9 +5344,46 @@ public class servP4langConn implements Runnable {
         }
     }
 
-    private void doIndexes(String beg, int vrf, tabGen<tabIndex<addrIP>> need, tabGen<tabIndex<addrIP>> done, tabRoute<addrIP> routes, tabGen<servP4langStrI<tabIndex<addrIP>>> store) {
-        for (int i = 0; i < need.size(); i++) {
-            tabIndex<addrIP> ntry = need.get(i);
+    /**
+     * export the polka and mpolka indexes of a vrf. A polka packet does not
+     * carry the address family, so the dataplane keeps one entry per index,
+     * and the export follows the java forwarder (ipMpls): for polka the ipv4
+     * index if there is one, else the ipv6 one; for mpolka the family with
+     * more connected indexes, ipv6 on a tie
+     *
+     * @param vrf vrf to export
+     */
+    private void doIndexes(servP4langVrf vrf) {
+        ipFwd fwd4 = vrf.vrf.fwd4;
+        ipFwd fwd6 = vrf.vrf.fwd6;
+        doIndexes("", vrf.id, fwd4.actualIU, fwd4.actualU, fwd6.actualIU, fwd6.actualU, vrf.indexUd, vrf.indexUs);
+        ipFwd fwd;
+        if (fwd4.actualIC.size() > fwd6.actualIC.size()) {
+            fwd = fwd4;
+        } else {
+            fwd = fwd6;
+        }
+        doIndexes("m", vrf.id, fwd.actualIC, fwd.actualU, null, null, vrf.indexCd, vrf.indexCs);
+    }
+
+    private void doIndexes(String beg, int vrf, tabGen<tabIndex<addrIP>> need1, tabRoute<addrIP> routes1, tabGen<tabIndex<addrIP>> need2, tabRoute<addrIP> routes2, tabGen<tabIndex<addrIP>> done, tabGen<servP4langStrI<tabIndex<addrIP>>> store) {
+        int max = need1.size();
+        if (need2 != null) {
+            max += need2.size();
+        }
+        for (int i = 0; i < max; i++) {
+            tabIndex<addrIP> ntry;
+            tabRoute<addrIP> routes;
+            if (i < need1.size()) {
+                ntry = need1.get(i);
+                routes = routes1;
+            } else {
+                ntry = need2.get(i - need1.size());
+                routes = routes2;
+                if ((ntry != null) && (need1.find(ntry) != null)) {
+                    continue;
+                }
+            }
             if (ntry == null) {
                 continue;
             }
@@ -4986,7 +5424,10 @@ public class servP4langConn implements Runnable {
         }
         for (int i = done.size() - 1; i >= 0; i--) {
             tabIndex<addrIP> ntry = done.get(i);
-            if (need.find(ntry) != null) {
+            if (need1.find(ntry) != null) {
+                continue;
+            }
+            if ((need2 != null) && (need2.find(ntry) != null)) {
                 continue;
             }
             done.del(ntry);
@@ -5010,7 +5451,7 @@ public class servP4langConn implements Runnable {
         return true;
     }
 
-    private void doRoutes(boolean ipv4, int vrf, tabLabelEntry cml, tabRoute<addrIP> need, tabRoute<addrIP> done, tabGen<servP4langStrI<tabRouteEntry<addrIP>>> store, boolean cmpr, tabListing<tabPrfxlstN, addrIP> prflst, tabListing<tabRtrmapN, addrIP> roumap, tabListing<tabRtrplcN, addrIP> roupol) {
+    private void doRoutes(boolean ipv4, int vrf, ipFwd fwd, tabLabelEntry cml, tabRoute<addrIP> need, tabRoute<addrIP> done, tabGen<servP4langStrI<tabRouteEntry<addrIP>>> store, boolean cmpr, tabListing<tabPrfxlstN, addrIP> prflst, tabListing<tabRtrmapN, addrIP> roumap, tabListing<tabRtrplcN, addrIP> roupol) {
         if (cmpr) {
             need = new tabRoute<addrIP>(need);
             tabRouteUtil.compressTable(rtrBgpUtil.sfiUnicast, need, null);
@@ -5021,6 +5462,7 @@ public class servP4langConn implements Runnable {
         } else {
             afi = "6";
         }
+        guardFirst(afi, vrf, fwd);
         for (int i = 0; i < need.size(); i++) {
             tabRouteEntry<addrIP> ntry = need.get(i);
             ntry = tabRoute.doUpdateEntry(rtrBgpUtil.sfiUnicast, 0, ntry, roumap, roupol, prflst);
@@ -5091,19 +5533,35 @@ public class servP4langConn implements Runnable {
                 continue;
             }
             String act = "add";
+            servP4langStrI<tabRouteEntry<addrIP>> tun = tunnelResult(ntry);
             if (old != null) {
                 if (ntry.best.nextHop != null) {
                     lower.findNei(ntry.best.iface, ntry.best.nextHop);
                 }
-                if (ntry.differs(tabRoute.addType.notyet, old) == 0) {
+                if ((ntry.differs(tabRoute.addType.notyet, old) == 0) && ((tun == null) || !tun.differs(store))) {
                     continue;
                 }
                 act = "mod";
             }
             done.add(tabRoute.addType.always, ntry, true, true);
+            if (tun != null) {
+                store.put(tun);
+            }
+            potGuard.entry grd = potGuard.find(fwd, ntry.prefix);
+            if (grd != null) {
+                String ga = routePrefix(ipv4, ntry);
+                if (potGuard.isGuard(ntry)) {
+                    // no usable proof of transit route: the same key is punted (ADR-0009 section 4)
+                    guardPunt(afi, ga, vrf, grd.active ? "withdrawn" : "unresolved");
+                    continue;
+                }
+            }
             old = lower.convRou(ntry, true);
             if (old == null) {
                 done.del(ntry);
+                if (grd != null) {
+                    guardPunt(afi, routePrefix(ipv4, ntry), vrf, "unresolved");
+                }
                 continue;
             }
             ntry = old;
@@ -5112,6 +5570,10 @@ public class servP4langConn implements Runnable {
                 a = "" + addrPrefix.ip2ip4(ntry.prefix);
             } else {
                 a = "" + addrPrefix.ip2ip6(ntry.prefix);
+            }
+            if (ntry.best.attribAs == servP4lang.potPunt) {
+                potPunt(afi, potOwnAct(afi, a, vrf, act), a, vrf, 0, "not-offloaded");
+                continue;
             }
             if (ntry.best.iface != null) {
                 ipFwdIface ifc = (ipFwdIface) ntry.best.iface;
@@ -5134,6 +5596,12 @@ public class servP4langConn implements Runnable {
                 continue;
             }
             servP4langNei hop = lower.findNei(ntry.best.iface, ntry.best.nextHop);
+            if ((hop == null) && (grd != null)) {
+                // neighbour not known yet: punted, never deleted (ADR-0009 section 4)
+                done.del(ntry);
+                guardPunt(afi, a, vrf, "no-neighbour");
+                continue;
+            }
             if (hop == null) {
                 if (doRemRou(afi, act, a, vrf, cml, ntry, ntry)) {
                     continue;
@@ -5141,8 +5609,15 @@ public class servP4langConn implements Runnable {
                 done.del(ntry);
                 continue;
             }
+            if ((grd != null) && (ntry.best.attribAs != potHeader.type)) {
+                potOwnForget(afi, a, vrf, "other route");
+            }
             if (ntry.best.attribAs == ifcPolka.type) {
                 lower.sendLine("polroute" + afi + "_" + act + " " + a + " " + hop.id + " " + ntry.best.nextHop + " " + vrf + " " + bits.toHex(ntry.best.attribVal));
+                continue;
+            }
+            if (ntry.best.attribAs == potHeader.type) {
+                potRoute(afi, act, a, hop, ntry, vrf);
                 continue;
             }
             if (ntry.best.attribAs == (ifcPolka.type + 1)) {
@@ -5194,6 +5669,10 @@ public class servP4langConn implements Runnable {
                 continue;
             }
             done.del(ntry);
+            store.del(new servP4langStrI<tabRouteEntry<addrIP>>(ntry));
+            if (potOwnDelete(afi, routePrefix(ipv4, ntry), vrf)) {
+                continue;
+            }
             ntry = lower.convRou(ntry, true);
             if (ntry == null) {
                 continue;
@@ -5203,6 +5682,11 @@ public class servP4langConn implements Runnable {
                 a = "" + addrPrefix.ip2ip4(ntry.prefix);
             } else {
                 a = "" + addrPrefix.ip2ip6(ntry.prefix);
+            }
+            if (ntry.best.attribAs == servP4lang.potPunt) {
+                lower.potFallbackDel(afi, vrf, a);
+                lower.sendLine("myaddr" + afi + "_del " + a + " -1 " + vrf);
+                continue;
             }
             if (ntry.best.nextHop == null) {
                 servP4langIfc fif = lower.findIfc(ntry.best.iface);
@@ -5221,6 +5705,10 @@ public class servP4langConn implements Runnable {
                     sif = "" + fif.id;
                 }
                 lower.sendLine("myaddr" + afi + "_del " + a + " " + sif + " " + vrf);
+                continue;
+            }
+            if (ntry.best.attribAs == potHeader.type) {
+                potRoute(afi, "del", a, hop, ntry, vrf);
                 continue;
             }
             if (ntry.best.labelRem != null) {

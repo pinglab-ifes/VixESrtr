@@ -32,6 +32,8 @@ see the profiles directory to find a trial and error method for doing so
 #define MPLS_TABLE_SIZE                        1024
 #define POLKA_TABLE_SIZE                       512
 #define MPOLKA_TABLE_SIZE                      4096
+#define POT_PORT_TABLE_SIZE                    256
+#define POT_PROF_TABLE_SIZE                    512
 #define NSH_TABLE_SIZE                         512
 #define PORT_TABLE_SIZE                        512
 #define MAC_TABLE_SIZE                         512

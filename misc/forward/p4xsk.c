@@ -35,6 +35,8 @@ int allocPack(void** scar, unsigned char **bufD, int bufS, void* ctx) {
 
 int sendPack(void* scar, unsigned char *bufD, int bufS, int port) {
     unsigned int idx;
+    // a frame that grew past one umem frame (encapsulation) would be copied over the next one
+    if ((bufS < 1) || (bufS > XSK_UMEM__DEFAULT_FRAME_SIZE)) return 0;
     pthread_mutex_lock(&ifaceLock[port]);
     idx = xsk_ring_cons__peek(&ifaceCq[port], 16, &idx);
     xsk_ring_cons__release(&ifaceCq[port], idx);

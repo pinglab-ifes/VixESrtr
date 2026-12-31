@@ -99,4 +99,25 @@
 
 #endif
 
+/*
+   The packet generator of each pipe, used by proof of transit as the clock of its
+   controller lease (ig_ctl_pot.p4, issue #17). Tofino 1 generates on port 68 of each pipe
+   (68, 196, 324, 452), the recirculation port of pipe 0; Tofino 2 on one of the ports 0-7
+   of each pipe, and port 6 is created by default in every pipe and is neither the CPU nor
+   the recirculation port of this program. The first byte of a generated packet is
+   pad, pipe id, application id: 3, 2 and 3 bits on Tofino 1, 2, 2 and 4 on Tofino 2.
+   POT_PKTGEN_APP must match POT_PKTGEN_APP in rare/api/pot.py, and is not 0.
+ */
+
+#ifdef HAVE_POLKA_POT
+#define POT_PKTGEN_APP 8w1
+#if __TARGET_TOFINO__ == 2
+#define POT_PKTGEN_PORT 7w6
+#define POT_PKTGEN_APP_MASK 8w0x0f
+#else
+#define POT_PKTGEN_PORT 7w68
+#define POT_PKTGEN_APP_MASK 8w0x07
+#endif
+#endif
+
 #endif // _CPU_PORT_P4_

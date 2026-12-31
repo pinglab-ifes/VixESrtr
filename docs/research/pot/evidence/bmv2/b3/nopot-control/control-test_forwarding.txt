@@ -1,0 +1,64 @@
+DEPRECATED: The legacy builder is deprecated and will be removed in a future release.
+            Install the buildx component to build images with BuildKit:
+            https://docs.docker.com/go/buildx/
+
+== headend encapsulation
+headend IPv4: one PolKA packet on port 2                       PASS seen=1 cpu=0
+headend IPv4: routeID, version 0, proto                        PASS 
+headend IPv4: PolKA TTL 63, inner TTL kept at 64               PASS polka=63 inner=64
+headend IPv4: MACs rewritten for neighbour on port 2           PASS 
+headend IPv6: one PolKA packet on port 2                       PASS seen=1 cpu=0
+headend IPv6: routeID, version 0, proto                        PASS 
+headend IPv6: PolKA TTL 63, inner TTL kept at 64               PASS polka=63 inner=64
+headend IPv6: MACs rewritten for neighbour on port 2           PASS 
+== transit
+transit before polynomial: not forwarded (fail closed)         PASS seen=0 cpu=0
+transit at node 0x0003, index 55869: forwarded on port 2       PASS seen=1 cpu=0
+transit: PolKA TTL 39, routeID and inner TTL unchanged         PASS polka=39 inner=50
+transit: MACs rewritten                                        PASS 
+transit, index without entry: not forwarded on port 2          PASS seen=0 cpu=0
+transit, PolKA TTL 1: not forwarded on port 2                  PASS seen=0 cpu=0
+== egress decapsulation
+egress IPv4: PolKA removed, routed out port 2                  PASS seen=1 cpu=0
+egress IPv4: inner TTL 29 (routed hop), MACs rewritten         PASS inner=29
+egress IPv6: PolKA removed, routed out port 2                  PASS seen=1 cpu=0
+egress IPv6: inner TTL 29 (routed hop), MACs rewritten         PASS inner=29
+== dynamic polynomial change 0x0003 -> 0x0005
+node 0x0005, index 27034: forwarded on port 2                  PASS seen=1 cpu=0
+old 0x0003 routeID now decodes to 54867: forwarded=False as expected PASS 
+== the same entries sent as add again (Java does so after a reconnection, issue #61 B3)
+duplicate add: forwarder still running                         FAIL 
+duplicate add: headend IPv4 still one PolKA packet on port 2   PASS seen=1 cpu=0
+Traceback (most recent call last):
+  File "/w/forwarder.py", line 5413, in <module>
+    main(args.p4info, args.bmv2_json, args.p4runtime_address, args.freerouter_address, args.freerouter_port, args.thrift_port, args.polka)
+  File "/w/forwarder.py", line 4791, in main
+    writePolkaRules(mode,p4info_helper,sw1,"4",addr[0],int(addr[1]),int(splt[2]),int(splt[4]),splt[5])
+  File "/w/forwarder.py", line 4611, in writePolkaRules
+    ingress_sw.WriteTableEntry(table_entry, False)
+  File "/w/p4runtime_lib/switch.py", line 101, in WriteTableEntry
+    self.client_stub.Write(request)
+  File "/root/p4-python-venv/lib/python3.12/site-packages/grpc/_interceptor.py", line 276, in __call__
+    response, ignored_call = self._with_call(
+                             ^^^^^^^^^^^^^^^^
+  File "/root/p4-python-venv/lib/python3.12/site-packages/grpc/_interceptor.py", line 331, in _with_call
+    return call.result(), call
+           ^^^^^^^^^^^^^
+  File "/root/p4-python-venv/lib/python3.12/site-packages/grpc/_channel.py", line 447, in result
+    raise self
+  File "/root/p4-python-venv/lib/python3.12/site-packages/grpc/_interceptor.py", line 314, in continuation
+    response, call = self._thunk(new_method).with_call(
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/p4-python-venv/lib/python3.12/site-packages/grpc/_channel.py", line 1182, in with_call
+    return _end_unary_response_blocking(state, call, True, None)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/p4-python-venv/lib/python3.12/site-packages/grpc/_channel.py", line 999, in _end_unary_response_blocking
+    raise _InactiveRpcError(state)  # pytype: disable=not-instantiable
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+grpc._channel._InactiveRpcError: <_InactiveRpcError of RPC that terminated with:
+	status = StatusCode.UNKNOWN
+	details = ""
+	debug_error_string = "UNKNOWN"
+>
+
+RESULT: 23 checks, 2 failed

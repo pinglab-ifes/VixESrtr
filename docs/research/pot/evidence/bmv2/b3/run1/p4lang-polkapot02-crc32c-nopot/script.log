@@ -1,0 +1,218 @@
+r1   ping 1.1.1.2 vrf v1                     expected 100%    got  100%  PASS
+r1   ping 1234:1::2 vrf v1                   expected 100%    got  100%  PASS
+r1   ping 1.1.2.2 vrf v1                     expected 100%    got  100%  PASS
+r1   ping 1234:2::2 vrf v1                   expected 100%    got  100%  PASS
+r1   ping 1.1.3.2 vrf v1                     expected 100%    got  100%  PASS
+r1   ping 1234:3::2 vrf v1                   expected 100%    got  100%  PASS
+r1   ping 1.1.4.2 vrf v1                     expected 100%    got  100%  PASS
+r1   ping 1234:4::2 vrf v1                   expected 100%    got  100%  PASS
+r3   ping 1.1.1.2 vrf v1                     expected 100%    got  100%  PASS
+r3   ping 1234:1::2 vrf v1                   expected 100%    got  100%  PASS
+r3   ping 1.1.2.2 vrf v1                     expected 100%    got  100%  PASS
+r3   ping 1234:2::2 vrf v1                   expected 100%    got  100%  PASS
+r3   ping 1.1.3.2 vrf v1                     expected 100%    got  100%  PASS
+r3   ping 1234:3::2 vrf v1                   expected 100%    got  100%  PASS
+r3   ping 1.1.4.2 vrf v1                     expected 100%    got  100%  PASS
+r3   ping 1234:4::2 vrf v1                   expected 100%    got  100%  PASS
+r4   ping 1.1.1.2 vrf v1                     expected 100%    got  100%  PASS
+r4   ping 1234:1::2 vrf v1                   expected 100%    got  100%  PASS
+r4   ping 1.1.2.2 vrf v1                     expected 100%    got  100%  PASS
+r4   ping 1234:2::2 vrf v1                   expected 100%    got  100%  PASS
+r4   ping 1.1.3.2 vrf v1                     expected 100%    got  100%  PASS
+r4   ping 1234:3::2 vrf v1                   expected 100%    got  100%  PASS
+r4   ping 1.1.4.2 vrf v1                     expected 100%    got  100%  PASS
+r4   ping 1234:4::2 vrf v1                   expected 100%    got  100%  PASS
+r5   ping 1.1.1.2 vrf v1                     expected 100%    got  100%  PASS
+r5   ping 1234:1::2 vrf v1                   expected 100%    got  100%  PASS
+r5   ping 1.1.2.2 vrf v1                     expected 100%    got  100%  PASS
+r5   ping 1234:2::2 vrf v1                   expected 100%    got  100%  PASS
+r5   ping 1.1.3.2 vrf v1                     expected 100%    got  100%  PASS
+r5   ping 1234:3::2 vrf v1                   expected 100%    got  100%  PASS
+r5   ping 1.1.4.2 vrf v1                     expected 100%    got  100%  PASS
+r5   ping 1234:4::2 vrf v1                   expected 100%    got  100%  PASS
+r6   ping 1.1.1.2 vrf v1                     expected 100%    got  100%  PASS
+r6   ping 1234:1::2 vrf v1                   expected 100%    got  100%  PASS
+r6   ping 1.1.2.2 vrf v1                     expected 100%    got  100%  PASS
+r6   ping 1234:2::2 vrf v1                   expected 100%    got  100%  PASS
+r6   ping 1.1.3.2 vrf v1                     expected 100%    got  100%  PASS
+r6   ping 1234:3::2 vrf v1                   expected 100%    got  100%  PASS
+r6   ping 1.1.4.2 vrf v1                     expected 100%    got  100%  PASS
+r6   ping 1234:4::2 vrf v1                   expected 100%    got  100%  PASS
+r1   ping 2.2.2.101 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r1   ping 4321::101 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r1   ping 2.2.2.103 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r1   ping 4321::103 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r1   ping 2.2.2.104 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r1   ping 4321::104 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r1   ping 2.2.2.105 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r1   ping 4321::105 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r1   ping 2.2.2.106 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r1   ping 4321::106 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r3   ping 2.2.2.101 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r3   ping 4321::101 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r3   ping 2.2.2.103 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r3   ping 4321::103 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r3   ping 2.2.2.104 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r3   ping 4321::104 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r3   ping 2.2.2.105 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r3   ping 4321::105 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r3   ping 2.2.2.106 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r3   ping 4321::106 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r4   ping 2.2.2.101 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r4   ping 4321::101 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r4   ping 2.2.2.103 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r4   ping 4321::103 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r4   ping 2.2.2.104 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r4   ping 4321::104 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r4   ping 2.2.2.105 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r4   ping 4321::105 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r4   ping 2.2.2.106 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r4   ping 4321::106 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r5   ping 2.2.2.101 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r5   ping 4321::101 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r5   ping 2.2.2.103 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r5   ping 4321::103 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r5   ping 2.2.2.104 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r5   ping 4321::104 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r5   ping 2.2.2.105 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r5   ping 4321::105 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r5   ping 2.2.2.106 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r5   ping 4321::106 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r6   ping 2.2.2.101 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r6   ping 4321::101 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r6   ping 2.2.2.103 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r6   ping 4321::103 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r6   ping 2.2.2.104 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r6   ping 4321::104 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r6   ping 2.2.2.105 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r6   ping 4321::105 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r6   ping 2.2.2.106 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r6   ping 4321::106 vrf v1 sou lo0           expected 100%    got  100%  PASS
+r1   ping 2.2.2.201 vrf v1 sou lo1           expected 100%    got  100%  PASS
+r1   ping 4321::201 vrf v1 sou lo1           expected 100%    got  100%  PASS
+r1   ping 2.2.2.203 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r1   ping 4321::203 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r1   ping 2.2.2.204 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r1   ping 4321::204 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r1   ping 2.2.2.205 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r1   ping 4321::205 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r1   ping 2.2.2.206 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r1   ping 4321::206 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r3   ping 2.2.2.201 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r3   ping 4321::201 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r3   ping 2.2.2.203 vrf v1 sou lo1           expected 100%    got  100%  PASS
+r3   ping 4321::203 vrf v1 sou lo1           expected 100%    got  100%  PASS
+r3   ping 2.2.2.204 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r3   ping 4321::204 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r3   ping 2.2.2.205 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r3   ping 4321::205 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r3   ping 2.2.2.206 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r3   ping 4321::206 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r4   ping 2.2.2.201 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r4   ping 4321::201 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r4   ping 2.2.2.203 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r4   ping 4321::203 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r4   ping 2.2.2.204 vrf v1 sou lo1           expected 100%    got  100%  PASS
+r4   ping 4321::204 vrf v1 sou lo1           expected 100%    got  100%  PASS
+r4   ping 2.2.2.205 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r4   ping 4321::205 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r4   ping 2.2.2.206 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r4   ping 4321::206 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r5   ping 2.2.2.201 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r5   ping 4321::201 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r5   ping 2.2.2.203 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r5   ping 4321::203 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r5   ping 2.2.2.204 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r5   ping 4321::204 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r5   ping 2.2.2.205 vrf v1 sou lo1           expected 100%    got  100%  PASS
+r5   ping 4321::205 vrf v1 sou lo1           expected 100%    got  100%  PASS
+r5   ping 2.2.2.206 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r5   ping 4321::206 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r6   ping 2.2.2.201 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r6   ping 4321::201 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r6   ping 2.2.2.203 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r6   ping 4321::203 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r6   ping 2.2.2.204 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r6   ping 4321::204 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r6   ping 2.2.2.205 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r6   ping 4321::205 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r6   ping 2.2.2.206 vrf v1 sou lo1           expected 100%    got  100%  PASS
+r6   ping 4321::206 vrf v1 sou lo1           expected 100%    got  100%  PASS
+r6   dping 2.2.2.205 vrf v1 sou lo1          via r1: ping 0%  FAIL
+r6   dping 4321::205 vrf v1 sou lo1          via r1: ping 0%  FAIL
+r3   ping 2.2.2.214 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r3   ping 2.2.2.211 vrf v1 sou lo1           expected 0%      got    0%  PASS
+r3   ping 2.2.2.212 vrf v1 sou lo1           expected 0%      got    0%  PASS
+r3   send clear polka pot counters
+r4   send clear polka pot counters
+r1   send clear polka pot counters
+r3   sync 
+r4   sync 
+r1   sync 
+r3   pcap eth1 ../binTmp/p4lang-polkapot02-r3-eth1-nopot.pcap
+r3   sync 
+r4   pcap eth1 ../binTmp/p4lang-polkapot02-r4-eth1-nopot.pcap
+r4   sync 
+r3   ping 2.2.2.214 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r4   ping 2.2.2.203 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r4   ping 4321::203 vrf v1 sou lo1           expected 100%    got    0%  FAIL
+r3   ping 2.2.2.214 vrf v1 sou lo1 size 1468 expected 100%    got    0%  FAIL
+r4   ping 2.2.2.203 vrf v1 sou lo1 size 1468 expected 100%    got    0%  FAIL
+r4   ping 4321::203 vrf v1 sou lo1 size 1468 expected 100%    got    0%  FAIL
+r3   ping 2.2.2.211 vrf v1 sou lo1           expected 0%      got    0%  PASS
+r3   ping 2.2.2.212 vrf v1 sou lo1           expected 0%      got    0%  PASS
+r3   output show polka pot counters
+r4   output show polka pot counters
+r1   output show polka pot install
+r1   output show polka pot counters
+wrote p4lang-polkapot02-nopot.pot
+RESULT: 153 tpings and dpings, 49 failed
+FAILED: r1 tping 100 10 2.2.2.203 vrf v1 sou lo1
+FAILED: r1 tping 100 10 4321::203 vrf v1 sou lo1
+FAILED: r1 tping 100 10 2.2.2.204 vrf v1 sou lo1
+FAILED: r1 tping 100 10 4321::204 vrf v1 sou lo1
+FAILED: r1 tping 100 10 2.2.2.205 vrf v1 sou lo1
+FAILED: r1 tping 100 10 4321::205 vrf v1 sou lo1
+FAILED: r1 tping 100 10 2.2.2.206 vrf v1 sou lo1
+FAILED: r1 tping 100 10 4321::206 vrf v1 sou lo1
+FAILED: r3 tping 100 10 2.2.2.201 vrf v1 sou lo1
+FAILED: r3 tping 100 10 4321::201 vrf v1 sou lo1
+FAILED: r3 tping 100 10 2.2.2.204 vrf v1 sou lo1
+FAILED: r3 tping 100 10 4321::204 vrf v1 sou lo1
+FAILED: r3 tping 100 10 2.2.2.205 vrf v1 sou lo1
+FAILED: r3 tping 100 10 4321::205 vrf v1 sou lo1
+FAILED: r3 tping 100 10 2.2.2.206 vrf v1 sou lo1
+FAILED: r3 tping 100 10 4321::206 vrf v1 sou lo1
+FAILED: r4 tping 100 10 2.2.2.201 vrf v1 sou lo1
+FAILED: r4 tping 100 10 4321::201 vrf v1 sou lo1
+FAILED: r4 tping 100 10 2.2.2.203 vrf v1 sou lo1
+FAILED: r4 tping 100 10 4321::203 vrf v1 sou lo1
+FAILED: r4 tping 100 10 2.2.2.205 vrf v1 sou lo1
+FAILED: r4 tping 100 10 4321::205 vrf v1 sou lo1
+FAILED: r4 tping 100 10 2.2.2.206 vrf v1 sou lo1
+FAILED: r4 tping 100 10 4321::206 vrf v1 sou lo1
+FAILED: r5 tping 100 10 2.2.2.201 vrf v1 sou lo1
+FAILED: r5 tping 100 10 4321::201 vrf v1 sou lo1
+FAILED: r5 tping 100 10 2.2.2.203 vrf v1 sou lo1
+FAILED: r5 tping 100 10 4321::203 vrf v1 sou lo1
+FAILED: r5 tping 100 10 2.2.2.204 vrf v1 sou lo1
+FAILED: r5 tping 100 10 4321::204 vrf v1 sou lo1
+FAILED: r5 tping 100 10 2.2.2.206 vrf v1 sou lo1
+FAILED: r5 tping 100 10 4321::206 vrf v1 sou lo1
+FAILED: r6 tping 100 10 2.2.2.201 vrf v1 sou lo1
+FAILED: r6 tping 100 10 4321::201 vrf v1 sou lo1
+FAILED: r6 tping 100 10 2.2.2.203 vrf v1 sou lo1
+FAILED: r6 tping 100 10 4321::203 vrf v1 sou lo1
+FAILED: r6 tping 100 10 2.2.2.204 vrf v1 sou lo1
+FAILED: r6 tping 100 10 4321::204 vrf v1 sou lo1
+FAILED: r6 tping 100 10 2.2.2.205 vrf v1 sou lo1
+FAILED: r6 tping 100 10 4321::205 vrf v1 sou lo1
+FAILED: r1 dping sdn . r6 2.2.2.205 vrf v1 sou lo1
+FAILED: r1 dping sdn . r6 4321::205 vrf v1 sou lo1
+FAILED: r3 tping 100 10 2.2.2.214 vrf v1 sou lo1
+FAILED: r3 tping 100 10 2.2.2.214 vrf v1 sou lo1
+FAILED: r4 tping 100 10 2.2.2.203 vrf v1 sou lo1
+FAILED: r4 tping 100 10 4321::203 vrf v1 sou lo1
+FAILED: r3 tping 100 10 2.2.2.214 vrf v1 sou lo1 size 1468
+FAILED: r4 tping 100 10 2.2.2.203 vrf v1 sou lo1 size 1468
+FAILED: r4 tping 100 10 4321::203 vrf v1 sou lo1 size 1468

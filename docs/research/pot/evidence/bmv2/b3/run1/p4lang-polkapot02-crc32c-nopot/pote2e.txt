@@ -1,0 +1,12 @@
+plan nopot02, algorithm 01, measured from 1797980962.84551
+kind     ports      profile  alg  routeid                            in proof  out proof expected  ttl      frames  ok
+egress   eth3>      111      01   00000000000000000000000000000000   00000000  -         -         255      121     ok
+egress   eth3>      113      01   00000000000000000000000000000000   00000000  -         -         255      10      ok
+egress   eth4>      111      01   00000000000000000000000000000000   00000000  -         -         255      161     ok
+egress   eth5>      111      01   00000000000000000000000000000000   00000000  -         -         255      2443    ok
+java     cpu>eth3   101      01   00000000000000000000000000000000   -         00000000  00000000  255      10      ok
+java     cpu>eth3   102      01   00000000000000000000000000000000   -         00000000  00000000  255      31      ok
+measured phase (inner ipv4/ipv6): headend 0/0, transit 0/0, egress 25/29
+measured phase: polka/pot frames on the CPU port 17; pot frames built by Java and sent on by BMv2 3
+whole run: packets to protected destinations sent on a data port without proof of transit 0
+RESULT: ok

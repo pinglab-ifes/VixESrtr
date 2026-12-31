@@ -1,0 +1,10 @@
+== ../binTmp/p4lang-polkapot04-r3-eth1.pcap: 372 frames
+     10  type 8847 labels 407735         4321::101 > 4321::103
+     10  type 8847 labels 814208         2.2.2.101 > 2.2.2.103
+     32  type 88b5 labels -              2.2.2.204 > 2.2.2.203
+     30  type 88b5 labels -              4321::204 > 4321::203
+  ok   type=0800 src=2.2.2.204 dst=2.2.2.203 min=5: 10 frames
+  ok   type=86dd src=4321::204 dst=4321::203 min=5: 10 frames
+  ok   type=88b5 src=2.2.2.204 dst=2.2.2.203 min=10: 32 frames
+  ok   type=88b5 src=4321::204 dst=4321::203 min=10: 30 frames
+mpls checks: ok

@@ -110,6 +110,26 @@ public class packHolder {
     public byte[] NSHmdv = new byte[0];
 
     /**
+     * proof of transit algorithm
+     */
+    public int POTalg;
+
+    /**
+     * proof of transit epoch
+     */
+    public int POTepoch;
+
+    /**
+     * proof of transit profile
+     */
+    public int POTprof;
+
+    /**
+     * proof of transit body
+     */
+    public byte[] POTbody = new byte[0];
+
+    /**
      * mpls label
      */
     public int MPLSlabel;
@@ -375,6 +395,10 @@ public class packHolder {
         NSHttl = 0;
         NSHmdt = 0;
         NSHmdv = new byte[0];
+        POTalg = 0;
+        POTepoch = 0;
+        POTprof = 0;
+        POTbody = new byte[0];
         NSHsp = 0;
         NSHsi = 0;
         MPLSlabel = 0;
@@ -451,6 +475,10 @@ public class packHolder {
         NSHttl = src.NSHttl;
         NSHmdt = src.NSHmdt;
         NSHmdv = bits.byteConcat(src.NSHmdv, new byte[0]);
+        POTalg = src.POTalg;
+        POTepoch = src.POTepoch;
+        POTprof = src.POTprof;
+        POTbody = bits.byteConcat(src.POTbody, new byte[0]);
         NSHsp = src.NSHsp;
         NSHsi = src.NSHsi;
         MPLSlabel = src.MPLSlabel;

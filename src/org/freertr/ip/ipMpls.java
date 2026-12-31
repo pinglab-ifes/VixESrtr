@@ -10,8 +10,10 @@ import org.freertr.ifc.ifcEther;
 import org.freertr.ifc.ifcNshFwd;
 import org.freertr.ifc.ifcNull;
 import org.freertr.ifc.ifcPolka;
+import org.freertr.ifc.ifcPolkaPot;
 import org.freertr.ifc.ifcUp;
 import org.freertr.pack.packHolder;
+import org.freertr.pot.potVerify;
 import org.freertr.rtr.rtrNshIface;
 import org.freertr.tab.tabAceslstN;
 import org.freertr.tab.tabIndex;
@@ -774,6 +776,114 @@ public class ipMpls implements ifcUp {
     }
 
     /**
+     * find where a polka unicast packet goes for a next node index, shared by
+     * polka and proof of transit forwarding
+     *
+     * @param fwd4 ipv4 forwarder
+     * @param fwd6 ipv6 forwarder
+     * @param id next node index decoded from the routeid
+     * @param pck packet, counted on the index entry
+     * @return route entry with a next hop and an interface, null if there is
+     * none (already logged)
+     */
+    public static tabRouteEntry<addrIP> findPolkaNexthop(ipFwd fwd4, ipFwd fwd6, int id, packHolder pck) {
+        tabIndex<addrIP> idx = new tabIndex<addrIP>(id, null);
+        tabIndex<addrIP> res = null;
+        ipFwd fwd = null;
+        if (fwd4 != null) {
+            res = fwd4.actualIU.find(idx);
+            fwd = fwd4;
+        }
+        if ((res == null) && (fwd6 != null)) {
+            res = fwd6.actualIU.find(idx);
+            fwd = fwd6;
+        }
+        if (res == null) {
+            logger.info("received invalid index " + id);
+            return null;
+        }
+        res.cntr.rx(pck);
+        tabRouteEntry<addrIP> ntry = fwd.actualU.find(res.prefix);
+        if (ntry == null) {
+            logger.info("no route for index " + id);
+            return null;
+        }
+        if (ntry.best.nextHop == null) {
+            logger.info("no nexthop for index " + id);
+            return null;
+        }
+        if (ntry.best.iface == null) {
+            logger.info("no iface for index " + id);
+            return null;
+        }
+        return ntry;
+    }
+
+    /**
+     * deliver a polka packet that ends here, shared by polka and proof of
+     * transit
+     *
+     * @param fwd4 ipv4 forwarder
+     * @param fwd6 ipv6 forwarder
+     * @param fwdE ethtyp forwarder
+     * @param fwdM mpls forwarder
+     * @param pck packet, headers already removed
+     */
+    public static void deliverPolkaLocal(ipFwd fwd4, ipFwd fwd6, ifcEthTyp fwdE, ipMpls fwdM, packHolder pck) {
+        pck.ETHtype = pck.IPprt;
+        ipFwd fwd;
+        switch (pck.IPprt) {
+            case ipIfc4.type:
+                fwd = fwd4;
+                break;
+            case ipIfc6.type:
+                fwd = fwd6;
+                break;
+            case ipMpls.typeU:
+                gotMplsPack(fwd4, fwd6, fwdE, fwdM, pck);
+                return;
+            default:
+                return;
+        }
+        beginMPLSfields(pck, false);
+        if (fwd.mplsPropTtl) {
+            pck.MPLSttl = pck.NSHttl;
+        }
+        fwd.mplsRxPack(fwd4, fwd6, fwdE, fwdM, fwd.commonLabel, pck);
+    }
+
+    /**
+     * do one proof of transit packet
+     *
+     * @param fwdT proof of transit forwarder
+     * @param fwd4 ipv4 forwarder
+     * @param fwd6 ipv6 forwarder
+     * @param fwdE ethtyp forwarder
+     * @param fwdM mpls forwarder
+     * @param pck packet, headers already parsed
+     */
+    public static void gotPolkaPotPack(ifcPolkaPot fwdT, ipFwd fwd4, ipFwd fwd6, ifcEthTyp fwdE, ipMpls fwdM, packHolder pck) {
+        int id = fwdT.step(pck);
+        if (id < 0) {
+            return;
+        }
+        if (id == 0) {
+            if (!potVerify.verify(pck, fwdT)) {
+                return;
+            }
+            deliverPolkaLocal(fwd4, fwd6, fwdE, fwdM, pck);
+            return;
+        }
+        tabRouteEntry<addrIP> ntry = findPolkaNexthop(fwd4, fwd6, id, pck);
+        if (ntry == null) {
+            return;
+        }
+        fwdT.cntTransit++;
+        ipFwdIface ifc = (ipFwdIface) ntry.best.iface;
+        ifc.lower.sendPolkaPot(pck, ntry.best.nextHop);
+    }
+
+    /**
      * do one polka packet
      *
      * @param fwdP polka forwarder
@@ -794,58 +904,17 @@ public class ipMpls implements ifcUp {
         }
         if (pck.NSHmdt == 0) {
             if (id == 0) {
-                pck.ETHtype = pck.IPprt;
-                ipFwd fwd;
-                switch (pck.IPprt) {
-                    case ipIfc4.type:
-                        fwd = fwd4;
-                        break;
-                    case ipIfc6.type:
-                        fwd = fwd6;
-                        break;
-                    case ipMpls.typeU:
-                        gotMplsPack(fwd4, fwd6, fwdE, fwdM, pck);
-                        return;
-                    default:
-                        return;
+                if (potVerify.missing(pck)) {
+                    return;
                 }
-                beginMPLSfields(pck, false);
-                if (fwd.mplsPropTtl) {
-                    pck.MPLSttl = pck.NSHttl;
-                }
-                fwd.mplsRxPack(fwd4, fwd6, fwdE, fwdM, fwd.commonLabel, pck);
+                deliverPolkaLocal(fwd4, fwd6, fwdE, fwdM, pck);
                 return;
             }
-            tabIndex<addrIP> idx = new tabIndex<addrIP>(id, null);
-            tabIndex<addrIP> res = null;
-            ipFwd fwd = null;
-            if (fwd4 != null) {
-                res = fwd4.actualIU.find(idx);
-                fwd = fwd4;
-            }
-            if ((res == null) && (fwd6 != null)) {
-                res = fwd6.actualIU.find(idx);
-                fwd = fwd6;
-            }
-            if (res == null) {
-                logger.info("received invalid index " + id);
-                return;
-            }
-            res.cntr.rx(pck);
-            tabRouteEntry<addrIP> ntry = fwd.actualU.find(res.prefix);
+            tabRouteEntry<addrIP> ntry = findPolkaNexthop(fwd4, fwd6, id, pck);
             if (ntry == null) {
-                logger.info("no route for index " + id);
-                return;
-            }
-            if (ntry.best.nextHop == null) {
-                logger.info("no nexthop for index " + id);
                 return;
             }
             ipFwdIface ifc = (ipFwdIface) ntry.best.iface;
-            if (ifc == null) {
-                logger.info("no iface for index " + id);
-                return;
-            }
             ifc.lower.sendPolka(pck, ntry.best.nextHop);
             return;
         }
@@ -1119,6 +1188,16 @@ public class ipMpls implements ifcUp {
                         return;
                     }
                 }
+            }
+            ipFwd str = ntry.potSteer;
+            if ((str != null) && (str == fwd)) {
+                // ADR-0008: terminate like a local label of the protected vrf, an inner label
+                // is handled by the label table as before
+                if (pck.MPLSbottom) {
+                    str.mplsRxPack(fwd4, fwd6, fwdE, fwdM, str.commonLabel, pck);
+                    return;
+                }
+                continue;
             }
             if (ntry.nextHop != null) {
                 fwd.mplsRxPack(fwd4, fwd6, fwdE, fwdM, ntry, pck);

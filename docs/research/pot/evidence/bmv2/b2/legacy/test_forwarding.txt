@@ -1,0 +1,29 @@
+DEPRECATED: The legacy builder is deprecated and will be removed in a future release.
+            Install the buildx component to build images with BuildKit:
+            https://docs.docker.com/go/buildx/
+
+== headend encapsulation
+headend IPv4: one PolKA packet on port 2                       PASS seen=1 cpu=0
+headend IPv4: routeID, version 0, proto                        PASS 
+headend IPv4: PolKA TTL 63, inner TTL kept at 64               PASS polka=63 inner=64
+headend IPv4: MACs rewritten for neighbour on port 2           PASS 
+headend IPv6: one PolKA packet on port 2                       PASS seen=1 cpu=0
+headend IPv6: routeID, version 0, proto                        PASS 
+headend IPv6: PolKA TTL 63, inner TTL kept at 64               PASS polka=63 inner=64
+headend IPv6: MACs rewritten for neighbour on port 2           PASS 
+== transit
+transit before polynomial: not forwarded (fail closed)         PASS seen=0 cpu=0
+transit at node 0x0003, index 55869: forwarded on port 2       PASS seen=1 cpu=0
+transit: PolKA TTL 39, routeID and inner TTL unchanged         PASS polka=39 inner=50
+transit: MACs rewritten                                        PASS 
+transit, index without entry: not forwarded on port 2          PASS seen=0 cpu=0
+transit, PolKA TTL 1: not forwarded on port 2                  PASS seen=0 cpu=0
+== egress decapsulation
+egress IPv4: PolKA removed, routed out port 2                  PASS seen=1 cpu=0
+egress IPv4: inner TTL 29 (routed hop), MACs rewritten         PASS inner=29
+egress IPv6: PolKA removed, routed out port 2                  PASS seen=1 cpu=0
+egress IPv6: inner TTL 29 (routed hop), MACs rewritten         PASS inner=29
+== dynamic polynomial change 0x0003 -> 0x0005
+node 0x0005, index 27034: forwarded on port 2                  PASS seen=1 cpu=0
+old 0x0003 routeID now decodes to 54867: forwarded=False as expected PASS 
+RESULT: 20 checks, 0 failed

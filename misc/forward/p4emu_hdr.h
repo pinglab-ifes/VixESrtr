@@ -55,6 +55,7 @@ extern int commandSock;
 extern void *commandScar;
 extern int dataPorts;
 extern int cpuPort;
+extern int headMin; // lowest buffer offset a frame may start at: preBuff minus the real headroom of the shell
 extern char *ifaceName[maxPorts];
 extern struct ifaceStat_entry *ifaceStat[maxPorts];
 
