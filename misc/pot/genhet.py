@@ -605,6 +605,10 @@ def role_test(name, desc, hops, base, first, last, comments, sr=False, stacks=Fa
         # its install table before the reconnection: the operation numbers of the first
         # connection, to tell its operations from those of the new one (#99)
         s += plan.show(head, "install", head + "@conn1")
+        # DIAGNOSTIC ONLY (#103, not to be merged): log the igp neighbors and the polka tunnel
+        # polls of the headend from here on, to see why its pot route is down for 10 s
+        s += "%s send conf t\n%s send logging milliseconds\n%s send logging buffered debug 100000\n%s send end\n" % (head, head, head, head)
+        s += "%s send clear logging\n%s send debug client polka\n" % (head, head)
         s += "%s send clear p4lang p4\nsleep 10000\n" % head
         # the gate again: both tunnel directions answer through their tunnels before the
         # measured phase (a reconnection may take the igp and the tunnels down for a while)
@@ -614,6 +618,10 @@ def role_test(name, desc, hops, base, first, last, comments, sr=False, stacks=Fa
             s += "%s tping 100 30 %s vrf v1 sou lo1\n" % (src, d)
         s += "sleep 3000\n"
         s += plan.show_any(head, "p4lang p4 status | include .", head + "@conn2")
+        # DIAGNOSTIC ONLY (#103): guard transitions, lsrp neighbors and polka tunnel polls
+        s += plan.show_any(head, "logging | include pot", head + "@logpot")
+        s += plan.show_any(head, "logging | include neighbor", head + "@logigp")
+        s += plan.show_any(head, "logging | include clntPolka", head + "@logtun")
     # the gate: the state before the measured phase, checked as r@pre
     pre = []
     s += snapshot(plan, [] if is_dp(hops[-1]) else [tail])
