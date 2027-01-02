@@ -665,6 +665,9 @@ r4 tping 100 10 2.2.2.203 vrf v1 sou lo1 size 1468
 r4 tping 100 10 4321::203 vrf v1 sou lo1 size 1468
 r5 tping 100 10 2.2.2.206 vrf v1 sou lo1 size 1480
 r5 tping 100 10 4321::206 vrf v1 sou lo1 size 1480
+! the controller reads the dataplane's answers once per export round (1 s): a potroute
+! sent in the last round is still pending without this wait (#78)
+sleep 3000
 r3 output show polka pot counters
 r1 output show polka pot install
 
